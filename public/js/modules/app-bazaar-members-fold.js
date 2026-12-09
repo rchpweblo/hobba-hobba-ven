@@ -51,18 +51,19 @@ const CSS = `
 #right-sidebar #online-users > * { flex-shrink: 0; }
 #right-sidebar .right-sidebar-users .panel-title { flex-shrink: 0; }
 /* Upstream's sidebar arrow (.sidebar-collapse-btn, 1.25rem x 2.25rem on the
-   right edge), turned on its side to hang from a border: same size, colours,
-   border, corners and arrow glyph. */
+   right edge), turned on its side to hang from a border: same size, border,
+   corners and arrow glyph. Shaded a step darker than the sidebar
+   (--bg-tertiary) so it reads as a tab. */
 .bz-members-tab {
   position: absolute; right: 1rem; top: 0; z-index: 2;
   width: 2.25rem; height: 1.25rem; padding: 0;
   display: flex; align-items: center; justify-content: center;
   font-size: 0.6875rem; line-height: 1; letter-spacing: 0; text-transform: none;
-  color: var(--text-muted); background: var(--bg-secondary);
+  color: var(--text-muted); background: var(--bg-tertiary);
   border: 1px solid var(--border); border-top: none; border-radius: 0 0 0.375rem 0.375rem;
-  cursor: pointer; transition: color 0.15s, background 0.15s;
+  cursor: pointer; transition: color 0.15s;
 }
-.bz-members-tab:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+.bz-members-tab:hover { color: var(--text-primary); }
 .bz-members-tab .bz-members-arrow { display: inline-block; transform: rotate(90deg); }
 #right-sidebar.${CLS} .right-sidebar-voice { flex-grow: 1; }
 #right-sidebar.${CLS} .right-sidebar-users { flex-grow: 0; }
