@@ -5246,6 +5246,13 @@
     "mic_not_connected": "{{name}} (not connected)",
     "saved_mic": "Your saved microphone"
   },
+  "bazaar_unread": {
+    "unread": "Unread messages",
+    "thread": "New replies in a thread you follow",
+    "forum": "New replies in a forum post you're in",
+    "mentions_one": "{{count}} mention of you",
+    "mentions_other": "{{count}} mentions of you"
+  },
   "bazaar_members": {
     "title": "Members",
     "hide": "Minimize the member list",

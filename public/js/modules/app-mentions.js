@@ -54,11 +54,16 @@ _mentionsMerge(channels) {
 },
 
 // Same test the list uses: @yourname as a whole word, or a reply to you.
+// Bizarre Bazaar fork: and @everyone / @here or a role you hold, as the list
+// and the sidebar's red number count them (src/bazaarUnreadMarks.js).
 _mentionsIsForMe(message) {
   if (!message || !this.user) return false;
   if (message.replyContext && message.replyContext.user_id === this.user.id) return true;
+  const content = message.content || '';
+  if (/(?<![\w@])@(everyone|here)(?!\w)/i.test(content)) return true;
+  if (this._mentionsMyRole?.(content)) return true;
   const me = (this.user.username || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return !!me && new RegExp(`(?<![\\w@])@${me}(?!\\w)`, 'i').test(message.content || '');
+  return !!me && new RegExp(`(?<![\\w@])@${me}(?!\\w)`, 'i').test(content);
 },
 
 // Called for a new message from someone else that you are not looking at.

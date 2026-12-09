@@ -1,0 +1,276 @@
+// Bizarre Bazaar fork: Discord-style unread marks in the channel sidebar.
+//
+// Upstream put a red count of every unread message on a channel, so a busy
+// channel looked like it was full of pings. Now, on server channels (DMs keep
+// their counts):
+// - an accent-coloured dot when anything is unread: the channel itself, a
+//   thread you follow, or a forum post you are in;
+// - then 🧵 if a thread you follow has replies you have not seen,
+// - then 💬 if a forum post you are in has replies you have not seen;
+// - a red number only for what mentions you: @you, a reply to you,
+//   @everyone / @here, a role you hold, in the channel or its threads.
+// A muted channel shows no dot or marks, but still the red number.
+// Collapsed parents, categories and tag groups show the sum of what is
+// folded inside them. The tab title shows the mention count, or a • when
+// something is unread but nothing mentions you.
+//
+// "Follow" is Haven's rule: you started the thread, replied in it, or opened
+// it. The server sends the mentions and thread news when you connect
+// (bazaar-unread-marks, src/bazaarUnreadMarks.js); new messages are counted
+// here as they arrive.
+
+const MARK_CSS = `
+.channel-item:not(.dm-item) > .channel-badge:not(.bz-mention-count),
+.channel-item:not(.dm-item) > .channel-thread-dot,
+.channel-item:not(.dm-item) > .channel-forum-dot,
+.category-label > .channel-badge-bubble,
+.sub-tag-label > .channel-badge-bubble { display: none !important; }
+.bz-marks { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: auto; flex-shrink: 0; }
+.bz-marks + .bz-marks { margin-left: 0.25rem; }
+.bz-mark-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.bz-mark-emoji { font-size: 0.75rem; line-height: 1; }
+.bz-marks .bz-mention-count { margin: 0; }
+.bz-marks .bz-mention-count.bz-opens-thread { cursor: pointer; }
+`;
+
+const mutedCodes = () => {
+  try { return new Set(JSON.parse(localStorage.getItem('haven_muted_channels') || '[]')); }
+  catch { return new Set(); }
+};
+
+export default {
+
+_bazaarSetupUnreadMarks() {
+  if (this._bzMarksReady) return;
+  this._bzMarksReady = true;
+  if (!this._bzMentionIds) this._bzMentionIds = new Map(); // code -> Set of message ids
+  if (!this._bzForumNews) this._bzForumNews = new Map(); // forum post id -> { code, count }
+  if (!document.getElementById('bz-unread-marks-style')) {
+    const style = document.createElement('style');
+    style.id = 'bz-unread-marks-style';
+    style.textContent = MARK_CSS;
+    document.head.appendChild(style);
+  }
+
+  // Upstream's painters run first; the marks are drawn after them.
+  const after = (name, fn) => {
+    const orig = this[name];
+    if (typeof orig !== 'function') return;
+    this[name] = function (...args) {
+      const out = orig.apply(this, args);
+      try { fn.apply(this, args); } catch (err) { console.warn(`[Unread marks] after ${name}`, err); }
+      return out;
+    };
+  };
+  for (const name of ['_renderChannels', '_updateBadge', '_updateNestedIndicators', '_updateThreadDot', '_updateForumDot']) {
+    after(name, () => this._bzQueuePaint());
+  }
+  after('_updateTabTitle', () => this._bzTabTitle());
+  // Opening a channel reads it, and its mentions with it.
+  after('switchChannel', (code) => { if (code) this._bzClearMentions(code); });
+
+  const s = this.socket;
+  if (!s) return;
+  s.on('bazaar-unread-marks', (data) => this._bzTakeMarks(data));
+  s.on('new-message', (data) => this._bzOnMessage(data));
+  s.on('new-thread-message', (data) => this._bzOnThreadReply(data));
+  // Read on another device or tab.
+  s.on('channel-read', (data) => data && this._bzClearMentions(data.channelCode, data.messageId));
+  s.on('thread-read', (data) => data && this._bzThreadRead(data.parentId));
+  // Opened here.
+  s.on('thread-messages', (data) => data && this._bzThreadRead(data.parentId));
+  // The current channel's mentions are read once the page is looked at.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) this._bzQueuePaint(); });
+},
+
+// Sent on connect, right after the channel list: every server channel's
+// mentions and thread news, which replace what is held here.
+_bzTakeMarks(data) {
+  const all = data && data.channels;
+  if (!all || typeof all !== 'object') return;
+  if (!this._threadUnread) this._threadUnread = new Map();
+  for (const [code, m] of Object.entries(all)) {
+    if (!m) continue;
+    const ids = Array.isArray(m.mentions) ? m.mentions.map(Number).filter(Number.isInteger) : [];
+    if (ids.length) this._bzMentionIds.set(code, new Set(ids));
+    else this._bzMentionIds.delete(code);
+    const store = m.forum ? this._bzForumNews : this._threadUnread;
+    for (const [id, e] of store) if (e.code === code && (m.forum || e.followed)) store.delete(id);
+    for (const n of (Array.isArray(m.news) ? m.news : [])) {
+      const id = Number(n && n.parentId);
+      if (!Number.isInteger(id) || !(n.count > 0)) continue;
+      store.set(id, m.forum ? { code, count: n.count } : { code, count: n.count, followed: true });
+    }
+  }
+  this._bzQueuePaint();
+},
+
+_bzServerChannel(code) {
+  const ch = (this.channels || []).find(c => c.code === code);
+  return ch && !ch.is_dm ? ch : null;
+},
+
+// A message you are not looking at that mentions you. Muted channels count
+// too: upstream counts nothing there, so this is done here for every channel.
+_bzOnMessage(data) {
+  const msg = data && data.message;
+  const code = data && data.channelCode;
+  if (!msg || !code || !this.user || msg.user_id === this.user.id) return;
+  if (!this._bzServerChannel(code)) return;
+  if (code === this.currentChannel && !document.hidden) return;
+  if (!this._mentionsIsForMe?.(msg)) return;
+  const id = Number(msg.id);
+  if (!Number.isInteger(id)) return;
+  if (!this._bzMentionIds.has(code)) this._bzMentionIds.set(code, new Set());
+  this._bzMentionIds.get(code).add(id);
+  this._bzQueuePaint();
+},
+
+_bzOnThreadReply(data) {
+  const msg = data && data.message;
+  if (!msg || !this.user || msg.user_id === this.user.id) return;
+  const code = data.channelCode;
+  const parentId = Number(data.parentId);
+  if (!this._bzServerChannel(code) || !Number.isInteger(parentId)) return;
+  if (this._threadIsOpen?.(parentId)) return;
+  const followed = Array.isArray(data.followerIds) && data.followerIds.includes(this.user.id);
+  // Upstream leaves forum replies out of its thread marks.
+  if (followed && this._isForumCode?.(code)) {
+    const e = this._bzForumNews.get(parentId) || { code, count: 0 };
+    e.count += 1;
+    this._bzForumNews.set(parentId, e);
+  }
+  // Upstream skips the thread bell in a muted channel; the red number still
+  // counts it.
+  if (mutedCodes().has(code) && (this._mentionsIsForMe?.(msg) || data.threadStartedFor === this.user.id)) {
+    this._recordThreadMention?.(code, parentId, msg);
+  }
+  this._bzQueuePaint();
+},
+
+_bzThreadRead(parentId) {
+  const id = Number(parentId);
+  if (!Number.isInteger(id)) return;
+  if (this._bzForumNews.delete(id)) this._bzQueuePaint();
+},
+
+// Up to and including `upToId`, or all of them.
+_bzClearMentions(code, upToId) {
+  const set = code && this._bzMentionIds.get(code);
+  if (!set) return;
+  const upTo = Number(upToId) || 0;
+  for (const id of [...set]) if (!upTo || id <= upTo) set.delete(id);
+  if (!set.size) this._bzMentionIds.delete(code);
+  this._bzQueuePaint();
+},
+
+// What one channel has: { mentions, unread, thread, forum } (muted: only mentions).
+_bzState(code, muted) {
+  if (code === this.currentChannel && !document.hidden) this._bzMentionIds.delete(code);
+  const mentions = (this._bzMentionIds.get(code)?.size || 0) + (((this._threadMentions || {})[code]) || []).length;
+  if (muted.has(code)) return { mentions, unread: false, thread: false, forum: false };
+  let thread = false;
+  for (const e of (this._threadUnread || new Map()).values()) if (e.code === code && e.followed && e.count > 0) { thread = true; break; }
+  let forum = false;
+  for (const e of this._bzForumNews.values()) if (e.code === code && e.count > 0) { forum = true; break; }
+  const main = (this.unreadCounts?.[code] || 0) > 0 || (this.forumUnread?.[code] || 0) > 0;
+  return { mentions, unread: main || thread || forum, thread, forum };
+},
+
+_bzMerge(states) {
+  return states.reduce((a, b) => ({
+    mentions: a.mentions + b.mentions,
+    unread: a.unread || b.unread,
+    thread: a.thread || b.thread,
+    forum: a.forum || b.forum,
+  }), { mentions: 0, unread: false, thread: false, forum: false });
+},
+
+_bzMarksHtml(st, opensThread) {
+  let html = '';
+  if (st.unread) html += `<span class="bz-mark-dot" title="${this._escapeHtml(t('bazaar_unread.unread'))}"></span>`;
+  if (st.thread) html += `<span class="bz-mark-emoji bz-mark-thread" title="${this._escapeHtml(t('bazaar_unread.thread'))}">🧵</span>`;
+  if (st.forum) html += `<span class="bz-mark-emoji bz-mark-forum" title="${this._escapeHtml(t('bazaar_unread.forum'))}">💬</span>`;
+  if (st.mentions > 0) {
+    const title = t(st.mentions === 1 ? 'bazaar_unread.mentions_one' : 'bazaar_unread.mentions_other', { count: st.mentions });
+    html += `<span class="channel-badge bz-mention-count${opensThread ? ' bz-opens-thread' : ''}" title="${this._escapeHtml(title)}">${st.mentions > 99 ? '99+' : st.mentions}</span>`;
+  }
+  return html;
+},
+
+_bzSetMarks(el, st, opensThread = null) {
+  let box = el.querySelector(':scope > .bz-marks');
+  const html = this._bzMarksHtml(st, !!opensThread);
+  if (!html) { box?.remove(); return; }
+  if (!box) {
+    box = document.createElement('span');
+    box.className = 'bz-marks';
+    el.appendChild(box);
+  }
+  if (box.innerHTML !== html) box.innerHTML = html;
+  box.onclick = opensThread
+    ? (e) => { if (e.target.closest('.bz-mention-count')) { e.stopPropagation(); this._openThreadMentionFrom?.(opensThread); } }
+    : null;
+},
+
+// Many updates arrive together (a channel list, a burst of messages); the
+// sidebar is drawn once for them.
+_bzQueuePaint() {
+  if (this._bzPaintQueued) return;
+  this._bzPaintQueued = true;
+  setTimeout(() => { this._bzPaintQueued = false; this._bzPaintAll(); }, 0);
+},
+
+_bzPaintAll() {
+  const channels = (this.channels || []).filter(c => !c.is_dm);
+  const muted = mutedCodes();
+  const own = new Map(channels.map(c => [c.code, this._bzState(c.code, muted)]));
+  const subs = new Map();
+  for (const c of channels) if (c.parent_channel_id) (subs.get(c.parent_channel_id) || subs.set(c.parent_channel_id, []).get(c.parent_channel_id)).push(c);
+  // A row and, when its sub-channels are folded, everything under it.
+  const rowState = (c) => {
+    const kids = subs.get(c.id) || [];
+    const folded = kids.length && localStorage.getItem(`haven_subs_collapsed_${c.code}`) === 'true';
+    return folded ? this._bzMerge([own.get(c.code), ...kids.map(k => own.get(k.code))]) : own.get(c.code);
+  };
+
+  for (const c of channels) {
+    const el = document.querySelector(`.channel-item[data-code="${c.code}"]:not(.dm-item)`);
+    if (!el) continue;
+    const thread = ((this._threadMentions || {})[c.code] || []).length ? c.code : null;
+    this._bzSetMarks(el, rowState(c), thread);
+  }
+
+  document.querySelectorAll('.section-label.category-label[data-category]').forEach(catEl => {
+    const cat = catEl.dataset.category;
+    const folded = localStorage.getItem(`haven_cat_collapsed_${cat}`) === 'true';
+    const inside = channels.filter(c => !c.parent_channel_id && (c.category || '') === cat)
+      .flatMap(c => [c, ...(subs.get(c.id) || [])]);
+    this._bzSetMarks(catEl, folded ? this._bzMerge(inside.map(c => own.get(c.code))) : this._bzMerge([]));
+  });
+
+  document.querySelectorAll('.sub-tag-label').forEach(tagEl => {
+    const parent = channels.find(c => c.code === tagEl.dataset.parentCode);
+    const tag = tagEl.dataset.tagName;
+    const folded = parent && localStorage.getItem(`haven_subtag_collapsed_${parent.code}_${tag}`) === 'true';
+    const inside = folded ? (subs.get(parent.id) || []).filter(s => (s.category || t('channels.untagged')) === tag) : [];
+    this._bzSetMarks(tagEl, this._bzMerge(inside.map(c => own.get(c.code))));
+  });
+
+  this._bzTabTitle(own, muted);
+},
+
+// "(3) Haven" for three mentions (and unread DMs), "• Haven" when something
+// is unread but nothing mentions you.
+_bzTabTitle(own = null, muted = null) {
+  muted = muted || mutedCodes();
+  if (!own) own = new Map((this.channels || []).filter(c => !c.is_dm).map(c => [c.code, this._bzState(c.code, muted)]));
+  let mentions = 0;
+  let unread = false;
+  for (const st of own.values()) { mentions += st.mentions; unread = unread || st.unread; }
+  for (const c of (this.channels || [])) if (c.is_dm && !muted.has(c.code)) mentions += this.unreadCounts?.[c.code] || 0;
+  const base = String(document.title || '').replace(/^(\(\d+\)|•)\s+/, '');
+  document.title = mentions > 0 ? `(${mentions}) ${base}` : unread ? `• ${base}` : base;
+},
+
+};

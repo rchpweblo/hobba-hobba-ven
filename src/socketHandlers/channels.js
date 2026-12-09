@@ -155,6 +155,10 @@ module.exports = function register(socket, ctx) {
         ? getEnrichedChannels(socket.user.id, socket.user.isAdmin, joinRoom, null, true)
         : await getEnrichedChannelsAsync(socket.user.id, socket.user.isAdmin, joinRoom, null, true);
       socket.emit('channels-list', channels);
+      // Bizarre Bazaar fork: the sidebar's mentions and thread / forum marks
+      // (src/bazaarUnreadMarks.js).
+      try { socket.emit('bazaar-unread-marks', require('../bazaarUnreadMarks').marksFor(db, socket.user.id, channels)); }
+      catch (err) { console.warn('[unread-marks]', err.message); }
       // Now in every DM room: let partners know this user is here (#5574).
       if (emitDmPresence) emitDmPresence(socket.user.id);
       ctx.dmCalls?.snapshotFor(socket);

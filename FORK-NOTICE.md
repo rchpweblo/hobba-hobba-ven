@@ -430,3 +430,18 @@ pin sync next to upstream's new reaction sync.)
   a search written to use them bring it to well under a second, with the same results. Files:
   `src/bazaarMentionIndexes.js`, `src/database.js`, `src/mentionFilter.js`.
   Test: `test/bazaarMentionIndexes.test.js`.
+- **Discord-style unread marks in the channel list.** Upstream put a red count of every unread
+  message on a channel, so a busy channel looked like it was full of pings. On server channels
+  (DMs keep their counts) there is now an accent-coloured dot when anything is unread, then 🧵
+  if a thread you follow has replies you have not seen, then 💬 for a forum post you are in, and
+  a red number only for what mentions you: @you, a reply to you, @everyone / @here, and roles
+  you hold, in the channel or its threads (the thread bell is folded into it, and clicking the
+  number still opens the thread). A muted channel shows only the red number. Folded parents,
+  categories and tag groups show what is inside them, and the tab title shows the mention count,
+  or a dot. "Follow" is Haven's rule: started, replied in, or opened. The server sends each
+  channel's mentions and thread news on connect (`bazaar-unread-marks`), and the @ mentions list
+  and live counts use the same rule. Files: `public/js/modules/app-bazaar-unread-marks.js`,
+  `public/js/modules/app-mentions.js`, `public/js/app.js`, `public/locales/en.json`,
+  `src/bazaarUnreadMarks.js`, `src/socketHandlers/channelList.js`,
+  `src/socketHandlers/channels.js`, `src/socketHandlers/messages.js`, `src/mentionFilter.js`.
+  Tests: `test/bazaarUnreadMarks.test.js`, `test/bazaarUnreadMarksClient.test.js`.

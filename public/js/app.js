@@ -90,6 +90,7 @@ import BazaarThreadMenuMethods from './modules/app-bazaar-thread-menu.js?v=bazaa
 import BazaarMembersFoldMethods from './modules/app-bazaar-members-fold.js?v=bazaar-6'; // Bizarre Bazaar fork
 import BazaarLayoutFixMethods from './modules/app-bazaar-layout-fixes.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarMentionHighlightMethods from './modules/app-bazaar-mention-highlight.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarUnreadMarkMethods from './modules/app-bazaar-unread-marks.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';
 import ForumPictureVoteMethods from './modules/app-forum-picture-votes.js?v=4.24.3';
@@ -121,7 +122,7 @@ import ChannelCategoryMethods from './modules/app-channel-categories.js?v=4.22.2
 import ChannelPersonalOrderMethods from './modules/app-channel-personal-order.js?v=4.22.23';
 import BadgeMethods from './modules/app-badges.js?v=4.24.15';
 import SilentMethods from './modules/app-silent.js?v=4.24.32';
-import MentionsMethods from './modules/app-mentions.js?v=4.29.11';
+import MentionsMethods from './modules/app-mentions.js?v=4.29.11-bazaar-1';
 import SettingsPageMethods from './modules/app-settings-pages.js?v=4.29.55';
 import EmojiChooseMethods from './modules/app-emoji-choose.js?v=4.29.12';
 import { startGlyphIcons } from './modules/glyph-icons.js?v=4.27.36';
@@ -516,6 +517,7 @@ class HavenApp {
     this._bazaarSetupMembersFold(); // Bizarre Bazaar fork
     this._bazaarSetupLayoutFixes(); // Bizarre Bazaar fork
     this._bazaarSetupMentionHighlight(); // Bizarre Bazaar fork
+    this._bazaarSetupUnreadMarks(); // Bizarre Bazaar fork
     this._initMoveMessages();
     this._initMoveToThread();
     this._initUnthread();
@@ -693,6 +695,7 @@ Object.assign(HavenApp.prototype,
   BazaarMembersFoldMethods,
   BazaarLayoutFixMethods,
   BazaarMentionHighlightMethods,
+  BazaarUnreadMarkMethods,
   SearchMethods,
   FerryMethods,
   ForumMethods,

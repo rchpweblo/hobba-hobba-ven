@@ -6,19 +6,26 @@
 // only letters, digits and _, so a GLOB on the lowercased text with character
 // classes on both sides matches @bob but not @bobby, and not x@bob.com.
 // The caller still limits results to channels the searcher can open.
-function mentionsMeCondition(userId, loginName) {
+//
+// Bizarre Bazaar fork: `extraNames` (lowercased: everyone, here, your roles,
+// from src/bazaarUnreadMarks.js extraMentionNames) ping you as well. GLOB's
+// own characters in a role name are written as one-character sets.
+function mentionsMeCondition(userId, loginName, extraNames = []) {
   const name = String(loginName || '').toLowerCase();
   if (!Number.isInteger(userId) || userId <= 0 || !/^[a-z0-9_]+$/.test(name)) return null;
+  const globName = (n) => String(n).toLowerCase().replace(/[[*?]/g, (c) => `[${c}]`);
+  const names = [name, ...(Array.isArray(extraNames) ? extraNames : []).filter(n => typeof n === 'string' && n.trim())];
+  const globs = names.map(() => "(' ' || lower(content) || ' ') GLOB ?").join(' OR ');
   // Bizarre Bazaar fork: written as two id lists so SQLite can use the
   // partial indexes from src/bazaarMentionIndexes.js (messages holding an @,
   // and messages by author) instead of reading every message. On 1.08M
   // messages that took the @ list from ~6 s to ~0.6 s. Same matches as before.
   return {
     sql: `(COALESCE(m.user_id, 0) != ? AND (
-      m.id IN (SELECT id FROM messages WHERE instr(content, '@') > 0 AND (' ' || lower(content) || ' ') GLOB ?)
+      m.id IN (SELECT id FROM messages WHERE instr(content, '@') > 0 AND (${globs}))
       OR m.reply_to IN (SELECT id FROM messages WHERE user_id = ?)
     ))`,
-    params: [userId, `*[^a-z0-9_@]@${name}[^a-z0-9_]*`, userId],
+    params: [userId, ...names.map(n => `*[^a-z0-9_@]@${globName(n)}[^a-z0-9_]*`), userId],
   };
 }
 

@@ -736,7 +736,8 @@ module.exports = function register(socket, ctx) {
     // ── mentions:me filter (src/mentionFilter.js) ──
     if (filters.mentions) {
       const me = db.prepare('SELECT username FROM users WHERE id = ?').get(socket.user.id);
-      const cond = me && mentionsMeCondition(socket.user.id, me.username);
+      // Bizarre Bazaar fork: @everyone, @here and your roles too (src/bazaarUnreadMarks.js).
+      const cond = me && mentionsMeCondition(socket.user.id, me.username, require('../bazaarUnreadMarks').extraMentionNames(db, socket.user.id));
       if (!cond) return socket.emit('search-results', empty);
       conditions.push(cond.sql);
       params.push(...cond.params);
