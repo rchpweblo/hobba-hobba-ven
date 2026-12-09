@@ -416,3 +416,17 @@ pin sync next to upstream's new reaction sync.)
   switches to it by itself. Files: `public/js/voice.js`, `public/js/modules/app-voice.js`,
   `public/js/modules/app-voice-controls.js`, `public/app.html`, `public/js/app.js`,
   `public/locales/en.json`. Test: `test/bazaarSavedMic.test.js`.
+- **Messages that mention you stand out.** The whole message is lit in the theme's accent
+  colour (a faint wash and a bar down its left side), not just the @name inside it, in chat,
+  threads and forum posts. It counts @you, a role you hold, @everyone / @here, and replies to
+  your messages; your own messages are never lit. The @you chip takes the accent colour too.
+  The reply line now carries the id of the person replied to so a reply can be recognised.
+  Files: `public/js/modules/app-bazaar-mention-highlight.js`,
+  `public/js/modules/app-message-content.js`, `public/js/app.js`.
+  Test: `test/bazaarMentionHighlightClient.test.js`.
+- **The @ mentions list opens quickly.** Its search (mentions:me) read every message twice,
+  once to count and once for the page, about 6 s on a server with a million messages, with the
+  whole server waiting. Two partial indexes (messages holding an @, and messages by author) and
+  a search written to use them bring it to well under a second, with the same results. Files:
+  `src/bazaarMentionIndexes.js`, `src/database.js`, `src/mentionFilter.js`.
+  Test: `test/bazaarMentionIndexes.test.js`.

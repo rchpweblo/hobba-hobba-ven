@@ -975,8 +975,10 @@ _renderReplyBanner(replyCtx) {
   if ((localStorage.getItem('haven-role-display') || 'colored-name') === 'colored-name' && member?.role?.color) {
     color = this._safeColor(member.role.color, color);
   }
+  // Bizarre Bazaar fork: data-reply-user lets a reply to you be highlighted
+  // (app-bazaar-mention-highlight.js).
   return `
-    <div class="reply-banner" data-reply-msg-id="${replyCtx.id}">
+    <div class="reply-banner" data-reply-msg-id="${replyCtx.id}" data-reply-user="${Number(replyCtx.user_id) || ''}">
       <span class="reply-line" style="background:${color}"></span>
       <span class="reply-author" style="color:${color}">${this._escapeHtml(this._getNickname(replyCtx.user_id, replyCtx.username))}</span>
       <span class="reply-preview">${this._escapeHtml(previewText)}</span>
