@@ -543,6 +543,16 @@ async _populateAudioDevices() {
     if (savedInput === dev.deviceId) opt.selected = true;
     inputSelect.appendChild(opt);
   }
+  // Bizarre Bazaar fork: a saved mic that is unplugged stays the choice, shown
+  // as not connected; voice switches back to it when it returns. Picking
+  // another option here is what replaces it.
+  if (savedInput && !inputs.some(d => d.deviceId === savedInput)) {
+    const opt = document.createElement('option');
+    opt.value = savedInput;
+    opt.textContent = t('bazaar_voice.mic_not_connected', { name: localStorage.getItem('haven_input_device_label') || t('bazaar_voice.saved_mic') });
+    opt.selected = true;
+    inputSelect.appendChild(opt);
+  }
 
   // Populate output
   outputSelect.innerHTML = `<option value="">${t('voice_settings.default_speaker')}</option>`;

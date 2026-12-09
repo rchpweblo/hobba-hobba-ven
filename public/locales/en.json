@@ -5242,6 +5242,10 @@
     "title": "Pinned in this topic",
     "none": "Nothing is pinned in this topic yet."
   },
+  "bazaar_voice": {
+    "mic_not_connected": "{{name}} (not connected)",
+    "saved_mic": "Your saved microphone"
+  },
   "bazaar_members": {
     "title": "Members",
     "hide": "Minimize the member list",

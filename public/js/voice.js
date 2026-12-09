@@ -1712,9 +1712,10 @@ class VoiceManager {
           });
         } catch (deviceErr) {
           if (savedInputId) {
-            // Saved device may be stale, so retry with default mic
+            // Saved device may be unplugged, so use the default mic for now.
+            // Bizarre Bazaar fork: the choice is kept, not erased, and
+            // _returnToSavedMic switches back when the mic is plugged in.
             console.warn('Saved mic device failed, falling back to default:', deviceErr.message);
-            localStorage.removeItem('haven_input_device');
             delete audioConstraints.deviceId;
             try {
               this.rawStream = await navigator.mediaDevices.getUserMedia({
@@ -4146,7 +4147,40 @@ class VoiceManager {
     return true;
   }
 
+  // Bizarre Bazaar fork: the mic picked in Voice Settings stays picked. While
+  // it can't be opened (unplugged) the default mic stands in, and as soon as
+  // the system reports it back, the call switches to it again. Only picking
+  // another option in Voice Settings changes the saved mic.
+  // Watching starts once a mic has been picked (no saved mic: the default is
+  // the choice, nothing to return to), from _watchMic, which every opened mic
+  // passes through.
+  _watchSavedMic() {
+    if (this._savedMicWatch || !navigator.mediaDevices?.addEventListener) return;
+    if (!localStorage.getItem('haven_input_device')) return;
+    this._savedMicWatch = () => { this._returnToSavedMic().catch((err) => console.warn('[Voice] could not return to the saved mic', err)); };
+    navigator.mediaDevices.addEventListener('devicechange', this._savedMicWatch);
+  }
+
+  async _returnToSavedMic() {
+    const saved = localStorage.getItem('haven_input_device') || '';
+    if (!saved || !this.inVoice || !this.rawStream || this._returningToSavedMic) return false;
+    const current = this.rawStream.getAudioTracks()[0]?.getSettings?.().deviceId;
+    if (current === saved) return false;
+    let devices = [];
+    try { devices = await navigator.mediaDevices.enumerateDevices(); } catch { return false; }
+    if (!devices.some((d) => d.kind === 'audioinput' && d.deviceId === saved)) return false;
+    this._returningToSavedMic = true;
+    try {
+      const ok = await this.switchInputDevice(saved, false);
+      if (ok) console.log('[Voice] the saved microphone is back; switched to it');
+      return ok;
+    } finally {
+      this._returningToSavedMic = false;
+    }
+  }
+
   _watchMic(stream) {
+    this._watchSavedMic(); // Bizarre Bazaar fork
     stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => this._reopenLostMic(stream)));
   }
 

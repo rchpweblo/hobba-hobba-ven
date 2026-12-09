@@ -133,6 +133,8 @@ _bindVoiceControls() {
   const camDeviceSelect    = document.getElementById('voice-cam-device');
   if (inputDeviceSelect) {
     inputDeviceSelect.addEventListener('change', (e) => {
+      // Bizarre Bazaar fork: its name, to show while it is unplugged.
+      try { localStorage.setItem('haven_input_device_label', e.target.selectedOptions?.[0]?.textContent || ''); } catch { /* storage blocked */ }
       this._applyVoiceDeviceSelection('input', e.target.value);
     });
   }

@@ -408,3 +408,11 @@ pin sync next to upstream's new reaction sync.)
   clicking + seemed to do nothing. The heading is positioned now. Kept out of the plugin file
   so upstream's updates to it merge cleanly. Files: `public/js/modules/app-bazaar-layout-fixes.js`,
   `public/js/app.js`. Test: `test/bazaarLayoutFixesClient.test.js`.
+- **Your chosen microphone is kept.** Upstream forgot the microphone picked in Voice Settings
+  whenever it could not be opened when joining (unplugged, asleep, a Bluetooth headset not yet
+  connected), so the next call started on the default microphone for good. Now the choice is
+  only replaced when you pick another option. While it is missing, Voice Settings shows it as
+  "<name> (not connected)" and calls use the default; when it comes back, a call in progress
+  switches to it by itself. Files: `public/js/voice.js`, `public/js/modules/app-voice.js`,
+  `public/js/modules/app-voice-controls.js`, `public/app.html`, `public/js/app.js`,
+  `public/locales/en.json`. Test: `test/bazaarSavedMic.test.js`.
