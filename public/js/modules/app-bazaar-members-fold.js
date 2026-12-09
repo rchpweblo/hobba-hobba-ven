@@ -4,9 +4,9 @@
 //
 // Upstream's arrow at the right edge (#sidebar-toggle-btn) hid the whole
 // right sidebar. It is gone: the sidebar is always open, and a browser that
-// had it hidden gets it back. In its place a small tab hangs from the right
-// end of the "Online" bar. Clicking it folds the member list (online and
-// offline) down into that bar, and the Voice section grows to fill the space;
+// had it hidden gets it back. In its place a small tab hangs from the top
+// border of the members section, at its right end. Clicking it folds the
+// member list (online and offline) down into the "Online" bar, and the Voice section grows to fill the space;
 // Invite Users and Settings stay where they are. Clicking it again unfolds the
 // list. The choice is kept in this browser.
 //
@@ -33,8 +33,9 @@ function lsRemove(key) {
 // (flex-grow 1 -> 0) and shrinks to its floor, the bar's height (measured
 // into --bz-members-bar), and the voice section takes the space (0 -> 1).
 // flex-grow animates, so the bar slides down. The floor also keeps a long
-// voice list from squeezing the bar away when unfolded. The section's
-// overflow is visible so the tab can stick out above it when folded.
+// voice list from squeezing the bar away when unfolded. The tab belongs to
+// the section itself (not the redrawn list or the title), so it hangs from
+// the section's top border, folded or not.
 const CSS = `
 #sidebar-toggle-btn { display: none !important; }
 #right-sidebar .right-sidebar-voice { transition: flex-grow 0.25s ease; }
@@ -46,9 +47,9 @@ const CSS = `
 #right-sidebar .right-sidebar-users > .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 #right-sidebar #online-users { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 #right-sidebar #online-users > * { flex-shrink: 0; }
-#right-sidebar .right-sidebar-users .panel-title { position: relative; flex-shrink: 0; }
+#right-sidebar .right-sidebar-users .panel-title { flex-shrink: 0; }
 .bz-members-tab {
-  position: absolute; right: 0; top: calc(100% + 0.25rem); z-index: 2;
+  position: absolute; right: 1rem; top: 0; z-index: 2;
   width: 1.75rem; height: 1rem; padding: 0;
   display: flex; align-items: center; justify-content: center;
   font-size: 0.625rem; line-height: 1; letter-spacing: 0; text-transform: none;
@@ -62,10 +63,6 @@ const CSS = `
 #right-sidebar.${CLS} #user-search-wrap { display: none !important; }
 #right-sidebar.${CLS} .right-sidebar-users .panel-title { margin-bottom: 0; }
 #right-sidebar.${CLS} #online-users { visibility: hidden; }
-#right-sidebar.${CLS} .bz-members-tab {
-  top: auto; bottom: calc(100% + 1rem);
-  border-top: 1px solid var(--border); border-bottom: none; border-radius: 0.375rem 0.375rem 0 0;
-}
 `;
 
 export default {
@@ -88,8 +85,9 @@ _bazaarSetupMembersFold() {
     document.head.appendChild(s);
   }
 
-  const title = document.querySelector('#right-sidebar-users .panel-title');
-  if (!title || title.querySelector('.bz-members-tab')) return;
+  const users = document.getElementById('right-sidebar-users');
+  const title = users?.querySelector('.panel-title');
+  if (!title || users.querySelector(':scope > .bz-members-tab')) return;
   const tab = document.createElement('button');
   tab.type = 'button';
   tab.className = 'bz-members-tab';
@@ -97,7 +95,7 @@ _bazaarSetupMembersFold() {
     e.stopPropagation();
     this._bazaarSetMembersFolded(!this._bazaarMembersFolded);
   });
-  title.appendChild(tab);
+  users.appendChild(tab);
   this._bazaarSetMembersFolded(lsGet(KEY) === '1', { save: false });
 
   // The bar's height follows the interface zoom and font, so re-measure
@@ -124,7 +122,7 @@ _bazaarMeasureMembersBar() {
 _bazaarSetMembersFolded(folded, { save = true } = {}) {
   this._bazaarMembersFolded = !!folded;
   document.getElementById('right-sidebar')?.classList.toggle(CLS, this._bazaarMembersFolded);
-  const tab = document.querySelector('#right-sidebar-users .bz-members-tab');
+  const tab = document.querySelector('#right-sidebar-users > .bz-members-tab');
   if (tab) {
     tab.textContent = this._bazaarMembersFolded ? '▴' : '▾'; // ▴ / ▾
     const label = t(this._bazaarMembersFolded ? 'bazaar_members.show' : 'bazaar_members.hide');

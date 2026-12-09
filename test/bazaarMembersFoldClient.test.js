@@ -44,9 +44,14 @@ function makeApp(stored = {}) {
   const sidebar = el();
   sidebar.classList.add('collapsed');
   const title = el();
-  title.querySelector = (sel) => (sel === '.bz-members-tab' ? title.children[0] || null : null);
   const panel = el({ querySelector: (sel) => (sel === '.panel-title' ? title : null) });
-  const users = el({ querySelector: (sel) => (sel === '.panel' ? panel : null) });
+  const users = el();
+  users.querySelector = (sel) => {
+    if (sel === '.panel') return panel;
+    if (sel === '.panel-title') return title;
+    if (sel === ':scope > .bz-members-tab') return users.children[0] || null;
+    return null;
+  };
   const head = el();
   const byId = { 'right-sidebar': sidebar, 'right-sidebar-users': users };
   const document = {
@@ -54,8 +59,7 @@ function makeApp(stored = {}) {
     getElementById: (id) => byId[id] || null,
     createElement: () => el(),
     querySelector: (sel) => {
-      if (sel === '#right-sidebar-users .panel-title') return title;
-      if (sel === '#right-sidebar-users .bz-members-tab') return title.children[0] || null;
+      if (sel === '#right-sidebar-users > .bz-members-tab') return users.children[0] || null;
       return null;
     },
   };
@@ -87,10 +91,10 @@ test('the sidebar is always open, and a saved collapse is dropped', () => {
 });
 
 test('the tab folds and unfolds the member list, and the choice is kept', () => {
-  const { app, sidebar, title, users, storage } = makeApp();
+  const { app, sidebar, users, storage } = makeApp();
   app._bazaarSetupMembersFold();
-  const tab = title.children[0];
-  assert.ok(tab, 'tab hangs from the Online bar');
+  const tab = users.children[0];
+  assert.ok(tab, 'tab hangs from the members section itself');
   assert.equal(sidebar.classList.contains('bz-members-folded'), false);
   assert.equal(tab.title, 'bazaar_members.hide');
   assert.equal(tab.getAttribute('aria-expanded'), 'true');
@@ -108,10 +112,10 @@ test('the tab folds and unfolds the member list, and the choice is kept', () => 
 });
 
 test('a folded list stays folded on the next load, and setup runs once', () => {
-  const { app, sidebar, title, storage } = makeApp({ haven_bz_members_folded: '1' });
+  const { app, sidebar, users, storage } = makeApp({ haven_bz_members_folded: '1' });
   app._bazaarSetupMembersFold();
   app._bazaarSetupMembersFold();
-  assert.equal(title.children.length, 1, 'one tab');
+  assert.equal(users.children.length, 1, 'one tab');
   assert.equal(sidebar.classList.contains('bz-members-folded'), true);
   assert.equal(storage.get('haven_bz_members_folded'), '1');
 });
