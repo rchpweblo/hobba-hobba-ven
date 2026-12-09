@@ -50,16 +50,20 @@ const CSS = `
 #right-sidebar #online-users { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 #right-sidebar #online-users > * { flex-shrink: 0; }
 #right-sidebar .right-sidebar-users .panel-title { flex-shrink: 0; }
+/* Upstream's sidebar arrow (.sidebar-collapse-btn, 1.25rem x 2.25rem on the
+   right edge), turned on its side to hang from a border: same size, colours,
+   border, corners and arrow glyph. */
 .bz-members-tab {
   position: absolute; right: 1rem; top: 0; z-index: 2;
-  width: 1.75rem; height: 1rem; padding: 0;
+  width: 2.25rem; height: 1.25rem; padding: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 0.625rem; line-height: 1; letter-spacing: 0; text-transform: none;
-  color: var(--text-muted); background: var(--bg-tertiary);
+  font-size: 0.6875rem; line-height: 1; letter-spacing: 0; text-transform: none;
+  color: var(--text-muted); background: var(--bg-secondary);
   border: 1px solid var(--border); border-top: none; border-radius: 0 0 0.375rem 0.375rem;
-  cursor: pointer;
+  cursor: pointer; transition: color 0.15s, background 0.15s;
 }
-.bz-members-tab:hover { color: var(--text-primary); }
+.bz-members-tab:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+.bz-members-tab .bz-members-arrow { display: inline-block; transform: rotate(90deg); }
 #right-sidebar.${CLS} .right-sidebar-voice { flex-grow: 1; }
 #right-sidebar.${CLS} .right-sidebar-users { flex-grow: 0; }
 #right-sidebar.${CLS} #user-search-wrap { display: none !important; }
@@ -137,7 +141,8 @@ _bazaarSetMembersFolded(folded, { save = true } = {}) {
   document.getElementById('right-sidebar')?.classList.toggle(CLS, this._bazaarMembersFolded);
   const tab = document.querySelector('#right-sidebar-users > .bz-members-tab');
   if (tab) {
-    tab.textContent = this._bazaarMembersFolded ? '▴' : '▾'; // ▴ / ▾
+    // Upstream's ❯ / ❮, turned a quarter: down to fold, up to unfold.
+    tab.innerHTML = `<span class="bz-members-arrow">${this._bazaarMembersFolded ? '\u276E' : '\u276F'}</span>`;
     const label = t(this._bazaarMembersFolded ? 'bazaar_members.show' : 'bazaar_members.hide');
     tab.title = label;
     tab.setAttribute('aria-label', label);

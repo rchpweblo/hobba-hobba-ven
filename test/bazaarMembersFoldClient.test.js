@@ -101,12 +101,14 @@ test('the tab folds and unfolds the member list, and the choice is kept', () => 
   assert.ok(tab, 'tab hangs from the members section itself');
   assert.equal(sidebar.classList.contains('bz-members-folded'), false);
   assert.equal(tab.title, 'bazaar_members.hide');
+  assert.match(tab.innerHTML, /bz-members-arrow">\u276F</, 'upstream arrow, turned down');
   assert.equal(tab.getAttribute('aria-expanded'), 'true');
   assert.equal(users.style.getPropertyValue('--bz-members-bar'), '47px'); // 16 + 16 + 1 + 14
 
   tab.click();
   assert.equal(sidebar.classList.contains('bz-members-folded'), true);
   assert.equal(tab.title, 'bazaar_members.show');
+  assert.match(tab.innerHTML, /bz-members-arrow">\u276E</, 'turned up');
   assert.equal(tab.getAttribute('aria-expanded'), 'false');
   assert.equal(storage.get('haven_bz_members_folded'), '1');
 
