@@ -262,7 +262,9 @@ in as they come out. Each deployed version is tagged `bazaar-<upstream version>-
   beneath it. A post's banner is asked for each time the post opens, so one set while it was
   closed shows straight away. A long banner stops at about 40% of the screen and
   scrolls inside itself, and anyone can fold it to a slim strip, which sticks on that device
-  until the banner changes. One banner a channel and one a forum post; chat threads have none.
+  until the banner changes. It sits under the channel header's drop-downs (search filters,
+  the encryption menu), so they open over it. One banner a channel and one a forum post; chat
+  threads have none.
   Set by whoever manages the channel's settings, and for a forum post also its starter. Haven
   only: Discord has nothing like it.
   Files: `src/bazaarBanners.js` (new), `src/socketHandlers/bazaarBanners.js` (new),

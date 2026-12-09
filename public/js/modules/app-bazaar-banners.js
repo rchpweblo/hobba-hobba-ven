@@ -231,8 +231,11 @@ _bazaarBannerStyle() {
   if (document.getElementById('bazaar-banner-style')) return;
   const s = document.createElement('style');
   s.id = 'bazaar-banner-style';
+  // z-index 1: above the messages under it, but below the channel header
+  // (z-index 2), so the header's drop-downs (search filters, the encryption
+  // menu) open over the banner instead of under it.
   s.textContent = `
-    .bz-banner { flex-shrink: 0; position: relative; z-index: 2; display: flex; flex-direction: column; max-height: 40vh;
+    .bz-banner { flex-shrink: 0; position: relative; z-index: 1; display: flex; flex-direction: column; max-height: 40vh;
       margin: 0; padding: 8px 14px 10px; background: var(--bg-secondary); border-bottom: 1px solid var(--border);
       border-left: 3px solid var(--accent); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18); }
     .bz-banner-folded { padding-top: 4px; padding-bottom: 4px; }
