@@ -5242,6 +5242,10 @@
     "title": "Pinned in this topic",
     "none": "Nothing is pinned in this topic yet."
   },
+  "bazaar_members": {
+    "hide": "Minimize the member list",
+    "show": "Show the member list"
+  },
   "bazaar_banner": {
     "set": "Set Banner Message",
     "label": "Banner",

@@ -87,6 +87,7 @@ import BazaarThreadPageMethods from './modules/app-bazaar-thread-pages.js?v=baza
 import BazaarThreadPinMethods from './modules/app-bazaar-thread-pins.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarBannerMethods from './modules/app-bazaar-banners.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarThreadMenuMethods from './modules/app-bazaar-thread-menu.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarMembersFoldMethods from './modules/app-bazaar-members-fold.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';
 import ForumPictureVoteMethods from './modules/app-forum-picture-votes.js?v=4.24.3';
@@ -510,6 +511,7 @@ class HavenApp {
     this._bazaarSetupBanners(); // Bizarre Bazaar fork
     this._bazaarSetupThreadMenu(); // Bizarre Bazaar fork
     this._bazaarSetupComposerSide(); // Bizarre Bazaar fork
+    this._bazaarSetupMembersFold(); // Bizarre Bazaar fork
     this._initMoveMessages();
     this._initMoveToThread();
     this._initUnthread();
@@ -684,6 +686,7 @@ Object.assign(HavenApp.prototype,
   BazaarThreadPinMethods,
   BazaarBannerMethods,
   BazaarThreadMenuMethods,
+  BazaarMembersFoldMethods,
   SearchMethods,
   FerryMethods,
   ForumMethods,

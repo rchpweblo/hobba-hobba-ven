@@ -1,0 +1,139 @@
+// ═══════════════════════════════════════════════════════════
+// Bizarre Bazaar fork: the right sidebar stays open, and the member list
+// folds instead.
+//
+// Upstream's arrow at the right edge (#sidebar-toggle-btn) hid the whole
+// right sidebar. It is gone: the sidebar is always open, and a browser that
+// had it hidden gets it back. In its place a small tab hangs from the right
+// end of the "Online" bar. Clicking it folds the member list (online and
+// offline) down into that bar, and the Voice section grows to fill the space;
+// Invite Users and Settings stay where they are. Clicking it again unfolds the
+// list. The choice is kept in this browser.
+//
+// To keep the bar in reach, the list now scrolls under the bar instead of the
+// bar scrolling away with it.
+// ═══════════════════════════════════════════════════════════
+
+const KEY = 'haven_bz_members_folded';
+const CLS = 'bz-members-folded';
+const OLD_KEY = 'haven-sidebar-collapsed'; // upstream's whole-sidebar collapse
+
+function lsGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; } // storage blocked: read as unset
+}
+function lsSet(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* storage blocked: for this visit only */ }
+}
+function lsRemove(key) {
+  try { localStorage.removeItem(key); } catch { /* storage blocked */ }
+}
+
+// The users section is a column: the bar on top, the list under it taking
+// what is left and scrolling. Folded, the section gives up its share
+// (flex-grow 1 -> 0) and shrinks to its floor, the bar's height (measured
+// into --bz-members-bar), and the voice section takes the space (0 -> 1).
+// flex-grow animates, so the bar slides down. The floor also keeps a long
+// voice list from squeezing the bar away when unfolded. The section's
+// overflow is visible so the tab can stick out above it when folded.
+const CSS = `
+#sidebar-toggle-btn { display: none !important; }
+#right-sidebar .right-sidebar-voice { transition: flex-grow 0.25s ease; }
+#right-sidebar .right-sidebar-users {
+  display: flex; flex-direction: column; overflow: visible; position: relative;
+  min-height: var(--bz-members-bar, 3rem);
+  transition: flex-grow 0.25s ease;
+}
+#right-sidebar .right-sidebar-users > .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#right-sidebar #online-users { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+#right-sidebar #online-users > * { flex-shrink: 0; }
+#right-sidebar .right-sidebar-users .panel-title { position: relative; flex-shrink: 0; }
+.bz-members-tab {
+  position: absolute; right: 0; top: calc(100% + 0.25rem); z-index: 2;
+  width: 1.75rem; height: 1rem; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.625rem; line-height: 1; letter-spacing: 0; text-transform: none;
+  color: var(--text-muted); background: var(--bg-tertiary);
+  border: 1px solid var(--border); border-top: none; border-radius: 0 0 0.375rem 0.375rem;
+  cursor: pointer;
+}
+.bz-members-tab:hover { color: var(--text-primary); }
+#right-sidebar.${CLS} .right-sidebar-voice { flex-grow: 1; }
+#right-sidebar.${CLS} .right-sidebar-users { flex-grow: 0; }
+#right-sidebar.${CLS} #user-search-wrap { display: none !important; }
+#right-sidebar.${CLS} .right-sidebar-users .panel-title { margin-bottom: 0; }
+#right-sidebar.${CLS} #online-users { visibility: hidden; }
+#right-sidebar.${CLS} .bz-members-tab {
+  top: auto; bottom: calc(100% + 1rem);
+  border-top: 1px solid var(--border); border-bottom: none; border-radius: 0.375rem 0.375rem 0 0;
+}
+`;
+
+export default {
+
+_bazaarSetupMembersFold() {
+  // The sidebar no longer hides. app-ui's toggle (and search, which re-opens
+  // the sidebar it covers and restores the saved state on close) go through
+  // this, so it only ever opens it.
+  this._applySidebarCollapsed = () => {
+    document.getElementById('right-sidebar')?.classList.remove('collapsed');
+    window._updateSbToggleRight?.();
+  };
+  this._applySidebarCollapsed();
+  lsRemove(OLD_KEY);
+
+  if (!document.getElementById('bz-members-fold-style')) {
+    const s = document.createElement('style');
+    s.id = 'bz-members-fold-style';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  const title = document.querySelector('#right-sidebar-users .panel-title');
+  if (!title || title.querySelector('.bz-members-tab')) return;
+  const tab = document.createElement('button');
+  tab.type = 'button';
+  tab.className = 'bz-members-tab';
+  tab.addEventListener('click', (e) => {
+    e.stopPropagation();
+    this._bazaarSetMembersFolded(!this._bazaarMembersFolded);
+  });
+  title.appendChild(tab);
+  this._bazaarSetMembersFolded(lsGet(KEY) === '1', { save: false });
+
+  // The bar's height follows the interface zoom and font, so re-measure
+  // whenever the title changes size.
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => this._bazaarMeasureMembersBar()).observe(title);
+  }
+},
+
+// Panel padding + title + panel border: the users section's height when
+// folded. Measured with the title's folded margin (none), since that is the
+// state the floor is for.
+_bazaarMeasureMembersBar() {
+  const users = document.getElementById('right-sidebar-users');
+  const panel = users?.querySelector('.panel');
+  const title = panel?.querySelector('.panel-title');
+  if (!title) return;
+  const p = getComputedStyle(panel);
+  const px = (v) => parseFloat(v) || 0;
+  const bar = px(p.paddingTop) + px(p.paddingBottom) + px(p.borderTopWidth) + px(p.borderBottomWidth) + title.offsetHeight;
+  if (bar > 0) users.style.setProperty('--bz-members-bar', `${Math.ceil(bar)}px`);
+},
+
+_bazaarSetMembersFolded(folded, { save = true } = {}) {
+  this._bazaarMembersFolded = !!folded;
+  document.getElementById('right-sidebar')?.classList.toggle(CLS, this._bazaarMembersFolded);
+  const tab = document.querySelector('#right-sidebar-users .bz-members-tab');
+  if (tab) {
+    tab.textContent = this._bazaarMembersFolded ? '▴' : '▾'; // ▴ / ▾
+    const label = t(this._bazaarMembersFolded ? 'bazaar_members.show' : 'bazaar_members.hide');
+    tab.title = label;
+    tab.setAttribute('aria-label', label);
+    tab.setAttribute('aria-expanded', String(!this._bazaarMembersFolded));
+  }
+  this._bazaarMeasureMembersBar();
+  if (save) lsSet(KEY, this._bazaarMembersFolded ? '1' : '0');
+},
+
+};

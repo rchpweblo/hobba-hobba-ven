@@ -392,3 +392,11 @@ pin sync next to upstream's new reaction sync.)
   never saw get the bot's. Run it again after a Discord import. Files:
   `src/bazaarFerryReactions.js`, `src/bazaarReactionSync.js`, `src/ferryReactions.js`,
   `src/socketHandlers/index.js`. Test: `test/bazaarReactionSync.test.js`.
+- **The member list folds; the right sidebar no longer hides.** Upstream's arrow at the right
+  edge, which hid the whole right sidebar, is gone, and a browser that had the sidebar hidden
+  gets it back. Instead a small tab hangs from the right end of the "Online" bar. It folds the
+  member list (online and offline) down into that bar, and the Voice section grows into the
+  space; Invite Users and Settings stay as they are. The tab sits on top of the folded bar and
+  unfolds it. The choice is kept in the browser. The list now scrolls under the "Online" bar
+  rather than taking the bar with it. Files: `public/js/modules/app-bazaar-members-fold.js`,
+  `public/js/app.js`, `public/locales/en.json`. Test: `test/bazaarMembersFoldClient.test.js`.
