@@ -5243,6 +5243,7 @@
     "none": "Nothing is pinned in this topic yet."
   },
   "bazaar_members": {
+    "title": "Members",
     "hide": "Minimize the member list",
     "show": "Show the member list"
   },

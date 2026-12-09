@@ -8,7 +8,9 @@
 // border of the members section, at its right end. Clicking it folds the
 // member list (online and offline) down into the "Online" bar, and the Voice section grows to fill the space;
 // Invite Users and Settings stay where they are. Clicking it again unfolds the
-// list. The choice is kept in this browser.
+// list. The choice is kept in this browser. Folded, the tab sticks up from
+// the section's bottom border, under the heading. The heading reads
+// "Members" rather than "Online", since it heads both lists.
 //
 // To keep the bar in reach, the list now scrolls under the bar instead of the
 // bar scrolling away with it.
@@ -34,8 +36,8 @@ function lsRemove(key) {
 // into --bz-members-bar), and the voice section takes the space (0 -> 1).
 // flex-grow animates, so the bar slides down. The floor also keeps a long
 // voice list from squeezing the bar away when unfolded. The tab belongs to
-// the section itself (not the redrawn list or the title), so it hangs from
-// the section's top border, folded or not.
+// the section itself (not the redrawn list or the title), so it can hang
+// from the section's top border, or stick up from its bottom one when folded.
 const CSS = `
 #sidebar-toggle-btn { display: none !important; }
 #right-sidebar .right-sidebar-voice { transition: flex-grow 0.25s ease; }
@@ -63,6 +65,10 @@ const CSS = `
 #right-sidebar.${CLS} #user-search-wrap { display: none !important; }
 #right-sidebar.${CLS} .right-sidebar-users .panel-title { margin-bottom: 0; }
 #right-sidebar.${CLS} #online-users { visibility: hidden; }
+#right-sidebar.${CLS} .bz-members-tab {
+  top: auto; bottom: 1px;
+  border-top: 1px solid var(--border); border-bottom: none; border-radius: 0.375rem 0.375rem 0 0;
+}
 `;
 
 export default {
@@ -96,6 +102,13 @@ _bazaarSetupMembersFold() {
     this._bazaarSetMembersFolded(!this._bazaarMembersFolded);
   });
   users.appendChild(tab);
+  // "Members", in place of upstream's "Online". Re-keyed, so a language
+  // change re-applies the new name rather than the old one.
+  const name = title.querySelector('[data-i18n="right_sidebar.online_title"]');
+  if (name) {
+    name.setAttribute('data-i18n', 'bazaar_members.title');
+    name.textContent = t('bazaar_members.title');
+  }
   this._bazaarSetMembersFolded(lsGet(KEY) === '1', { save: false });
 
   // The bar's height follows the interface zoom and font, so re-measure

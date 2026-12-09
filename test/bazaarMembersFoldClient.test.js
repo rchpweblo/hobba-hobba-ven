@@ -43,7 +43,9 @@ function makeApp(stored = {}) {
   const storage = new Map(Object.entries(stored));
   const sidebar = el();
   sidebar.classList.add('collapsed');
-  const title = el();
+  const name = el({ textContent: 'Online' });
+  name.setAttribute('data-i18n', 'right_sidebar.online_title');
+  const title = el({ querySelector: (sel) => (sel === '[data-i18n="right_sidebar.online_title"]' && name.getAttribute('data-i18n') === 'right_sidebar.online_title' ? name : null) });
   const panel = el({ querySelector: (sel) => (sel === '.panel-title' ? title : null) });
   const users = el();
   users.querySelector = (sel) => {
@@ -74,7 +76,7 @@ function makeApp(stored = {}) {
   });
   vm.runInContext(read('public/js/modules/app-bazaar-members-fold.js').replace(/^export default/m, 'module.exports ='), context);
   const app = Object.assign(Object.create(null), context.module.exports);
-  return { app, sidebar, title, users, head, storage };
+  return { app, sidebar, title, name, users, head, storage };
 }
 
 test('the sidebar is always open, and a saved collapse is dropped', () => {
@@ -91,8 +93,10 @@ test('the sidebar is always open, and a saved collapse is dropped', () => {
 });
 
 test('the tab folds and unfolds the member list, and the choice is kept', () => {
-  const { app, sidebar, users, storage } = makeApp();
+  const { app, sidebar, users, name, storage } = makeApp();
   app._bazaarSetupMembersFold();
+  assert.equal(name.getAttribute('data-i18n'), 'bazaar_members.title', 'the heading reads Members');
+  assert.equal(name.textContent, 'bazaar_members.title');
   const tab = users.children[0];
   assert.ok(tab, 'tab hangs from the members section itself');
   assert.equal(sidebar.classList.contains('bz-members-folded'), false);
@@ -126,4 +130,5 @@ test('the module is wired into the app and has its strings', () => {
   assert.match(app, /this\._bazaarSetupMembersFold\(\);/);
   const en = JSON.parse(read('public/locales/en.json'));
   assert.ok(en.bazaar_members.hide && en.bazaar_members.show);
+  assert.equal(en.bazaar_members.title, 'Members');
 });
