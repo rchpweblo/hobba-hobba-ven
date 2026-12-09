@@ -71,7 +71,7 @@ const CHANNELS = [
   { id: 5, code: 'dm', is_dm: 1 },
 ];
 
-test('the marks sent on connect: a dot, then 🧵, then 💬, then the red number', () => {
+test('the marks sent on connect: the red number, then a dot, 🧵 and 💬', () => {
   const { app, rows, handlers } = setup({ channels: CHANNELS });
   app.unreadCounts = { general: 40 };
   handlers['bazaar-unread-marks']({ channels: {
@@ -79,7 +79,7 @@ test('the marks sent on connect: a dot, then 🧵, then 💬, then the red numbe
     forum: { mentions: [], news: [{ parentId: 60, count: 1 }], forum: true },
   } });
   const general = rows.get('general').marks();
-  assert.match(general, /^<span class="bz-mark-dot"[^>]*><\/span><span class="bz-mark-emoji bz-mark-thread"[^>]*>🧵<\/span><span class="channel-badge bz-mention-count"[^>]*>2<\/span>$/);
+  assert.match(general, /^<span class="channel-badge bz-mention-count"[^>]*>2<\/span><span class="bz-mark-dot"[^>]*><\/span><span class="bz-mark-emoji bz-mark-thread"[^>]*>🧵<\/span>$/);
   assert.doesNotMatch(general, /40/, 'no unread-message count');
   const forum = rows.get('forum').marks();
   assert.match(forum, /bz-mark-dot/);

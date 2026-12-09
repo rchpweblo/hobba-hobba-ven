@@ -3,12 +3,13 @@
 // Upstream put a red count of every unread message on a channel, so a busy
 // channel looked like it was full of pings. Now, on server channels (DMs keep
 // their counts):
+// - a red number first, only for what mentions you (see below);
 // - an accent-coloured dot when anything is unread: the channel itself, a
 //   thread you follow, or a forum post you are in;
 // - then 🧵 if a thread you follow has replies you have not seen,
-// - then 💬 if a forum post you are in has replies you have not seen;
-// - a red number only for what mentions you: @you, a reply to you,
-//   @everyone / @here, a role you hold, in the channel or its threads.
+// - then 💬 if a forum post you are in has replies you have not seen.
+// The red number counts @you, a reply to you, @everyone / @here, and a role
+// you hold, in the channel or its threads.
 // A muted channel shows no dot or marks, but still the red number.
 // Collapsed parents, categories and tag groups show the sum of what is
 // folded inside them. The tab title shows the mention count, or a • when
@@ -187,14 +188,15 @@ _bzMerge(states) {
 },
 
 _bzMarksHtml(st, opensThread) {
+  // The red number first (the user's choice), then the dot, 🧵 and 💬.
   let html = '';
-  if (st.unread) html += `<span class="bz-mark-dot" title="${this._escapeHtml(t('bazaar_unread.unread'))}"></span>`;
-  if (st.thread) html += `<span class="bz-mark-emoji bz-mark-thread" title="${this._escapeHtml(t('bazaar_unread.thread'))}">🧵</span>`;
-  if (st.forum) html += `<span class="bz-mark-emoji bz-mark-forum" title="${this._escapeHtml(t('bazaar_unread.forum'))}">💬</span>`;
   if (st.mentions > 0) {
     const title = t(st.mentions === 1 ? 'bazaar_unread.mentions_one' : 'bazaar_unread.mentions_other', { count: st.mentions });
     html += `<span class="channel-badge bz-mention-count${opensThread ? ' bz-opens-thread' : ''}" title="${this._escapeHtml(title)}">${st.mentions > 99 ? '99+' : st.mentions}</span>`;
   }
+  if (st.unread) html += `<span class="bz-mark-dot" title="${this._escapeHtml(t('bazaar_unread.unread'))}"></span>`;
+  if (st.thread) html += `<span class="bz-mark-emoji bz-mark-thread" title="${this._escapeHtml(t('bazaar_unread.thread'))}">🧵</span>`;
+  if (st.forum) html += `<span class="bz-mark-emoji bz-mark-forum" title="${this._escapeHtml(t('bazaar_unread.forum'))}">💬</span>`;
   return html;
 },
 
