@@ -398,6 +398,7 @@ pin sync next to upstream's new reaction sync.)
   right end. It folds the member list (online and offline) down into the "Members" bar, and the
   Voice section grows into the space; Invite Users and Settings stay as they are. Folded, the
   tab sticks up from the section's bottom border, under the heading, and unfolds it. The
-  heading reads "Members" rather than "Online", since it heads both lists. The choice is kept in the browser. The list now scrolls under that bar
+  heading reads "Members" rather than "Online", since it heads both lists. Anything that still presses the
+  old arrow, such as the Chrome Layout plugin's People button, folds the member list too. The choice is kept in the browser. The list now scrolls under that bar
   rather than taking the bar with it. Files: `public/js/modules/app-bazaar-members-fold.js`,
   `public/js/app.js`, `public/locales/en.json`. Test: `test/bazaarMembersFoldClient.test.js`.

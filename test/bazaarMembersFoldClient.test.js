@@ -55,7 +55,21 @@ function makeApp(stored = {}) {
     return null;
   };
   const head = el();
-  const byId = { 'right-sidebar': sidebar, 'right-sidebar-users': users };
+  // The old arrow, as app-ui wires it: its own click hides the sidebar.
+  const arrow = el();
+  const arrowListeners = [];
+  arrow.addEventListener = (type, fn, capture) => arrowListeners.push({ fn, capture: !!capture });
+  arrow.addEventListener('click', () => sidebar.classList.add('collapsed'));
+  arrow.click = () => {
+    let stopped = false;
+    const e = { stopImmediatePropagation: () => { stopped = true; }, stopPropagation() {} };
+    for (const l of [...arrowListeners.filter((x) => x.capture), ...arrowListeners.filter((x) => !x.capture)]) {
+      if (stopped) break;
+      l.fn(e);
+    }
+  };
+  const people = el();
+  const byId = { 'right-sidebar': sidebar, 'right-sidebar-users': users, 'sidebar-toggle-btn': arrow, 'people-dock-btn': people };
   const document = {
     head,
     getElementById: (id) => byId[id] || null,
@@ -71,12 +85,13 @@ function makeApp(stored = {}) {
     removeItem: (k) => storage.delete(k),
   };
   const context = vm.createContext({
-    module: { exports: {} }, document, localStorage, window: {}, t: (k) => k,
+    module: { exports: {} }, document, localStorage, window: {}, t: (k) => k, setTimeout: (fn) => fn(),
     getComputedStyle: () => ({ paddingTop: '16px', paddingBottom: '16px', borderTopWidth: '0px', borderBottomWidth: '1px' }),
   });
   vm.runInContext(read('public/js/modules/app-bazaar-members-fold.js').replace(/^export default/m, 'module.exports ='), context);
   const app = Object.assign(Object.create(null), context.module.exports);
-  return { app, sidebar, title, name, users, head, storage };
+  document.addEventListener = () => {};
+  return { app, sidebar, title, name, users, head, storage, arrow, people };
 }
 
 test('the sidebar is always open, and a saved collapse is dropped', () => {
@@ -124,6 +139,20 @@ test('a folded list stays folded on the next load, and setup runs once', () => {
   assert.equal(users.children.length, 1, 'one tab');
   assert.equal(sidebar.classList.contains('bz-members-folded'), true);
   assert.equal(storage.get('haven_bz_members_folded'), '1');
+});
+
+test('pressing the old arrow (as the Chrome Layout People button does) folds the list, never hides the sidebar', () => {
+  const { app, sidebar, arrow, people, storage } = makeApp();
+  app._bazaarSetupMembersFold();
+  assert.equal(people.getAttribute('aria-pressed'), 'true');
+  arrow.click();
+  assert.equal(sidebar.classList.contains('collapsed'), false, 'sidebar stays open');
+  assert.equal(sidebar.classList.contains('bz-members-folded'), true);
+  assert.equal(people.getAttribute('aria-pressed'), 'false');
+  assert.equal(storage.get('haven_bz_members_folded'), '1');
+  arrow.click();
+  assert.equal(sidebar.classList.contains('bz-members-folded'), false);
+  assert.equal(people.getAttribute('aria-pressed'), 'true');
 });
 
 test('the module is wired into the app and has its strings', () => {

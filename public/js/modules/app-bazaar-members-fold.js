@@ -12,6 +12,10 @@
 // the section's bottom border, under the heading. The heading reads
 // "Members" rather than "Online", since it heads both lists.
 //
+// Anything that still presses the old arrow (it stays in the page, hidden),
+// such as the Chrome Layout plugin's People button, folds the member list
+// instead of hiding the sidebar.
+//
 // To keep the bar in reach, the list now scrolls under the bar instead of the
 // bar scrolling away with it.
 // ═══════════════════════════════════════════════════════════
@@ -107,6 +111,19 @@ _bazaarSetupMembersFold() {
     this._bazaarSetMembersFolded(!this._bazaarMembersFolded);
   });
   users.appendChild(tab);
+
+  // Capture on the arrow itself runs before app-ui's own click listener, and
+  // stopImmediatePropagation keeps that one (which hides the sidebar) from
+  // running at all.
+  document.getElementById('sidebar-toggle-btn')?.addEventListener('click', (e) => {
+    e.stopImmediatePropagation();
+    this._bazaarSetMembersFolded(!this._bazaarMembersFolded);
+  }, true);
+  // Chrome Layout marks its People button pressed while the sidebar shows,
+  // which is now always; once it has set itself up, make it follow the list.
+  document.addEventListener('haven:layout-owner-change', () => {
+    setTimeout(() => this._bazaarSetMembersFolded(this._bazaarMembersFolded, { save: false }), 0);
+  });
   // "Members", in place of upstream's "Online". Re-keyed, so a language
   // change re-applies the new name rather than the old one.
   const name = title.querySelector('[data-i18n="right_sidebar.online_title"]');
@@ -149,6 +166,7 @@ _bazaarSetMembersFolded(folded, { save = true } = {}) {
     tab.setAttribute('aria-label', label);
     tab.setAttribute('aria-expanded', String(!this._bazaarMembersFolded));
   }
+  document.getElementById('people-dock-btn')?.setAttribute('aria-pressed', String(!this._bazaarMembersFolded));
   this._bazaarMeasureMembersBar();
   if (save) lsSet(KEY, this._bazaarMembersFolded ? '1' : '0');
 },
