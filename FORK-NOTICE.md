@@ -402,3 +402,9 @@ pin sync next to upstream's new reaction sync.)
   old arrow, such as the Chrome Layout plugin's People button, folds the member list too. The choice is kept in the browser. The list now scrolls under that bar
   rather than taking the bar with it. Files: `public/js/modules/app-bazaar-members-fold.js`,
   `public/js/app.js`, `public/locales/en.json`. Test: `test/bazaarMembersFoldClient.test.js`.
+- **Chrome Layout's + menu shows.** The plugin's Join / Create / Temporary channel menu hangs
+  from the Channels heading with `position: absolute`, but nothing positioned the heading, so
+  the menu was placed against the whole left sidebar, below its bottom edge, and cut off:
+  clicking + seemed to do nothing. The heading is positioned now. Kept out of the plugin file
+  so upstream's updates to it merge cleanly. Files: `public/js/modules/app-bazaar-layout-fixes.js`,
+  `public/js/app.js`. Test: `test/bazaarLayoutFixesClient.test.js`.
