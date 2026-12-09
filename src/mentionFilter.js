@@ -8,14 +8,14 @@
 // The caller still limits results to channels the searcher can open.
 //
 // Bizarre Bazaar fork: `extraNames` (lowercased: everyone, here, your roles,
-// from src/bazaarUnreadMarks.js extraMentionNames) ping you as well. GLOB's
-// own characters in a role name are written as one-character sets.
+// from src/bazaarUnreadMarks.js extraMentionNames, which also registers the
+// bazaar_mentions_any SQL function that tests them all in one pass) ping
+// you as well.
 function mentionsMeCondition(userId, loginName, extraNames = []) {
   const name = String(loginName || '').toLowerCase();
   if (!Number.isInteger(userId) || userId <= 0 || !/^[a-z0-9_]+$/.test(name)) return null;
-  const globName = (n) => String(n).toLowerCase().replace(/[[*?]/g, (c) => `[${c}]`);
-  const names = [name, ...(Array.isArray(extraNames) ? extraNames : []).filter(n => typeof n === 'string' && n.trim())];
-  const globs = names.map(() => "(' ' || lower(content) || ' ') GLOB ?").join(' OR ');
+  const extra = (Array.isArray(extraNames) ? extraNames : []).filter(n => typeof n === 'string' && n.trim()).map(n => n.toLowerCase());
+  const globs = "(' ' || lower(content) || ' ') GLOB ?" + (extra.length ? ' OR bazaar_mentions_any(content, ?)' : '');
   // Bizarre Bazaar fork: written as two id lists so SQLite can use the
   // partial indexes from src/bazaarMentionIndexes.js (messages holding an @,
   // and messages by author) instead of reading every message. On 1.08M
@@ -25,7 +25,7 @@ function mentionsMeCondition(userId, loginName, extraNames = []) {
       m.id IN (SELECT id FROM messages WHERE instr(content, '@') > 0 AND (${globs}))
       OR m.reply_to IN (SELECT id FROM messages WHERE user_id = ?)
     ))`,
-    params: [userId, ...names.map(n => `*[^a-z0-9_@]@${globName(n)}[^a-z0-9_]*`), userId],
+    params: [userId, `*[^a-z0-9_@]@${name}[^a-z0-9_]*`, ...(extra.length ? [extra.join('\n')] : []), userId],
   };
 }
 

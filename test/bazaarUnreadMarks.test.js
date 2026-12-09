@@ -54,6 +54,11 @@ test('the red number counts @you, replies to you, @everyone, @here and roles you
   assert.deepEqual(ids, [2, 3, 4, 5, 6, 13]);
   assert.deepEqual(q.pick(d.prepare(q.sql).all(...q.params(1, 4))), [5, 6, 13], 'only after the read position');
   assert.equal(marks.mentionsQuery(d, 1, 'bad name!'), null);
+  // Without the SQL function (another database driver) a LIKE per name does it.
+  const bare = { prepare: (sql) => d.prepare(sql) };
+  const q2 = marks.mentionsQuery(bare, 1, 'Bob');
+  assert.doesNotMatch(q2.sql, /bazaar_mentions_any/);
+  assert.deepEqual(q2.pick(d.prepare(q2.sql).all(...q2.params(1, 0))), [2, 3, 4, 5, 6, 13]);
 });
 
 test('the @ list finds the same messages', () => {
@@ -72,6 +77,7 @@ test('the @ list finds the same messages', () => {
   const cond = mentionsMeCondition(1, 'bob', marks.extraMentionNames(d, 1));
   const ids = d.prepare(`SELECT m.id FROM messages m WHERE ${cond.sql} ORDER BY m.id`).all(...cond.params).map(r => r.id);
   assert.deepEqual(ids, [2, 3, 4, 5, 6, 13]);
+  assert.match(cond.sql, /bazaar_mentions_any\(content, \?\)/, 'one pass for all the extra names');
   const plain = mentionsMeCondition(1, 'bob');
   assert.deepEqual(d.prepare(`SELECT m.id FROM messages m WHERE ${plain.sql} ORDER BY m.id`).all(...plain.params).map(r => r.id), [2, 3],
     'without extra names it is upstream\'s rule');

@@ -29,8 +29,35 @@ function myRoleNames(db, userId) {
   }
 }
 
-// Every name after an @ that pings you, besides your login.
+// One SQL function tests a message for any of a list of @names with a single
+// regex. Written as one GLOB per name, someone holding 36 roles made the @
+// list read the 50k messages with an @ 39 times over (5 s); this is one pass.
+// `names` is the lowercased names joined by newlines.
+const matchers = new Map();
+function namesMatcher(names) {
+  let re = matchers.get(names);
+  if (!re) {
+    const list = names.split('\n').filter(Boolean).sort((a, b) => b.length - a.length).map(escRe);
+    re = list.length ? new RegExp(`(?:^|[^a-z0-9_@])@(?:${list.join('|')})(?:[^a-z0-9_]|$)`) : /$^/;
+    if (matchers.size > 500) matchers.clear();
+    matchers.set(names, re);
+  }
+  return re;
+}
+const registered = new WeakSet();
+function registerMentionFunction(db) {
+  if (!db || registered.has(db)) return true;
+  if (typeof db.function !== 'function') return false;
+  db.function('bazaar_mentions_any', { deterministic: true },
+    (content, names) => (content && names && namesMatcher(String(names)).test(String(content).toLowerCase()) ? 1 : 0));
+  registered.add(db);
+  return true;
+}
+
+// Every name after an @ that pings you, besides your login. Registers the
+// SQL function mentionsMeCondition uses for them.
 function extraMentionNames(db, userId) {
+  registerMentionFunction(db);
   return ['everyone', 'here', ...myRoleNames(db, userId)];
 }
 
@@ -47,14 +74,17 @@ function mentionTest(names) {
 function mentionsQuery(db, userId, loginName, cap = 99) {
   const name = String(loginName || '').toLowerCase();
   if (!Number.isInteger(userId) || userId <= 0 || !/^[a-z0-9_]+$/.test(name)) return null;
-  const names = [name, ...extraMentionNames(db, userId)];
+  const extra = extraMentionNames(db, userId);
+  const names = [name, ...extra];
   const test = mentionTest(names);
   const toMe = 'EXISTS (SELECT 1 FROM messages p WHERE p.id = m.reply_to AND p.user_id = ?)';
-  const likes = names.map(() => 'lower(m.content) LIKE ?').join(' OR ');
+  // With the SQL function, one pass per message; without it, a LIKE per name.
+  const fn = registerMentionFunction(db);
+  const where = fn ? 'instr(m.content, \'@\') > 0 AND bazaar_mentions_any(m.content, ?)' : names.map(() => 'lower(m.content) LIKE ?').join(' OR ');
   return {
-    sql: `SELECT m.id, m.content, ${toMe} AS to_me FROM (SELECT id, content, reply_to FROM messages WHERE channel_id = ? AND id > ? AND (user_id IS NULL OR user_id != ?) AND thread_id IS NULL AND COALESCE(type, 'user') != 'notice' ORDER BY id DESC LIMIT 1000) m WHERE ${likes} OR ${toMe}`,
+    sql: `SELECT m.id, m.content, ${toMe} AS to_me FROM (SELECT id, content, reply_to FROM messages WHERE channel_id = ? AND id > ? AND (user_id IS NULL OR user_id != ?) AND thread_id IS NULL AND COALESCE(type, 'user') != 'notice' ORDER BY id DESC LIMIT 1000) m WHERE (${where}) OR ${toMe}`,
     // LIKE's _ and % only widen the net; pick() makes the exact test.
-    params: (channelId, afterId) => [userId, channelId, afterId, userId, ...names.map(n => `%@${n}%`), userId],
+    params: (channelId, afterId) => [userId, channelId, afterId, userId, ...(fn ? [names.join('\n')] : names.map(n => `%@${n}%`)), userId],
     pick: rows => rows.filter(r => r.to_me || test(String(r.content || '').toLowerCase()))
       .map(r => Number(r.id)).sort((a, b) => a - b).slice(-cap),
   };
@@ -113,4 +143,4 @@ function marksFor(db, userId, channels) {
   return out;
 }
 
-module.exports = { mentionsQuery, extraMentionNames, newsByChannel, marksFor, myRoleNames };
+module.exports = { mentionsQuery, extraMentionNames, newsByChannel, marksFor, myRoleNames, registerMentionFunction };

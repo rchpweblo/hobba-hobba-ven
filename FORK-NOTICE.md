@@ -444,4 +444,7 @@ pin sync next to upstream's new reaction sync.)
   `public/js/modules/app-mentions.js`, `public/js/app.js`, `public/locales/en.json`,
   `src/bazaarUnreadMarks.js`, `src/socketHandlers/channelList.js`,
   `src/socketHandlers/channels.js`, `src/socketHandlers/messages.js`, `src/mentionFilter.js`.
+  The group names (@everyone, @here, your roles) are tested by one SQL function
+  (`bazaar_mentions_any`, a single regex) rather than a pattern per name, which kept the @ list
+  under a second for someone holding 36 roles.
   Tests: `test/bazaarUnreadMarks.test.js`, `test/bazaarUnreadMarksClient.test.js`.
