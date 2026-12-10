@@ -5226,7 +5226,9 @@
     "unknown_user": "unknown-user",
     "deleted_role": "deleted-role",
     "no_access": "no-access",
-    "unknown_channel": "unknown"
+    "unknown_channel": "unknown",
+    "file_gone": "no longer on Discord",
+    "file_gone_title": "Discord has deleted this file, so it can no longer be shown or copied into Haven"
   },
   "bazaar_voice_bubble": {
     "title": "In voice",

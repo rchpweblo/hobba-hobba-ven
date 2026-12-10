@@ -11,7 +11,9 @@
 // those turned out to be gone from Discord itself (pasted from other servers'
 // channels, long since deleted); signing brings back only the files Discord
 // still has, and a link found gone is remembered (markGone) so it is not
-// signed and fetched again on every view.
+// signed and fetched again on every view. Given the database, it is also
+// kept in bazaar_discord_gone, so Haven can write "no longer on Discord"
+// next to the link (POST /api/bazaar-discord-gone, below).
 //
 // Discord's POST /attachments/refresh-urls signs up to 50 such links at a
 // time for a bot. Ferry's bot token does it here, for:
@@ -131,21 +133,67 @@ function signedLink(db, url, { fetchImpl = fetch } = {}) {
 }
 
 // Files Discord answered 404 for even when signed: deleted there. Kept by the
-// link without its signature, for six hours.
+// link without its signature: in memory for six hours, and for good in the
+// database when one is given.
 const GONE_MS = 6 * 60 * 60 * 1000;
 const gone = new Map();
 // The path names the file on either host (/attachments/<channel>/<id>/<name>).
 const bare = (url) => { try { return new URL(String(url)).pathname; } catch { return String(url); } };
-function markGone(url) {
+const goneTables = new WeakSet();
+function goneTable(db) {
+  if (!db || goneTables.has(db)) return db;
+  db.exec(`CREATE TABLE IF NOT EXISTS bazaar_discord_gone (
+    path TEXT PRIMARY KEY, found_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+  goneTables.add(db);
+  return db;
+}
+function markGone(url, db = null) {
   gone.delete(bare(url));
   gone.set(bare(url), Date.now());
   if (gone.size > 20000) gone.delete(gone.keys().next().value);
+  if (!db || !isAttachmentLink(url)) return;
+  try {
+    goneTable(db).prepare('INSERT OR IGNORE INTO bazaar_discord_gone (path) VALUES (?)').run(bare(url));
+  } catch (err) {
+    console.warn('[discord-links] Could not remember a deleted Discord file:', err.message);
+  }
 }
-function isGone(url) {
+function isGone(url, db = null) {
   const at = gone.get(bare(url));
-  if (!at) return false;
-  if (Date.now() - at > GONE_MS) { gone.delete(bare(url)); return false; }
-  return true;
+  if (at && Date.now() - at <= GONE_MS) return true;
+  if (at) gone.delete(bare(url));
+  return db ? goneAmong(db, [url]).length === 1 : false;
+}
+
+// Which of `urls` are Discord files known to be deleted.
+function goneAmong(db, urls) {
+  const links = [...new Set((Array.isArray(urls) ? urls : []).filter(u => typeof u === 'string' && isAttachmentLink(u)))];
+  if (!links.length || !db) return [];
+  let known;
+  try {
+    const ask = goneTable(db).prepare('SELECT 1 FROM bazaar_discord_gone WHERE path = ?');
+    known = links.filter(u => ask.get(bare(u)));
+  } catch (err) {
+    console.warn('[discord-links] Could not look up deleted Discord files:', err.message);
+    return [];
+  }
+  return known;
+}
+
+// POST /api/bazaar-discord-gone {links: [...]} -> {gone: [...]}: which of the
+// Discord file links on screen are deleted there, for the note beside them
+// (public/js/modules/app-bazaar-link-embeds.js). Signed in only; at most 100
+// links a call.
+const GONE_ASK_MAX = 100;
+function registerGoneRoute(app, { verifyToken, getDb }) {
+  app.post('/api/bazaar-discord-gone', (req, res) => {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = req.postgresUser || (token ? verifyToken(token) : null);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    const links = req.body && Array.isArray(req.body.links) ? req.body.links : null;
+    if (!links || links.length > GONE_ASK_MAX) return res.status(400).json({ error: `Send up to ${GONE_ASK_MAX} links` });
+    res.json({ gone: goneAmong(getDb(), links) });
+  });
 }
 
 /**
@@ -154,13 +202,13 @@ function isGone(url) {
  * signed link. A bare link 404s whether or not the file is there, and signing
  * fails for a while now and then (no token, a 429), so only a signed one counts.
  */
-function noteFailure(url, signed, err) {
+function noteFailure(url, signed, err, db = null) {
   if (!signed || !isAttachmentLink(url) || !err || err.message !== 'upstream 404') return false;
-  markGone(url);
+  markGone(url, db);
   return true;
 }
 
 // For tests.
 function _reset() { signedCache.clear(); gone.clear(); queue = []; clearTimeout(timer); timer = null; blockedUntil = 0; }
 
-module.exports = { signedLink, isAttachmentLink, needsSigning, expiresAt, markGone, isGone, noteFailure, _reset };
+module.exports = { signedLink, isAttachmentLink, needsSigning, expiresAt, markGone, isGone, goneAmong, noteFailure, registerGoneRoute, _reset };

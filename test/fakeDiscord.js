@@ -126,8 +126,19 @@ function startFakeDiscord(port) {
         try { body = raw ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null; } catch { body = null; }
       }
 
+      // Bizarre Bazaar fork: Discord signing its file links for a bot
+      // (src/bazaarDiscordLinks.js). Every link is signed for a day.
+      if (req.method === 'POST' && url.pathname === '/attachments/refresh-urls') {
+        const ex = Math.floor(Date.now() / 1000 + 86400).toString(16);
+        const list = body && Array.isArray(body.attachment_urls) ? body.attachment_urls : [];
+        return json(res, 200, { refreshed_urls: list.map((original) => {
+          const bare = String(original).split('?')[0];
+          return { original, refreshed: `${bare}?ex=${ex}&is=${ex}&hm=fake&` };
+        }) });
+      }
+
       // Bizarre Bazaar fork: Discord's file servers. A name with "gone" in it
-      // has expired.
+      // has been deleted.
       if (req.method === 'GET' && (parts[0] === 'attachments' || (parts[0] === 'stickers' && /\.(png|gif)$/.test(url.pathname)))) {
         if (/gone/.test(url.pathname)) return json(res, 404, { message: 'This content is no longer available.' });
         const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');

@@ -2281,12 +2281,20 @@ async function bazaarCopyFiles(messageId, channelCode, discordMessageId, only = 
   // A bare or stale Discord file link (a saved GIF someone sent) is signed
   // again first; Discord answers it with 404 otherwise
   // (src/bazaarDiscordLinks.js).
+  // A file Discord answers 404 for under a good signature is deleted there,
+  // and is remembered as gone (the "no longer on Discord" note).
   const signed = new Map();
+  const signedOk = new Set();
   for (const link of new Set(String(row.content || '').match(importFiles.DISCORD_FILE_LINK) || [])) {
     const fresh = await bazaarDiscordLinks.signedLink(deps.db, link, { fetchImpl: bazaarFetchApi });
+    if (fresh) signedOk.add(link);
     if (fresh && fresh !== link) signed.set(link, fresh);
   }
-  const fetchImpl = signed.size ? (url, opts) => bazaarFetchFile(signed.get(String(url)) || url, opts) : bazaarFetchFile;
+  const fetchImpl = async (url, opts) => {
+    const res = await bazaarFetchFile(signed.get(String(url)) || url, opts);
+    if (res && res.status === 404 && signedOk.has(String(url))) bazaarDiscordLinks.markGone(String(url), deps.db);
+    return res;
+  };
   const { replacements } = await importFiles.copyDiscordLinks(row.content, { capBytes, fetchImpl });
   // Stickers go to uploads/stickers/, where Haven shows them as stickers.
   for (const s of only ? [] : bazaarStickers.linksIn(row.content)) {
@@ -2313,7 +2321,7 @@ async function bazaarCopyFiles(messageId, channelCode, discordMessageId, only = 
 // the copier above, and remembered in bazaar_discord_backfill so a restart
 // does not try it again. The setting bazaar_discord_backfill says which
 // files: 'videos' (the default), 'all', or 'off'. Most of these links are to
-// files Discord itself has deleted; those stay links.
+// files Discord itself has deleted; those stay links, with a note.
 const BAZAAR_BACKFILL = { videos: /\.(?:mp4|mov|webm|m4v)(?:[?#]|$)/i, all: /./ };
 // Tests shorten the wait.
 const BAZAAR_BACKFILL_DELAY_MS = Math.max(0, Number(process.env.BAZAAR_BACKFILL_DELAY_MS) || 2 * 60 * 1000);

@@ -14,6 +14,11 @@
 // - The picture menu (right-click on a picture) has Copy Link: the link as
 //   it was posted, not the media proxy's address. For a GIF drawn from a
 //   page link it is that page link.
+// - A Discord file link to a file Discord has deleted gets a small "no
+//   longer on Discord" note, and a picture that can no longer show becomes
+//   its link with that note instead of a broken picture. The server knows
+//   which files are gone (src/bazaarDiscordLinks.js); the message itself is
+//   not changed.
 //
 // Hooked from public/js/modules/app-link-previews.js.
 // ═══════════════════════════════════════════════════════════
@@ -29,7 +34,15 @@ const CSS = `
 .link-preview--gif { margin-top: 0.25rem; }
 .link-preview--gif .chat-image { display: block; }
 .bz-embed-only-link { display: none; }
+.bz-gone-note { margin-left: 0.35rem; font-size: 0.75rem; font-style: italic; color: var(--text-muted, #949ba4); white-space: nowrap; }
+.bz-gone-file { display: inline-block; padding: 0.2rem 0.45rem; border: 1px dashed var(--border-light, #555); border-radius: 6px; }
 `;
+
+// A link to a file uploaded to Discord.
+const DISCORD_FILE = /^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\/attachments\//i;
+const GONE_ASK_MAX = 100;
+const GONE_RECHECK_MS = 10 * 60 * 1000;   // a file seen alive is asked about again after this
+const goneKey = (url) => { try { return new URL(url).pathname; } catch { return String(url); } };
 
 // Links to a single GIF's page on a GIF site.
 const GIF_PAGE = /^https?:\/\/(?:www\.)?(?:tenor\.com\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?view\/|giphy\.com\/gifs\/|klipy\.com\/gifs\/)/i;
@@ -89,6 +102,92 @@ _bzAddCopyLink(src, img) {
   menu.insertBefore(btn, menu.querySelector('[data-action="open"]') || null);
   const rect = menu.getBoundingClientRect();
   if (rect.bottom > window.innerHeight) menu.style.top = Math.max(8, window.innerHeight - rect.height - 8) + 'px';
+},
+
+// Notes the Discord file links in `containerEl` that point at files Discord
+// has deleted. Asked of the server in one call for everything rendered at
+// once; answers are kept for the session.
+_bzNoteGoneLinks(containerEl) {
+  if (!containerEl || typeof containerEl.querySelectorAll !== 'function') return;
+  const found = [];
+  containerEl.querySelectorAll('.message-content a[href], .thread-msg-content a[href]').forEach(a => {
+    if (a.dataset.bzGoneChecked || a.closest('.link-preview') || !DISCORD_FILE.test(a.href)) return;
+    found.push({ el: a, url: a.href });
+  });
+  containerEl.querySelectorAll('.message-content img.chat-image, .thread-msg-content img.chat-image').forEach(img => {
+    if (img.dataset.bzGoneChecked || img.closest('.link-preview')) return;
+    const url = this._bzImageLink(this._lazyRealSrc ? this._lazyRealSrc(img) : img.getAttribute('src'), img);
+    if (url && DISCORD_FILE.test(url)) found.push({ el: img, url });
+  });
+  if (!found.length) return;
+  const cache = this._bzGone || (this._bzGone = new Map());
+  const ask = [];
+  for (const f of found) {
+    f.el.dataset.bzGoneChecked = '1';
+    const known = cache.get(goneKey(f.url));
+    if (known && known.gone) this._bzMarkGone(f.el, f.url);
+    else if (!known || Date.now() - known.at > GONE_RECHECK_MS) ask.push(f);
+  }
+  if (!ask.length) return;
+  (this._bzGoneWaiting || (this._bzGoneWaiting = [])).push(...ask);
+  clearTimeout(this._bzGoneTimer);
+  this._bzGoneTimer = setTimeout(() => this._bzAskGone(), 150);
+},
+
+async _bzAskGone() {
+  const waiting = this._bzGoneWaiting || [];
+  this._bzGoneWaiting = [];
+  const cache = this._bzGone || (this._bzGone = new Map());
+  const links = [...new Set(waiting.map(f => f.url))];
+  for (let i = 0; i < links.length; i += GONE_ASK_MAX) {
+    const part = links.slice(i, i + GONE_ASK_MAX);
+    try {
+      const res = await fetch('/api/bazaar-discord-gone', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ links: part }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      const gone = new Set((Array.isArray(body && body.gone) ? body.gone : []).map(goneKey));
+      const at = Date.now();
+      for (const u of part) cache.set(goneKey(u), { gone: gone.has(goneKey(u)), at });
+    } catch (err) {
+      // Asked again the next time these messages are drawn.
+      console.warn('[discord-files] Could not ask which Discord files are deleted:', err.message);
+      for (const f of waiting) if (part.includes(f.url)) delete f.el.dataset.bzGoneChecked;
+    }
+  }
+  for (const f of waiting) {
+    const known = cache.get(goneKey(f.url));
+    if (known && known.gone) this._bzMarkGone(f.el, f.url);
+  }
+},
+
+// The note after a link, or, for a picture, its link and the note in its place.
+_bzMarkGone(el, url) {
+  if (!el.isConnected || el.dataset.bzGone) return;
+  el.dataset.bzGone = '1';
+  const note = document.createElement('span');
+  note.className = 'bz-gone-note';
+  // An English stand-in while a cached locale file lacks the words.
+  const say = (key, english) => { const v = t(key); return v && v !== key ? v : english; };
+  note.textContent = say('bazaar_discord_refs.file_gone', 'no longer on Discord');
+  note.title = say('bazaar_discord_refs.file_gone_title', 'Discord has deleted this file');
+  if (el.tagName !== 'IMG') { el.after(note); return; }
+  // The lazy loader skips a picture that is no longer waiting.
+  if (el.dataset.lazy === 'pending') el.dataset.lazy = 'gone';
+  const a = document.createElement('a');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer nofollow';
+  let name = '';
+  try { name = decodeURIComponent(new URL(url).pathname.split('/').pop() || ''); } catch { /* the link itself, below */ }
+  a.textContent = name || url;
+  const box = document.createElement('span');
+  box.className = 'bz-gone-file';
+  box.append(a, note);
+  el.replaceWith(box);
 },
 
 // A message that is only `link` (and the GIF drawn from it): the link is

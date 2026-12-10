@@ -154,6 +154,19 @@ test('older Discord videos are copied in once; drawn Lottie stickers become Have
   assert.strictEqual(b[1], 'https://cdn.discordapp.com/attachments/5/10/also.png', 'and the picture is not');
   const rows = db.prepare('SELECT message_id, copied FROM bazaar_discord_backfill ORDER BY message_id').all();
   assert.deepStrictEqual(rows.map(r => [r.message_id, r.copied]), [[clip, 1], [gone, 0], [both, 1]], 'each tried once, and remembered');
+  // Signed, and still 404: remembered as deleted at Discord, for the note.
+  assert.deepStrictEqual(db.prepare('SELECT path FROM bazaar_discord_gone').all().map(r => r.path), ['/attachments/5/7/gone.mp4']);
+  const goneNow = await new Promise((resolve, reject) => {
+    const payload = JSON.stringify({ links: ['https://cdn.discordapp.com/attachments/5/7/gone.mp4', 'https://cdn.discordapp.com/attachments/5/8/pic.png', 'https://example.com/attachments/5/7/gone.mp4'] });
+    const r = http.request({ host: 'localhost', port: PORT, path: '/api/bazaar-discord-gone', method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: `Bearer ${admin.token}` } }, (res) => {
+      let s = ''; res.on('data', (c) => { s += c; }); res.on('end', () => resolve({ status: res.statusCode, body: s }));
+    });
+    r.on('error', reject); r.end(payload);
+  });
+  assert.strictEqual(goneNow.status, 200);
+  assert.deepStrictEqual(await post('/api/bazaar-discord-gone', { links: [] }), { error: 'Unauthorized' }, 'signed in only');
+  assert.deepStrictEqual(JSON.parse(goneNow.body), { gone: ['https://cdn.discordapp.com/attachments/5/7/gone.mp4'] }, 'the server says which links are gone');
   assert.strictEqual(db.prepare('SELECT COUNT(*) n FROM bazaar_ferry_outbox').get().n, 0, 'nothing is sent to Discord');
   assert.strictEqual(db.prepare('SELECT edited_at FROM messages WHERE id = ?').get(clip).edited_at, null, 'not marked edited');
 

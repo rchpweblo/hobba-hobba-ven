@@ -228,6 +228,8 @@ _fetchLinkPreviews(containerEl) {
   // - this._linkPreviewInflight: url -> Promise<data>  (dedupe concurrent fetches)
   if (!this._collapsedEmbeds) this._collapsedEmbeds = new Set();
   if (!/\bembed-size-/.test(document.body.className)) this._applyEmbedSize(this._embedSize());
+  // Bizarre Bazaar fork: "no longer on Discord" beside deleted Discord files.
+  try { this._bzNoteGoneLinks?.(containerEl); } catch { /* the links stay as they are */ }
 
   // Thread replies keep their body in .thread-msg-content, and until now no
   // preview card was ever drawn there (#5620).

@@ -283,6 +283,109 @@ test('a rate-limited preview is retried past the minute, and an empty one is kep
 
 // ── Discord files that are gone ──────────────────────────────
 
+test('a deleted Discord file is kept in the database, and the route says which links are gone', () => {
+  const Database = require('better-sqlite3');
+  const db = new Database(':memory:');
+  links._reset();
+  assert.deepStrictEqual(links.goneAmong(db, ['https://cdn.discordapp.com/attachments/1/2/a.png']), [], 'nothing yet');
+  links.markGone('https://media.discordapp.net/attachments/1/2/a.png?ex=1&is=1&hm=x', db);
+  links.markGone('https://example.com/attachments/1/2/b.png', db);
+  assert.deepStrictEqual(db.prepare('SELECT path FROM bazaar_discord_gone').all().map(r => r.path), ['/attachments/1/2/a.png'], 'only Discord files, by path');
+  links._reset();
+  assert.equal(links.isGone('https://cdn.discordapp.com/attachments/1/2/a.png'), false, 'memory alone forgets');
+  assert.equal(links.isGone('https://cdn.discordapp.com/attachments/1/2/a.png', db), true, 'the database remembers');
+  assert.deepStrictEqual(links.goneAmong(db, ['https://cdn.discordapp.com/attachments/1/2/a.png?ex=9', 'https://cdn.discordapp.com/attachments/1/3/c.png', 42, 'not a link']),
+    ['https://cdn.discordapp.com/attachments/1/2/a.png?ex=9']);
+  // The route.
+  let handler = null;
+  links.registerGoneRoute({ post: (p, h) => { assert.equal(p, '/api/bazaar-discord-gone'); handler = h; } },
+    { verifyToken: (t) => (t === 'good' ? { id: 1 } : null), getDb: () => db });
+  const call = (auth, body) => {
+    const out = {};
+    const res = { status(c) { out.status = c; return res; }, json(b) { out.body = b; out.status = out.status || 200; return res; } };
+    handler({ headers: auth ? { authorization: `Bearer ${auth}` } : {}, body }, res);
+    return out;
+  };
+  assert.equal(call(null, { links: [] }).status, 401);
+  assert.equal(call('bad', { links: [] }).status, 401);
+  assert.equal(call('good', { links: 'x' }).status, 400);
+  assert.equal(call('good', { links: Array(101).fill('https://cdn.discordapp.com/attachments/1/2/a.png') }).status, 400, 'at most 100');
+  assert.deepStrictEqual(call('good', { links: ['https://cdn.discordapp.com/attachments/1/2/a.png'] }), { status: 200, body: { gone: ['https://cdn.discordapp.com/attachments/1/2/a.png'] } });
+  const fresh = new Database(':memory:');
+  assert.deepStrictEqual(links.goneAmong(fresh, ['https://cdn.discordapp.com/attachments/1/2/a.png']), [], 'a database without the table yet');
+  links._reset();
+});
+
+test('the copier counts a file as deleted only on a 404 to a signed link', () => {
+  const ferry = read('src/ferry.js');
+  assert.match(ferry, /if \(fresh\) signedOk\.add\(link\);/);
+  assert.match(ferry, /if \(res && res\.status === 404 && signedOk\.has\(String\(url\)\)\) bazaarDiscordLinks\.markGone\(String\(url\), deps\.db\);/);
+  assert.match(read('server.js'), /require\('\.\/src\/bazaarDiscordLinks'\)\.registerGoneRoute\(app, \{ verifyToken, getDb: /);
+});
+
+test('the client writes "no longer on Discord" beside deleted Discord files', async () => {
+  // A small stand-in page: two links and two pictures in one message.
+  const made = [];
+  const node = (props) => Object.assign({
+    dataset: {}, isConnected: true, closest: () => null,
+    after(n) { this.next = n; }, replaceWith(n) { this.replacedBy = n; this.isConnected = false; },
+  }, props);
+  const goneLink = node({ tagName: 'A', href: 'https://cdn.discordapp.com/attachments/5/7/gone.mp4' });
+  const liveLink = node({ tagName: 'A', href: 'https://cdn.discordapp.com/attachments/5/6/clip.mp4' });
+  const otherLink = node({ tagName: 'A', href: 'https://example.com/attachments/1.mp4' });
+  const gonePic = node({ tagName: 'IMG', dataset: { lazy: 'pending', mpOrigin: 'https://media.discordapp.net/attachments/5/8/old%20pic.png?ex=1' } });
+  const container = { querySelectorAll: (sel) => (/ a\[href\]/.test(sel) ? [goneLink, liveLink, otherLink] : /img\.chat-image/.test(sel) ? [gonePic] : []) };
+  const asked = [];
+  const ctx = vm.createContext({
+    module: { exports: {} }, URL, console, Date, JSON, Set, Map, Array,
+    location: { href: 'https://chat.example/app', origin: 'https://chat.example' },
+    setTimeout: (fn) => { fn(); return 0; }, clearTimeout: () => {},
+    t: (k) => k,   // a cached locale file without the new words
+    document: { createElement: (tag) => { const el = { tagName: tag.toUpperCase(), children: [], append(...c) { this.children.push(...c); } }; made.push(el); return el; } },
+    fetch: async (url, opts) => {
+      asked.push({ url, opts });
+      const sent = JSON.parse(opts.body).links;
+      return { ok: true, json: async () => ({ gone: sent.filter(l => /gone|old/.test(l)) }) };
+    },
+  });
+  vm.runInContext(read('public/js/modules/app-bazaar-link-embeds.js').replace(/^export default/m, 'module.exports ='), ctx);
+  const app = Object.assign(Object.create(null), ctx.module.exports, { token: 'tok', _lazyRealSrc: (img) => img.dataset.lazySrc || '' });
+  app._bzNoteGoneLinks(container);
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  assert.equal(asked.length, 1, 'one call for the whole message');
+  assert.equal(asked[0].url, '/api/bazaar-discord-gone');
+  assert.equal(asked[0].opts.headers.Authorization, 'Bearer tok');
+  assert.deepStrictEqual(JSON.parse(asked[0].opts.body).links.sort(), [goneLink.href, liveLink.href, gonePic.dataset.mpOrigin].sort(), 'only Discord files are asked about');
+  assert.equal(goneLink.next.className, 'bz-gone-note');
+  assert.equal(goneLink.next.textContent, 'no longer on Discord', 'English stands in for missing words');
+  assert.equal(liveLink.next, undefined, 'a file Discord still has gets no note');
+  assert.equal(otherLink.next, undefined);
+  const box = gonePic.replacedBy;
+  assert.equal(box.className, 'bz-gone-file', 'the broken picture becomes its link');
+  assert.equal(box.children[0].href, gonePic.dataset.mpOrigin);
+  assert.equal(box.children[0].textContent, 'old pic.png');
+  assert.equal(box.children[1].className, 'bz-gone-note');
+  assert.equal(gonePic.dataset.lazy, 'gone', 'the lazy loader skips it');
+  // Drawn again (a channel switch): answered from memory, no new call.
+  const again = node({ tagName: 'A', href: goneLink.href });
+  app._bzNoteGoneLinks({ querySelectorAll: (sel) => (/ a\[href\]/.test(sel) ? [again] : []) });
+  assert.equal(asked.length, 1);
+  assert.equal(again.next.className, 'bz-gone-note');
+  assert.match(read('public/js/modules/app-link-previews.js'), /try \{ this\._bzNoteGoneLinks\?\.\(containerEl\); \} catch/);
+});
+
+test('link text is hidden only for picture and GIF links, as on Discord', () => {
+  const lp = read('public/js/modules/app-link-previews.js');
+  // Only in the GIF branch: cards (X posts, articles, YouTube) keep their link.
+  assert.equal(lp.split('_bzHideLinkOnlyText').length - 1, 1);
+  const gifBranch = lp.slice(lp.indexOf('const bzGif = this._bzGifImage'), lp.indexOf('// Unified rich embed card'));
+  assert.match(gifBranch, /this\._bzHideLinkOnlyText\?\.\(msgContent, link, gifEl\);/);
+  // A message that is only a picture link is drawn as the picture alone.
+  const mc = read('public/js/modules/app-message-content.js');
+  assert.match(mc, /if \(this\._isImageUrl\(u\) && \/\^https\?:\\\/\\\/\/i\.test\(u\)\) \{[\s\S]{0,200}return `<img \$\{this\._lazySrcAttr\(this\._imgSrcAttr\(u\)\)\} class="chat-image" alt="image">`;/);
+});
+
 test('a Discord file found deleted is remembered by its link, signed or not', () => {
   links._reset();
   const signed = 'https://cdn.discordapp.com/attachments/1/2/clip.mp4?ex=6af0f4aa&is=1&hm=abc&';
@@ -297,9 +400,9 @@ test('a Discord file found deleted is remembered by its link, signed or not', ()
 
 test('the media proxy answers a gone Discord file at once, and remembers a 404', () => {
   const route = read('src/routes/link-preview.js');
-  assert.match(route, /if \(bzLinks\.isGone\(url\)\) return res\.status\(404\)/);
+  assert.match(route, /if \(bzLinks\.isGone\(url, require\('\.\.\/database'\)\.getDb\(\)\)\) return res\.status\(404\)/);
   assert.match(route, /let bzSigned = null;\s*try \{\s*bzSigned = await bzLinks\.signedLink\(/);
-  assert.match(route, /if \(bzLinks\.noteFailure\(url, bzSigned, err\)\) return res\.status\(404\)/);
+  assert.match(route, /if \(bzLinks\.noteFailure\(url, bzSigned, err, require\('\.\.\/database'\)\.getDb\(\)\)\) return res\.status\(404\)/);
   assert.match(read('src/mediaProxy.js'), /throw new Error\(`upstream \$\{res\.status\}`\)/, 'the proxy still reports the status that way');
 });
 

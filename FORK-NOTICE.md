@@ -512,3 +512,15 @@ pin sync next to upstream's new reaction sync.)
   GIF, as on Discord; the link comes back if the GIF cannot be loaded, and a spoilered link stays.
   Files: `public/js/modules/app-bazaar-link-embeds.js`, `public/js/modules/app-link-previews.js`,
   `public/js/app.js`. Test: `test/bazaarLinkEmbeds.test.js`.
+- **"No longer on Discord" beside deleted Discord files.** Most old Discord file links in Haven point
+  at files Discord itself has deleted. When Discord answers 404 to a freshly signed link (the file
+  copier or the media proxy finds this), the file is remembered in `bazaar_discord_gone`, and Haven
+  Desktop and the browser write a small "no longer on Discord" note after such a link; a picture that
+  can no longer show becomes its link with the note instead of a broken picture. The message itself is
+  not changed (the Android app, which draws messages itself, shows the plain link). The client asks
+  `POST /api/bazaar-discord-gone` (signed in, up to 100 links a call). The file backfill can now be set
+  to `all` to copy every surviving Discord file, not only videos.
+  Files: `src/bazaarDiscordLinks.js`, `src/ferry.js`, `src/routes/link-preview.js`, `server.js`,
+  `public/js/modules/app-bazaar-link-embeds.js`, `public/js/modules/app-link-previews.js`,
+  `public/js/app.js`, `public/locales/en.json`. Tests: `test/bazaarLinkEmbeds.test.js`,
+  `test/bazaarDiscordBackfill.test.js` (and `test/fakeDiscord.js`, which now signs links).
