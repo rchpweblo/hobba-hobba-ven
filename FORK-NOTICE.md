@@ -466,7 +466,7 @@ pin sync next to upstream's new reaction sync.)
   `src/bazaarKlipy.js`); without a key they stay plain links.
   Files: `src/routes/link-preview.js`, `public/js/modules/app-bazaar-link-embeds.js`,
   `public/js/modules/app-link-previews.js`, `public/js/app.js`.
-- **Old and bare Discord file links work again.** Discord serves an uploaded file only while
+- **Old and bare Discord file links work again, where Discord still has the file.** Discord serves an uploaded file only while
   its link carries a fresh signature, so a bare link someone sent (a saved GIF) or a relayed
   link more than a day old showed as a broken picture. Ferry's bot signs them again with
   Discord's `POST /attachments/refresh-urls` (`src/bazaarDiscordLinks.js`, 50 links a call,

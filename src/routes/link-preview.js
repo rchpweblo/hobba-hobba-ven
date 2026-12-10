@@ -184,15 +184,16 @@ module.exports = function registerLinkPreview(deps) {
     // has deleted is answered at once (src/bazaarDiscordLinks.js).
     const bzLinks = require('../bazaarDiscordLinks');
     if (bzLinks.isGone(url)) return res.status(404).json({ error: PREVIEW_FAILED });
+    let bzSigned = null;
     try {
-      const bzSigned = await bzLinks.signedLink(require('../database').getDb(), url);
+      bzSigned = await bzLinks.signedLink(require('../database').getDb(), url);
       const item = await mediaProxy.fetchAndCache(url, { allowPrivate: allowPrivatePreviews, fetchUrl: bzSigned && bzSigned !== url ? bzSigned : undefined });
       return send(item);
     } catch (err) {
       // A transparent 1x1 would silently hide broken images; a status code lets
       // the client fall back to its own placeholder. The body never says why
       // (private address, DNS failure, refused port); the log does.
-      if (err && err.message === 'upstream 404' && bzLinks.isAttachmentLink(url)) { bzLinks.markGone(url); return res.status(404).json({ error: PREVIEW_FAILED }); }
+      if (bzLinks.noteFailure(url, bzSigned, err)) return res.status(404).json({ error: PREVIEW_FAILED });
       logPreviewFailure('media-proxy', err);
       return res.status(502).json({ error: PREVIEW_FAILED });
     }

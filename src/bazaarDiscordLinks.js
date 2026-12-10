@@ -148,7 +148,19 @@ function isGone(url) {
   return true;
 }
 
+/**
+ * After a failed fetch of `url` (fetched by `signed`, what signedLink gave):
+ * remembers the file as gone and says so when Discord answered 404 to a
+ * signed link. A bare link 404s whether or not the file is there, and signing
+ * fails for a while now and then (no token, a 429), so only a signed one counts.
+ */
+function noteFailure(url, signed, err) {
+  if (!signed || !isAttachmentLink(url) || !err || err.message !== 'upstream 404') return false;
+  markGone(url);
+  return true;
+}
+
 // For tests.
 function _reset() { signedCache.clear(); gone.clear(); queue = []; clearTimeout(timer); timer = null; blockedUntil = 0; }
 
-module.exports = { signedLink, isAttachmentLink, needsSigning, expiresAt, markGone, isGone, _reset };
+module.exports = { signedLink, isAttachmentLink, needsSigning, expiresAt, markGone, isGone, noteFailure, _reset };

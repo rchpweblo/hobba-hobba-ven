@@ -187,7 +187,7 @@ test('no token, a refusal, or a rate limit leaves the link unsigned', async () =
 
 test('the media proxy and Ferry sign Discord links before fetching them', () => {
   const route = read('src/routes/link-preview.js');
-  assert.match(route, /const bzLinks = require\('\.\.\/bazaarDiscordLinks'\);[\s\S]*?const bzSigned = await bzLinks\.signedLink\(require\('\.\.\/database'\)\.getDb\(\), url\);/);
+  assert.match(route, /const bzLinks = require\('\.\.\/bazaarDiscordLinks'\);[\s\S]*?bzSigned = await bzLinks\.signedLink\(require\('\.\.\/database'\)\.getDb\(\), url\);/);
   assert.match(route, /mediaProxy\.fetchAndCache\(url, \{ allowPrivate: allowPrivatePreviews, fetchUrl: bzSigned && bzSigned !== url \? bzSigned : undefined \}\)/);
   assert.match(read('src/mediaProxy.js'), /const res = await safeGet\(options\.fetchUrl \|\| url, \{/);
   const ferry = read('src/ferry.js');
@@ -266,8 +266,28 @@ test('a Discord file found deleted is remembered by its link, signed or not', ()
 test('the media proxy answers a gone Discord file at once, and remembers a 404', () => {
   const route = read('src/routes/link-preview.js');
   assert.match(route, /if \(bzLinks\.isGone\(url\)\) return res\.status\(404\)/);
-  assert.match(route, /err\.message === 'upstream 404' && bzLinks\.isAttachmentLink\(url\)\) \{ bzLinks\.markGone\(url\);/);
+  assert.match(route, /let bzSigned = null;\s*try \{\s*bzSigned = await bzLinks\.signedLink\(/);
+  assert.match(route, /if \(bzLinks\.noteFailure\(url, bzSigned, err\)\) return res\.status\(404\)/);
   assert.match(read('src/mediaProxy.js'), /throw new Error\(`upstream \$\{res\.status\}`\)/, 'the proxy still reports the status that way');
+});
+
+test('a 404 counts as deleted only when the link was signed', () => {
+  links._reset();
+  const url = 'https://cdn.discordapp.com/attachments/1/2/evil_singer.gif';
+  const e404 = new Error('upstream 404');
+  // Signing failed (no token, Discord holding Haven back): the bare link 404s
+  // even though the file is there.
+  assert.equal(links.noteFailure(url, null, e404), false);
+  assert.equal(links.isGone(url), false, 'a live file is not hidden');
+  // Another failure, signed: not a deletion either.
+  const signed = `${url}?ex=7fffffff&is=1&hm=abc`;
+  assert.equal(links.noteFailure(url, signed, new Error('upstream 500')), false);
+  assert.equal(links.noteFailure('https://example.com/a.gif', 'https://example.com/a.gif', e404), false, 'only Discord files');
+  assert.equal(links.isGone(url), false);
+  // Signed and still 404: deleted at Discord.
+  assert.equal(links.noteFailure(url, signed, e404), true);
+  assert.equal(links.isGone(url), true);
+  links._reset();
 });
 
 test('a Lottie sticker relays as its drawing once there is one', () => {
