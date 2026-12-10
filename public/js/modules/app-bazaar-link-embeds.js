@@ -8,7 +8,12 @@
 // - A GIF site's page link (Tenor, GIPHY, KLIPY) shows as the GIF itself,
 //   the way a GIF posted as a plain .gif link already does, instead of a
 //   title card with a video player that had to be pressed to move. The GIF
-//   goes through the media proxy like every other picture.
+//   goes through the media proxy like every other picture. When the message
+//   is nothing but that link, the link itself is hidden and the GIF is the
+//   whole message, as on Discord.
+// - The picture menu (right-click on a picture) has Copy Link: the link as
+//   it was posted, not the media proxy's address. For a GIF drawn from a
+//   page link it is that page link.
 //
 // Hooked from public/js/modules/app-link-previews.js.
 // ═══════════════════════════════════════════════════════════
@@ -23,6 +28,7 @@ const CSS = `
 .lp-quote .link-preview-gallery { margin-top: 0.4rem; }
 .link-preview--gif { margin-top: 0.25rem; }
 .link-preview--gif .chat-image { display: block; }
+.bz-embed-only-link { display: none; }
 `;
 
 // Links to a single GIF's page on a GIF site.
@@ -31,11 +37,73 @@ const GIF_PAGE = /^https?:\/\/(?:www\.)?(?:tenor\.com\/(?:[a-z]{2}(?:-[A-Z]{2})?
 export default {
 
 _bazaarSetupLinkEmbeds() {
+  if (!this._bzImageMenuWrapped && typeof this._showImageContextMenu === 'function') {
+    this._bzImageMenuWrapped = true;
+    const show = this._showImageContextMenu;
+    this._showImageContextMenu = function (e, src, opts = {}) {
+      show.call(this, e, src, opts);
+      this._bzAddCopyLink(src, opts.sourceImg || opts.viewImage || null);
+    };
+  }
   if (document.getElementById('bz-link-embeds-style')) return;
   const s = document.createElement('style');
   s.id = 'bz-link-embeds-style';
   s.textContent = CSS;
   document.head.appendChild(s);
+},
+
+// The link to copy for a picture: the page link a GIF was drawn from, else
+// the picture's own address as posted (never the media proxy's, which holds
+// the viewer's media token). null for a picture only this browser has (an
+// encrypted DM's).
+_bzImageLink(src, img) {
+  const box = img && img.closest ? img.closest('.link-preview[data-url]') : null;
+  if (box && /^https?:\/\//i.test(box.dataset.url || '')) return box.dataset.url;
+  if (img && img.dataset && /^https?:\/\//i.test(img.dataset.mpOrigin || '')) return img.dataset.mpOrigin;
+  let u;
+  try { u = new URL(String(src || ''), location.href); } catch { return null; }
+  if (u.origin === location.origin && u.pathname === '/api/media-proxy') {
+    const posted = u.searchParams.get('url') || '';
+    return /^https?:\/\//i.test(posted) ? posted : null;
+  }
+  return /^https?:$/.test(u.protocol) ? u.href : null;
+},
+
+_bzAddCopyLink(src, img) {
+  const menu = document.getElementById('image-context-menu');
+  const link = this._bzImageLink(src, img);
+  if (!menu || !link) return;
+  const btn = document.createElement('button');
+  btn.dataset.bzAction = 'copy-link';
+  btn.textContent = `🔗 ${t('msg_toolbar.copy_link_address')}`;
+  btn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    this._hideImageContextMenu();
+    const onCopied = () => this._showToast(t('toasts.link_address_copied'), 'success');
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(link).then(onCopied).catch(() => this._copyTextFallback(link, onCopied));
+    } else {
+      this._copyTextFallback(link, onCopied);
+    }
+  });
+  menu.insertBefore(btn, menu.querySelector('[data-action="open"]') || null);
+  const rect = menu.getBoundingClientRect();
+  if (rect.bottom > window.innerHeight) menu.style.top = Math.max(8, window.innerHeight - rect.height - 8) + 'px';
+},
+
+// A message that is only `link` (and the GIF drawn from it): the link is
+// hidden, so the GIF is the whole message. A spoilered link stays.
+_bzHideLinkOnlyText(msgContent, link, gifEl) {
+  if (!msgContent || !link || link.closest('.spoiler')) return;
+  const rest = msgContent.cloneNode(true);
+  rest.querySelectorAll('.link-preview, .edited-tag, br').forEach(n => n.remove());
+  const linksLeft = rest.querySelectorAll('a[href]');
+  if (linksLeft.length !== 1 || rest.querySelector('img, video, audio, iframe')) return;
+  linksLeft[0].remove();
+  if (rest.textContent.trim()) return;
+  link.classList.add('bz-embed-only-link');
+  // If the GIF cannot be shown after all, the link comes back.
+  gifEl.querySelector('img')?.addEventListener('error', () => link.classList.remove('bz-embed-only-link'), { once: true });
 },
 
 // The GIF to show for a GIF site's page link, or null for any other link.

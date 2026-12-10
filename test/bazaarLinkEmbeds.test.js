@@ -126,6 +126,38 @@ test('the client is wired: setup, the GIF branch and the quote in the card', () 
   assert.match(lp, /\(data\.quote && this\._bzQuoteHtml \? this\._bzQuoteHtml\(data\.quote\) : ''\) \+/);
 });
 
+test('Copy Link on a picture copies the link as posted, never the proxy address', () => {
+  const ctx = vm.createContext({ module: { exports: {} }, location: { href: 'https://chat.example/app', origin: 'https://chat.example' }, URL });
+  vm.runInContext(read('public/js/modules/app-bazaar-link-embeds.js').replace(/^export default/m, 'module.exports ='), ctx);
+  const app = ctx.module.exports;
+  const link = (src, img) => app._bzImageLink(src, img);
+  const box = { dataset: { url: 'https://tenor.com/view/bear-gif-1' } };
+  const inGif = { closest: (sel) => (sel === '.link-preview[data-url]' ? box : null), dataset: { mpOrigin: 'https://media1.tenor.com/bear.gif' } };
+  assert.equal(link('/api/media-proxy?url=x&mt=secret', inGif), 'https://tenor.com/view/bear-gif-1', 'a GIF drawn from a page link: the page link');
+  const posted = { closest: () => null, dataset: { mpOrigin: 'https://i.imgur.com/a.png' } };
+  assert.equal(link('/api/media-proxy?url=https%3A%2F%2Fi.imgur.com%2Fa.png&mt=secret', posted), 'https://i.imgur.com/a.png');
+  assert.equal(link('/api/media-proxy?url=https%3A%2F%2Fi.imgur.com%2Fb.png&mt=secret', null), 'https://i.imgur.com/b.png', 'from the proxy address, without the token');
+  assert.equal(link('/uploads/123-abc.png', { closest: () => null, dataset: {} }), 'https://chat.example/uploads/123-abc.png', 'an upload: its full address');
+  assert.equal(link('blob:https://chat.example/1234', null), null, 'an encrypted DM picture: nothing to copy');
+  assert.equal(link('/api/media-proxy?url=javascript%3Aalert(1)&mt=x', null), null);
+});
+
+test('the picture menu gets Copy Link, and a message that is only a GIF link hides the link', () => {
+  const src = read('public/js/modules/app-bazaar-link-embeds.js');
+  assert.match(src, /this\._showImageContextMenu = function \(e, src, opts = \{\}\) \{\s*show\.call\(this, e, src, opts\);\s*this\._bzAddCopyLink\(src, opts\.sourceImg \|\| opts\.viewImage \|\| null\);/);
+  assert.match(src, /menu\.insertBefore\(btn, menu\.querySelector\('\[data-action="open"\]'\) \|\| null\);/, 'above Open in New Tab');
+  assert.match(src, /ev\.stopPropagation\(\);/, 'the menu\'s own handler does not see the click');
+  assert.match(src, /\.bz-embed-only-link \{ display: none; \}/);
+  assert.match(src, /if \(!msgContent \|\| !link \|\| link\.closest\('\.spoiler'\)\) return;/, 'a spoilered link stays');
+  assert.match(src, /if \(linksLeft\.length !== 1 \|\| rest\.querySelector\('img, video, audio, iframe'\)\) return;/, 'only when the link is all there is');
+  assert.match(src, /addEventListener\('error', \(\) => link\.classList\.remove\('bz-embed-only-link'\), \{ once: true \}\)/, 'the link comes back if the GIF fails');
+  assert.match(read('public/js/modules/app-link-previews.js'), /msgContent\.appendChild\(gifEl\);\s*this\._bzHideLinkOnlyText\?\.\(msgContent, link, gifEl\);/);
+  // Right-clicking that GIF opens the picture menu, like any chat picture.
+  assert.match(src, /class="chat-image" alt="GIF"/);
+  const media = read('public/js/modules/app-media.js');
+  assert.match(media, /<button data-action="open">🔗 \$\{t\('media_runtime\.image\.open_new_tab'\)\}<\/button>/);
+});
+
 // ── Discord file links ───────────────────────────────────────
 
 const BARE = 'https://cdn.discordapp.com/attachments/1/2/evil_singer.gif';

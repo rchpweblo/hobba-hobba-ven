@@ -299,6 +299,7 @@ _fetchLinkPreviews(containerEl) {
           this._applyEmbedSpoiler(gifEl, link);
           const gifAtBottom = this._coupledToBottom;
           msgContent.appendChild(gifEl);
+          this._bzHideLinkOnlyText?.(msgContent, link, gifEl);
           if (gifAtBottom) this._scrollToBottom(true);
           return;
         }

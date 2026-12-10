@@ -504,3 +504,11 @@ pin sync next to upstream's new reaction sync.)
   every view.
   Files: `src/ferry.js`, `src/bazaarDiscordLinks.js`, `src/routes/link-preview.js`.
   Tests: `test/bazaarDiscordBackfill.test.js`, `test/bazaarLinkEmbeds.test.js`.
+- **Copy Link on pictures, and GIF links shown as just the GIF.** The picture menu (right-click
+  on a picture) had Save, Copy Image and Open in New Tab but no way to copy the link; it now has
+  Copy Link Address, which copies the link as it was posted (the Tenor/GIPHY/KLIPY page for a GIF
+  drawn from one, the picture's own address otherwise), never the media proxy's address with the
+  viewer's media token in it. A message that is nothing but a GIF page link now shows only the
+  GIF, as on Discord; the link comes back if the GIF cannot be loaded, and a spoilered link stays.
+  Files: `public/js/modules/app-bazaar-link-embeds.js`, `public/js/modules/app-link-previews.js`,
+  `public/js/app.js`. Test: `test/bazaarLinkEmbeds.test.js`.
