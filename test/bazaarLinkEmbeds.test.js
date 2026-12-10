@@ -187,7 +187,7 @@ test('no token, a refusal, or a rate limit leaves the link unsigned', async () =
 
 test('the media proxy and Ferry sign Discord links before fetching them', () => {
   const route = read('src/routes/link-preview.js');
-  assert.match(route, /const bzSigned = await require\('\.\.\/bazaarDiscordLinks'\)\.signedLink\(require\('\.\.\/database'\)\.getDb\(\), url\);/);
+  assert.match(route, /const bzLinks = require\('\.\.\/bazaarDiscordLinks'\);[\s\S]*?const bzSigned = await bzLinks\.signedLink\(require\('\.\.\/database'\)\.getDb\(\), url\);/);
   assert.match(route, /mediaProxy\.fetchAndCache\(url, \{ allowPrivate: allowPrivatePreviews, fetchUrl: bzSigned && bzSigned !== url \? bzSigned : undefined \}\)/);
   assert.match(read('src/mediaProxy.js'), /const res = await safeGet\(options\.fetchUrl \|\| url, \{/);
   const ferry = read('src/ferry.js');
@@ -247,4 +247,41 @@ test('a rate-limited preview is retried past the minute, and an empty one is kep
   assert.match(route, /const bazaarEmptyStamp = \(\) => Date\.now\(\) - PREVIEW_CACHE_TTL \+ 2 \* 60 \* 1000;/);
   assert.match(route, /ts: \(data\.title \|\| data\.description \|\| data\.text\) \? Date\.now\(\) : bazaarEmptyStamp\(\)/);
   assert.doesNotMatch(route, /image: null, siteName: null \}, ts: Date\.now\(\) \}/, 'no empty preview is kept for the full 30 minutes');
+});
+
+// ── Discord files that are gone ──────────────────────────────
+
+test('a Discord file found deleted is remembered by its link, signed or not', () => {
+  links._reset();
+  const signed = 'https://cdn.discordapp.com/attachments/1/2/clip.mp4?ex=6af0f4aa&is=1&hm=abc&';
+  assert.equal(links.isGone(signed), false);
+  links.markGone(signed);
+  assert.equal(links.isGone('https://cdn.discordapp.com/attachments/1/2/clip.mp4'), true, 'the bare link too');
+  assert.equal(links.isGone('https://media.discordapp.net/attachments/1/2/clip.mp4?ex=1'), true, 'and the media host');
+  assert.equal(links.isGone('https://cdn.discordapp.com/attachments/1/3/clip.mp4'), false, 'another file is not');
+  links._reset();
+  assert.equal(links.isGone(signed), false);
+});
+
+test('the media proxy answers a gone Discord file at once, and remembers a 404', () => {
+  const route = read('src/routes/link-preview.js');
+  assert.match(route, /if \(bzLinks\.isGone\(url\)\) return res\.status\(404\)/);
+  assert.match(route, /err\.message === 'upstream 404' && bzLinks\.isAttachmentLink\(url\)\) \{ bzLinks\.markGone\(url\);/);
+  assert.match(read('src/mediaProxy.js'), /throw new Error\(`upstream \$\{res\.status\}`\)/, 'the proxy still reports the status that way');
+});
+
+test('a Lottie sticker relays as its drawing once there is one', () => {
+  const stickers = require('../src/bazaarStickers');
+  const Database = require('better-sqlite3');
+  const db = new Database(':memory:');
+  stickers.migrateBazaarStickers(db);
+  assert.equal(stickers.lineFor(db, { id: '42', name: 'Clumsy', format_type: 3 }), '*[sticker: Clumsy]*');
+  db.prepare("INSERT INTO bazaar_discord_stickers (discord_id, filename, name) VALUES ('42', 'discord-42.webp', 'Clumsy')").run();
+  assert.equal(stickers.lineFor(db, { id: '42', name: 'Clumsy', format_type: 3 }), '/uploads/stickers/discord-42.webp');
+  assert.equal(stickers.lineFor(db, { id: '43', name: 'Hi', format_type: 1 }), 'https://media.discordapp.net/stickers/43.png', 'other stickers as before');
+  db.close();
+});
+
+test('Haven draws a .webp sticker line as a sticker', () => {
+  assert.match(read('public/js/modules/app-message-content.js'), /\^\\\/uploads\\\/stickers\\\/\[\\w\\-\.\]\+\\\.\(jpg\|jpeg\|png\|gif\|webp\|svg\)\$/);
 });

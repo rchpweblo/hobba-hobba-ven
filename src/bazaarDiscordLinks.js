@@ -7,7 +7,11 @@
 // signature (?ex=...&is=...&hm=...), and a signature lasts about a day. A link
 // someone pasted bare (a GIF saved in Discord, a link copied from elsewhere)
 // never had one, and older relayed links have run out, so Haven showed a
-// broken picture or a dead link: about 3,800 of them by 2026-12.
+// broken picture or a dead link: about 3,500 of them by 2026-12. Most of
+// those turned out to be gone from Discord itself (pasted from other servers'
+// channels, long since deleted); signing brings back only the files Discord
+// still has, and a link found gone is remembered (markGone) so it is not
+// signed and fetched again on every view.
 //
 // Discord's POST /attachments/refresh-urls signs up to 50 such links at a
 // time for a bot. Ferry's bot token does it here, for:
@@ -126,7 +130,25 @@ function signedLink(db, url, { fetchImpl = fetch } = {}) {
   });
 }
 
-// For tests.
-function _reset() { signedCache.clear(); queue = []; clearTimeout(timer); timer = null; blockedUntil = 0; }
+// Files Discord answered 404 for even when signed: deleted there. Kept by the
+// link without its signature, for six hours.
+const GONE_MS = 6 * 60 * 60 * 1000;
+const gone = new Map();
+// The path names the file on either host (/attachments/<channel>/<id>/<name>).
+const bare = (url) => { try { return new URL(String(url)).pathname; } catch { return String(url); } };
+function markGone(url) {
+  gone.delete(bare(url));
+  gone.set(bare(url), Date.now());
+  if (gone.size > 20000) gone.delete(gone.keys().next().value);
+}
+function isGone(url) {
+  const at = gone.get(bare(url));
+  if (!at) return false;
+  if (Date.now() - at > GONE_MS) { gone.delete(bare(url)); return false; }
+  return true;
+}
 
-module.exports = { signedLink, isAttachmentLink, needsSigning, expiresAt, _reset };
+// For tests.
+function _reset() { signedCache.clear(); gone.clear(); queue = []; clearTimeout(timer); timer = null; blockedUntil = 0; }
+
+module.exports = { signedLink, isAttachmentLink, needsSigning, expiresAt, markGone, isGone, _reset };

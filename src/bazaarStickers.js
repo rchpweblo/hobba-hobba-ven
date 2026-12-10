@@ -8,20 +8,29 @@
 // message carries that line, which Haven shows as a sticker. The guild's own
 // stickers also go into Haven's sticker picker, in a "Discord" pack, the
 // first time Ferry sees each one; one an admin later removes in Haven stays
-// removed. Discord's Lottie stickers (its own animated set) have no picture
-// Haven can show, so they become "*[sticker: name]*".
+// removed.
+//
+// Discord's own sticker packs (Wumpus and friends) are Lottie animations, a
+// format no Haven client draws, and the Android app could not run a player
+// for one. So each is drawn once, ahead of time, into an animated WebP
+// (tools/bazaar-discord-stickers.js on the server, which leaves them in
+// <data>/bazaar-lottie-stickers/ with a manifest.json). adoptLottie() takes
+// them in as discord-<id>.webp, and from then on a Lottie sticker relays as
+// that picture, a native Haven sticker that still shows once Discord is gone.
+// A Lottie sticker with no drawing yet becomes "*[sticker: name]*".
 //
 // bazaar_discord_stickers keeps each copy: discord_id -> filename, and
 // whether it has been put in the picker.
 
 const fs = require('fs');
 const path = require('path');
-const { UNPROCESSED_DIR } = require('./paths');
+const { UNPROCESSED_DIR, DATA_DIR } = require('./paths');
 
 const MAX_BYTES = 2 * 1024 * 1024; // Discord's own cap is 512 KB
 const TIMEOUT_MS = 30000;
 const LOTTIE = 3;
 const GIF = 4;
+const LOTTIE_INBOX = path.join(DATA_DIR, 'bazaar-lottie-stickers');
 
 function migrateBazaarStickers(db) {
   db.exec(`
@@ -51,11 +60,11 @@ function known(db, id) {
  */
 function lineFor(db, item) {
   if (!item || !validId(item.id)) return '';
-  if (Number(item.format_type) === LOTTIE) return lottieText(item.name);
   try {
     const row = known(db, item.id);
     if (row) return `/uploads/stickers/${row.filename}`;
   } catch { /* no table yet: the link */ }
+  if (Number(item.format_type) === LOTTIE) return lottieText(item.name);
   return discordUrl(item.id, item.format_type);
 }
 
@@ -143,6 +152,41 @@ async function alreadyInLibrary(db, filename) {
   return false;
 }
 
+/**
+ * Takes in the drawn Lottie stickers waiting in `inbox` (manifest.json lists
+ * { id, name } for each; <id>.webp is the drawing), each one not taken in
+ * before. They are cleaned and stored like any sticker, but not put in the
+ * picker. Returns how many were taken in.
+ */
+async function adoptLottie(db, { inbox = LOTTIE_INBOX, admit = null } = {}) {
+  let list;
+  try { list = JSON.parse(fs.readFileSync(path.join(inbox, 'manifest.json'), 'utf8')); } catch { return 0; }
+  if (!Array.isArray(list)) return 0;
+  const admitFile = admit || require('./privacyPass').admitFile;
+  let added = 0;
+  for (const s of list) {
+    if (!s || !validId(s.id) || known(db, s.id)) continue;
+    const src = path.join(inbox, `${s.id}.webp`);
+    let bytes;
+    try { bytes = fs.readFileSync(src); } catch { continue; }
+    // A real animated WebP, and no bigger than a sticker should be.
+    if (bytes.length < 16 || bytes.length > MAX_BYTES || bytes.toString('latin1', 0, 4) !== 'RIFF' || bytes.toString('latin1', 8, 12) !== 'WEBP') continue;
+    const filename = `discord-${s.id}.webp`;
+    try {
+      fs.mkdirSync(UNPROCESSED_DIR, { recursive: true });
+      const tmp = path.join(UNPROCESSED_DIR, `sticker-${filename}`);
+      fs.writeFileSync(tmp, bytes);
+      await admitFile(tmp, `stickers/${filename}`);
+      db.prepare('INSERT OR IGNORE INTO bazaar_discord_stickers (discord_id, filename, name) VALUES (?, ?, ?)')
+        .run(String(s.id), filename, String(s.name || '').slice(0, 100) || null);
+      added++;
+    } catch (err) {
+      console.warn(`[ferry] Could not take in the drawn sticker ${s.id}:`, err.message);
+    }
+  }
+  return added;
+}
+
 // A sticker link in message text ("Copy link" on a sticker gives one).
 const STICKER_LINK = /https:\/\/(?:media\.discordapp\.net|cdn\.discordapp\.com)\/stickers\/(\d{1,25})\.(png|gif|webp)(?:\?[^\s)<>"'\]|]*)?/g;
 
@@ -157,4 +201,4 @@ function linksIn(content) {
   return out;
 }
 
-module.exports = { migrateBazaarStickers, lineFor, copy, syncGuild, linksIn, lottieText, STICKER_LINK };
+module.exports = { migrateBazaarStickers, lineFor, copy, syncGuild, linksIn, lottieText, adoptLottie, LOTTIE_INBOX, STICKER_LINK };

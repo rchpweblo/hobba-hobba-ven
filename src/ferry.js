@@ -345,6 +345,7 @@ function connect() {
 
   running = true;
   clearTimeout(reconnectTimer);
+  bazaarStartBackfill(); // Bizarre Bazaar fork: once, the first time Ferry connects
   reconnectTimer = null;
 
   const base = (sessionId && resumeUrl) ? resumeUrl : GATEWAY;
@@ -2267,9 +2268,14 @@ function bazaarCopyFilesLater(messageId, channelCode, discordMessageId) {
     .finally(() => bazaarCopying.delete(messageId));
 }
 
-async function bazaarCopyFiles(messageId, channelCode, discordMessageId) {
-  const row = deps.db.prepare('SELECT content FROM messages WHERE id = ?').get(messageId);
-  if (!row) return;
+// `only` (a pattern) limits the copy to the Discord file links it matches,
+// and leaves stickers alone.
+async function bazaarCopyFiles(messageId, channelCode, discordMessageId, only = null) {
+  const found = deps.db.prepare('SELECT content FROM messages WHERE id = ?').get(messageId);
+  if (!found) return 0;
+  const row = only
+    ? { content: (String(found.content || '').match(importFiles.DISCORD_FILE_LINK) || []).filter(l => only.test(l)).join('\n') }
+    : found;
   const setting = parseInt(getSetting('max_upload_mb', '25'), 10) || 25;
   const capBytes = Math.max(setting, BAZAAR_DISCORD_MAX_FILE_MB) * 1024 * 1024;
   // A bare or stale Discord file link (a saved GIF someone sent) is signed
@@ -2283,20 +2289,85 @@ async function bazaarCopyFiles(messageId, channelCode, discordMessageId) {
   const fetchImpl = signed.size ? (url, opts) => bazaarFetchFile(signed.get(String(url)) || url, opts) : bazaarFetchFile;
   const { replacements } = await importFiles.copyDiscordLinks(row.content, { capBytes, fetchImpl });
   // Stickers go to uploads/stickers/, where Haven shows them as stickers.
-  for (const s of bazaarStickers.linksIn(row.content)) {
+  for (const s of only ? [] : bazaarStickers.linksIn(row.content)) {
     const line = await bazaarStickers.copy(deps.db, s, { fetchImpl: bazaarFetchFile });
     if (line) replacements.set(s.url, line);
   }
-  if (!replacements.size) return;
+  if (!replacements.size) return 0;
   // Applied to the text as it is now, in case an edit came in meanwhile.
   const now = deps.db.prepare('SELECT content FROM messages WHERE id = ?').get(messageId);
-  if (!now) return;
+  if (!now) return 0;
   const content = importFiles.applyReplacements(now.content, replacements);
-  if (content === now.content) return;
+  if (content === now.content) return 0;
   deps.db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(content, messageId);
   // The edit path reads the database from now on, which keeps these copies.
   if (discordMessageId) relayedMessages.delete(String(discordMessageId));
   if (channelCode) deps.io.to(`channel:${channelCode}`).emit('message-edited', { channelCode, messageId, content, quiet: true });
+  return replacements.size;
+}
+
+// ── Bizarre Bazaar fork: Discord files already in Haven's history ──────────
+// Messages from before the copier signed links still point at Discord's
+// copies, which stop working once the Discord server is retired. A while
+// after Ferry first connects, each message holding such a link is tried once, through
+// the copier above, and remembered in bazaar_discord_backfill so a restart
+// does not try it again. The setting bazaar_discord_backfill says which
+// files: 'videos' (the default), 'all', or 'off'. Most of these links are to
+// files Discord itself has deleted; those stay links.
+const BAZAAR_BACKFILL = { videos: /\.(?:mp4|mov|webm|m4v)(?:[?#]|$)/i, all: /./ };
+// Tests shorten the wait.
+const BAZAAR_BACKFILL_DELAY_MS = Math.max(0, Number(process.env.BAZAAR_BACKFILL_DELAY_MS) || 2 * 60 * 1000);
+let bazaarBackfillStarted = false;
+
+async function bazaarBackfillDiscordFiles() {
+  const kind = String(getSetting('bazaar_discord_backfill', 'videos') || '').trim();
+  const only = BAZAAR_BACKFILL[kind];
+  if (!only || !getConfig().token) return;
+  const db = deps.db;
+  db.exec(`CREATE TABLE IF NOT EXISTS bazaar_discord_backfill (
+    message_id INTEGER NOT NULL, kind TEXT NOT NULL, copied INTEGER NOT NULL DEFAULT 0,
+    tried_at DATETIME DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (message_id, kind))`);
+  const rows = db.prepare(`SELECT m.id, m.content, m.discord_message_id, c.code FROM messages m
+    JOIN channels c ON c.id = m.channel_id
+    WHERE (m.content LIKE '%cdn.discordapp.com/attachments/%' OR m.content LIKE '%media.discordapp.net/attachments/%')
+      AND NOT EXISTS (SELECT 1 FROM bazaar_discord_backfill b WHERE b.message_id = m.id AND b.kind IN (?, 'all'))
+    ORDER BY m.id DESC`).all(kind)
+    .filter(r => (String(r.content).match(importFiles.DISCORD_FILE_LINK) || []).some(l => only.test(l)));
+  if (!rows.length) return;
+  console.log(`[ferry] Copying Discord files (${kind}) in ${rows.length} older message(s) into Haven`);
+  const mark = db.prepare('INSERT OR REPLACE INTO bazaar_discord_backfill (message_id, kind, copied) VALUES (?, ?, ?)');
+  let copied = 0;
+  for (let i = 0; i < rows.length; i += 50) {
+    const part = rows.slice(i, i + 50);
+    // Signed together, 50 links to a call, before each is copied.
+    const links = [...new Set(part.flatMap(r => (String(r.content).match(importFiles.DISCORD_FILE_LINK) || []).filter(l => only.test(l))))];
+    await Promise.all(links.map(l => bazaarDiscordLinks.signedLink(db, l, { fetchImpl: bazaarFetchApi })));
+    for (const r of part) {
+      if (bazaarCopying.has(r.id)) continue;
+      bazaarCopying.add(r.id);
+      // One at a time, in turn with the copies of new messages.
+      const job = bazaarCopyChain.then(() => bazaarCopyFiles(r.id, r.code, r.discord_message_id, only));
+      bazaarCopyChain = job.catch(() => {});
+      try {
+        const n = await job;
+        copied += n;
+        mark.run(r.id, kind, n);
+      } catch (err) {
+        console.warn('[ferry] Could not copy an older message\'s Discord files:', err.message);
+      } finally {
+        bazaarCopying.delete(r.id);
+      }
+    }
+  }
+  console.log(`[ferry] Copied ${copied} Discord file(s) (${kind}) into Haven; the rest are gone from Discord`);
+}
+
+function bazaarStartBackfill() {
+  if (bazaarBackfillStarted) return;
+  bazaarBackfillStarted = true;
+  setTimeout(() => {
+    bazaarBackfillDiscordFiles().catch(err => console.warn('[ferry] The Discord file backfill stopped:', err.message));
+  }, BAZAAR_BACKFILL_DELAY_MS).unref?.();
 }
 
 // ── Bizarre Bazaar fork: edits and deletes both ways ──────────────────────
@@ -2905,6 +2976,11 @@ function initFerry(dependencies) {
   }
 
   bazaarCopyFilesOnInsert(); // Bizarre Bazaar fork
+  // Bizarre Bazaar fork: Discord's own stickers, drawn ahead of time
+  // (src/bazaarStickers.js adoptLottie).
+  bazaarCopyChain = bazaarCopyChain.then(() => bazaarStickers.adoptLottie(deps.db))
+    .then((n) => { if (n) console.log(`[ferry] Took in ${n} drawn Discord sticker(s)`); })
+    .catch(err => console.warn('[ferry] Could not take in the drawn Discord stickers:', err.message));
   if (getConfig().enabled && getConfig().token) {
     connect();
   }

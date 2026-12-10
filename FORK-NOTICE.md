@@ -199,7 +199,8 @@ in as they come out. Each deployed version is tagged `bazaar-<upstream version>-
   `uploads/stickers/` as `discord-<id>.png` (or `.gif`) and shows in Haven as a sticker; upstream
   relayed a link to Discord's picture. The guild's own stickers also go into the sticker picker as
   a "Discord" pack, each the first time Ferry sees it (GUILD_CREATE, GUILD_STICKERS_UPDATE), so
-  one an admin removes in Haven stays removed. Discord's Lottie stickers become
+  one an admin removes in Haven stays removed. Discord's own Lottie stickers (Wumpus and friends)
+  are drawn ahead of time into animated WebPs (see below); one with no drawing becomes
   "*[sticker: name]*". A pasted sticker link is copied the same way. Going out, a sticker from
   Haven's library is sent to Discord as its picture; upstream wrote "(file not found)". The
   importer keeps a message that is only a sticker, which upstream left out.
@@ -481,3 +482,25 @@ pin sync next to upstream's new reaction sync.)
   answer no longer blanks a link for everyone for half an hour.
   Files: `public/js/modules/app-link-previews.js`, `src/routes/link-preview.js`.
   Test: `test/bazaarLinkEmbeds.test.js`.
+- **Discord's own stickers drawn as Haven stickers.** Discord's sticker packs are Lottie
+  animations, which no Haven client draws (the Android app is native and could not run a
+  player). `tools/bazaar-discord-stickers.js draw` downloads all of them and draws each into an
+  animated WebP (180 px, 30 frames a second, with `tools/bazaar-lottie-render.py`: Python's
+  rlottie-python and Pillow, needed only while drawing) in `<data>/bazaar-lottie-stickers/`.
+  Haven takes them in when it starts (`adoptLottie`, cleaned like any upload, kept out of the
+  picker), and a relayed Lottie sticker shows as `/uploads/stickers/discord-<id>.webp`, which
+  still works once Discord is gone. `... relink` gives older messages that kept only the
+  sticker's name ("*[sticker: Clumsy]*") the drawing: by the name when only one Lottie sticker
+  has it, otherwise by asking Discord which sticker the message had.
+  Files: `src/bazaarStickers.js`, `src/ferry.js`, `tools/bazaar-discord-stickers.js`,
+  `tools/bazaar-lottie-render.py`. Test: `test/bazaarDiscordBackfill.test.js`.
+- **Discord files in older messages copied into Haven.** A while after Ferry first connects,
+  each older message holding a link to a Discord file is tried once through Ferry's copier
+  (signed first, 50 links a call) and remembered in `bazaar_discord_backfill`. The setting
+  `bazaar_discord_backfill` picks which files: `videos` (default), `all`, or `off`. Measured
+  2026-12-10, almost all such links (pasted from other servers' channels, 2018-2022) are files
+  Discord itself has deleted, so they stay links; the media proxy now remembers a Discord file
+  that answered 404 even when signed (six hours) instead of signing and fetching it again on
+  every view.
+  Files: `src/ferry.js`, `src/bazaarDiscordLinks.js`, `src/routes/link-preview.js`.
+  Tests: `test/bazaarDiscordBackfill.test.js`, `test/bazaarLinkEmbeds.test.js`.
