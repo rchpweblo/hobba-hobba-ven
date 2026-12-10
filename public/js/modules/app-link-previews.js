@@ -291,6 +291,18 @@ _fetchLinkPreviews(containerEl) {
         // Don't add duplicate previews
         if (msgContent.querySelector(`.link-preview[data-url="${CSS.escape(url)}"]`)) return;
 
+        // Bizarre Bazaar fork: a Tenor / GIPHY / KLIPY page shows as the GIF
+        // itself (app-bazaar-link-embeds.js).
+        const bzGif = this._bzGifImage?.(url, data);
+        if (bzGif) {
+          const gifEl = this._bzGifEmbed(url, bzGif);
+          this._applyEmbedSpoiler(gifEl, link);
+          const gifAtBottom = this._coupledToBottom;
+          msgContent.appendChild(gifEl);
+          if (gifAtBottom) this._scrollToBottom(true);
+          return;
+        }
+
         // Unified rich embed card: social posts (Bluesky / X) gain an author
         // row, avatar and engagement stats; everything else renders the same
         // chrome (accent header, size toggle, collapse) with title/text/media.
@@ -359,6 +371,8 @@ _fetchLinkPreviews(containerEl) {
           '<div class="lp-content">' +
             (meta ? `<a class="lp-meta" href="${this._escapeHtml(url)}" target="_blank" rel="noopener noreferrer nofollow">${meta}</a>` : '') +
             media +
+            // Bizarre Bazaar fork: the post a quote tweet quotes.
+            (data.quote && this._bzQuoteHtml ? this._bzQuoteHtml(data.quote) : '') +
             stats +
           '</div>';
         this._wireEmbedControls(card, url);

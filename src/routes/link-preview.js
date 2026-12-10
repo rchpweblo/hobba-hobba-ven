@@ -176,7 +176,11 @@ module.exports = function registerLinkPreview(deps) {
     if (cached) return send(cached);
 
     try {
-      const item = await mediaProxy.fetchAndCache(url, { allowPrivate: allowPrivatePreviews });
+      // Bizarre Bazaar fork: an old or bare Discord file link is signed again
+      // and fetched by that, but kept under the link as written
+      // (src/bazaarDiscordLinks.js).
+      const bzSigned = await require('../bazaarDiscordLinks').signedLink(require('../database').getDb(), url);
+      const item = await mediaProxy.fetchAndCache(url, { allowPrivate: allowPrivatePreviews, fetchUrl: bzSigned && bzSigned !== url ? bzSigned : undefined });
       return send(item);
     } catch (err) {
       // A transparent 1x1 would silently hide broken images; a status code lets
@@ -296,6 +300,9 @@ module.exports = function registerLinkPreview(deps) {
                 video: vid?.url || null,
                 videoType: vid?.url ? 'video/mp4' : undefined,
                 stats: { replies: statCount(tw.replies), reposts: statCount(tw.retweets), likes: statCount(tw.likes), views: statCount(tw.views) },
+                // Bizarre Bazaar fork: the post it quotes, drawn inside the
+                // card (src/bazaarTweetQuote.js).
+                quote: require('../bazaarTweetQuote').fromFx(tw.quote) || undefined,
                 url
               };
             }
@@ -492,6 +499,13 @@ module.exports = function registerLinkPreview(deps) {
         } catch { /* Bluesky app view failed; continue to generic scrape */ }
       }
 
+      // Bizarre Bazaar fork: a KLIPY GIF page answers robots with a
+      // Cloudflare check, so it comes from KLIPY's API (src/bazaarKlipy.js).
+      if (!data && /^https?:\/\/(?:www\.)?klipy\.com\//i.test(url)) {
+        try { data = await require('../bazaarKlipy').preview(require('../database').getDb(), url); }
+        catch { /* no key or KLIPY unreachable: the generic scrape, as before */ }
+      }
+
       // ── Generic OG scrape (manual redirect following with SSRF checks) ──
       if (!data) {
         // safeGet follows up to five redirects, checking every hop and
@@ -604,7 +618,11 @@ module.exports = function registerLinkPreview(deps) {
             } catch { /* autodiscovery failed; keep OG data as-is */ }
           }
         }
-      } else {
+      } else if (data.kind !== 'gif' && !(data.kind === 'twitter' && (data.image || data.quote))) {
+        // Bizarre Bazaar fork: an X post's own picture from the fxtwitter API
+        // is kept, and a quote tweet's picture belongs in its quote box, so
+        // neither is replaced by fxtwitter's page picture (which shows the
+        // quoted post's media and drew it twice).
         // Twitter oEmbed succeeded; try a quick scrape for the image only.
         // First try fxtwitter (bot-friendly proxy), then fall back to the original URL.
         const imageSource = /^https?:\/\/(?:(?:www\.|mobile\.)?(?:twitter|x)\.com)\/\w+\/status\/\d+/i.test(url)

@@ -42,3 +42,16 @@ test('the module is wired into the app', () => {
   assert.match(app, /import BazaarLayoutFixMethods from '\.\/modules\/app-bazaar-layout-fixes\.js\?v=bazaar-\d+'/);
   assert.match(app, /this\._bazaarSetupLayoutFixes\(\);/);
 });
+
+test('thread panel: the thread name sits on top in bold, the starter under it in plain text', () => {
+  const src = read('public/js/modules/app-bazaar-layout-fixes.js');
+  assert.match(src, /#thread-panel \.thread-panel-header \{ display: flex; flex-direction: column; \}/);
+  assert.match(src, /> \.thread-parent-preview \{\s*order: 1;[^}]*font-weight: 600;/);
+  assert.match(src, /> \.thread-parent-meta \{ order: 2;/);
+  assert.match(src, /#thread-panel \.thread-parent-name \{ font-weight: 400;/);
+  // The elements this reorders are still direct children of the header.
+  const html = read('public/app.html');
+  const header = html.slice(html.indexOf('<div class="thread-panel-header">'), html.indexOf('<div class="thread-messages"'));
+  assert.match(header, /<div class="thread-parent-meta" id="thread-parent-meta">/);
+  assert.match(header, /<div class="thread-parent-preview" id="thread-parent-preview"><\/div>\s*<\/div>\s*$/);
+});

@@ -1,0 +1,239 @@
+'use strict';
+
+// Bizarre Bazaar fork: quote tweets, GIF pages, and Discord file links signed
+// again (src/bazaarTweetQuote.js, src/bazaarDiscordLinks.js,
+// public/js/modules/app-bazaar-link-embeds.js).
+//
+//   node --test test/bazaarLinkEmbeds.test.js
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+const { fromFx } = require('../src/bazaarTweetQuote');
+const links = require('../src/bazaarDiscordLinks');
+
+// ── Quote tweets ─────────────────────────────────────────────
+
+test('a quoted post with a video keeps its author, text, video and still', () => {
+  const q = fromFx({
+    url: 'https://x.com/HQNewsNow/status/1',
+    text: 'Mitch McConnell sounds completely incoherent',
+    author: { name: 'HQ News', screen_name: 'HQNewsNow', avatar_url: 'https://pbs.twimg.com/a.jpg' },
+    media: { videos: [{ url: 'https://video.twimg.com/v.mp4?tag=12', thumbnail_url: 'https://pbs.twimg.com/t.jpg', type: 'video' }], photos: [] },
+  });
+  assert.deepEqual(q, {
+    author: 'HQ News', handle: '@HQNewsNow', avatar: 'https://pbs.twimg.com/a.jpg',
+    text: 'Mitch McConnell sounds completely incoherent', url: 'https://x.com/HQNewsNow/status/1',
+    video: 'https://video.twimg.com/v.mp4?tag=12', videoType: 'video/mp4',
+    image: 'https://pbs.twimg.com/t.jpg', images: undefined,
+  });
+});
+
+test('a quoted post with pictures: one is the image, two or more a gallery', () => {
+  const one = fromFx({ text: 'x', author: { screen_name: 'a' }, media: { photos: [{ url: 'https://pbs.twimg.com/1.jpg' }] } });
+  assert.equal(one.image, 'https://pbs.twimg.com/1.jpg');
+  assert.equal(one.images, undefined);
+  const many = fromFx({ text: 'x', author: { screen_name: 'a' }, media: { photos: [1, 2, 3, 4, 5].map(n => ({ url: `https://pbs.twimg.com/${n}.jpg` })) } });
+  assert.equal(many.image, null);
+  assert.equal(many.images.length, 4);
+});
+
+test('nothing quoted, or nothing worth showing, gives no quote; only https links are kept', () => {
+  assert.equal(fromFx(undefined), null);
+  assert.equal(fromFx({}), null);
+  const q = fromFx({ text: 'hi', author: { avatar_url: 'javascript:alert(1)' }, url: 'http://x.com/a', media: { photos: [{ url: 'data:image/png;base64,AA' }] } });
+  assert.equal(q.avatar, null);
+  assert.equal(q.url, null);
+  assert.equal(q.image, null);
+});
+
+test('the X preview sends the quote, and keeps its own picture rather than the page picture', () => {
+  const src = read('src/routes/link-preview.js');
+  assert.match(src, /quote: require\('\.\.\/bazaarTweetQuote'\)\.fromFx\(tw\.quote\) \|\| undefined,/);
+  assert.match(src, /\} else if \(data\.kind !== 'gif' && !\(data\.kind === 'twitter' && \(data\.image \|\| data\.quote\)\)\) \{/);
+});
+
+// ── The client ───────────────────────────────────────────────
+
+function client() {
+  const added = [];
+  const el = () => ({ dataset: {}, className: '', innerHTML: '', classList: { add() {} } });
+  const document = {
+    getElementById: (id) => added.find((s) => s.id === id) || null,
+    createElement: () => el(),
+    head: { appendChild: (s) => added.push(s) },
+  };
+  const context = vm.createContext({ module: { exports: {} }, document });
+  vm.runInContext(read('public/js/modules/app-bazaar-link-embeds.js').replace(/^export default/m, 'module.exports ='), context);
+  const app = Object.assign(Object.create(null), context.module.exports, {
+    _escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    _proxyMediaUrl: (u) => `/api/media-proxy?url=${encodeURIComponent(u)}`,
+    _imgSrcAttr(u) { return `src="${this._escapeHtml(this._proxyMediaUrl(u))}"`; },
+  });
+  return { app, added };
+}
+
+test('a Tenor, GIPHY or KLIPY page shows its GIF; other links do not', () => {
+  const { app } = client();
+  const data = { title: 'Bear', image: 'https://media1.tenor.com/m/W_ZP/bear.gif', video: 'https://media.tenor.com/x.mp4' };
+  assert.equal(app._bzGifImage('https://tenor.com/view/animal-vs-human-animal-attack-bear-gif-14527012', data), data.image);
+  assert.equal(app._bzGifImage('https://tenor.com/en-GB/view/bear-gif-1', data), data.image);
+  assert.equal(app._bzGifImage('https://giphy.com/gifs/cat-abc123', data), data.image);
+  assert.equal(app._bzGifImage('https://klipy.com/gifs/cat-farting', data), data.image);
+  assert.equal(app._bzGifImage('https://tenor.com/search/bear', data), null);
+  assert.equal(app._bzGifImage('https://example.com/view/x', data), null);
+  assert.equal(app._bzGifImage('https://tenor.com/view/x', { image: 'http://insecure/x.gif' }), null);
+  const box = app._bzGifEmbed('https://tenor.com/view/x', data.image);
+  assert.equal(box.className, 'link-preview link-preview--gif');
+  assert.equal(box.dataset.url, 'https://tenor.com/view/x');
+  assert.match(box.innerHTML, /^<img src="\/api\/media-proxy\?url=https%3A%2F%2Fmedia1\.tenor\.com[^"]*" class="chat-image" alt="GIF" loading="lazy">$/);
+});
+
+test('the quote box: author, escaped text, and a video that waits for play', () => {
+  const { app } = client();
+  const html = app._bzQuoteHtml({
+    author: 'A <b>', handle: '@a', avatar: 'https://pbs.twimg.com/a.jpg', text: 'hi <script>',
+    url: 'https://x.com/a/status/1', video: 'https://video.twimg.com/v.mp4', videoType: 'video/mp4', image: 'https://pbs.twimg.com/t.jpg',
+  });
+  assert.match(html, /^<div class="lp-quote"><a class="lp-quote-head" href="https:\/\/x\.com\/a\/status\/1"/);
+  assert.match(html, /<span class="lp-author-name">A &lt;b&gt;<\/span><span class="lp-handle">@a<\/span>/);
+  assert.match(html, /<div class="lp-quote-text">hi &lt;script&gt;<\/div>/);
+  assert.match(html, /<video class="lp-video" controls preload="none" playsinline poster="\/api\/media-proxy\?url=[^"]+"><source src="https:\/\/video\.twimg\.com\/v\.mp4" type="video\/mp4"><\/video><\/div>$/);
+  const pics = app._bzQuoteHtml({ text: 't', images: ['https://p/1.jpg', 'https://p/2.jpg'] });
+  assert.match(pics, /<div class="link-preview-gallery" data-count="2">/);
+  assert.equal(app._bzQuoteHtml(null), '');
+});
+
+test('the client is wired: setup, the GIF branch and the quote in the card', () => {
+  const { app, added } = client();
+  app._bazaarSetupLinkEmbeds();
+  app._bazaarSetupLinkEmbeds();
+  assert.equal(added.length, 1);
+  assert.match(added[0].textContent, /\.lp-quote \{/);
+  const js = read('public/js/app.js');
+  assert.match(js, /import BazaarLinkEmbedMethods from '\.\/modules\/app-bazaar-link-embeds\.js\?v=bazaar-\d+';/);
+  assert.match(js, /this\._bazaarSetupLinkEmbeds\(\);/);
+  assert.match(js, /^  BazaarLinkEmbedMethods,$/m);
+  assert.match(js, /app-link-previews\.js\?v=4\.29\.63-bazaar-\d+'/);
+  const lp = read('public/js/modules/app-link-previews.js');
+  assert.match(lp, /const bzGif = this\._bzGifImage\?\.\(url, data\);/);
+  assert.match(lp, /\(data\.quote && this\._bzQuoteHtml \? this\._bzQuoteHtml\(data\.quote\) : ''\) \+/);
+});
+
+// ── Discord file links ───────────────────────────────────────
+
+const BARE = 'https://cdn.discordapp.com/attachments/1/2/evil_singer.gif';
+const hex = (s) => Math.floor(s).toString(16);
+const signedFor = (u, inS) => `${u}?ex=${hex(Date.now() / 1000 + inS)}&is=0&hm=abc`;
+
+function fakeDb(token = 'tok.en.here') {
+  return { prepare: () => ({ get: () => (token ? { value: token } : undefined) }) };
+}
+
+test('which links need signing: bare or stale Discord attachment links only', () => {
+  assert.equal(links.needsSigning(BARE), true);
+  assert.equal(links.needsSigning(signedFor(BARE, -60)), true, 'run out');
+  assert.equal(links.needsSigning(signedFor(BARE, 3600)), false, 'still good');
+  assert.equal(links.needsSigning('https://cdn.discordapp.com/stickers/1.png'), false);
+  assert.equal(links.needsSigning('https://evil.example/attachments/1/2/x.gif'), false);
+  assert.equal(links.needsSigning('http://cdn.discordapp.com/attachments/1/2/x.gif'), false);
+});
+
+test('links asked for together are signed in one call, then remembered', async () => {
+  links._reset();
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    calls.push({ url, auth: opts.headers.Authorization, n: body.attachment_urls.length });
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ refreshed_urls: body.attachment_urls.map(u => ({ original: u, refreshed: signedFor(u, 86400) })) }) };
+  };
+  const db = fakeDb();
+  const other = 'https://media.discordapp.net/attachments/1/3/b.png';
+  const [a, b, a2] = await Promise.all([links.signedLink(db, BARE, { fetchImpl }), links.signedLink(db, other, { fetchImpl }), links.signedLink(db, BARE, { fetchImpl })]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].n, 2, 'each link once');
+  assert.match(calls[0].url, /\/attachments\/refresh-urls$/);
+  assert.equal(calls[0].auth, 'Bot tok.en.here');
+  assert.ok(a.startsWith(BARE + '?ex=') && a === a2);
+  assert.ok(b.startsWith(other + '?ex='));
+  assert.equal(await links.signedLink(db, BARE, { fetchImpl }), a, 'remembered');
+  assert.equal(calls.length, 1);
+  const good = signedFor(BARE, 3600);
+  assert.equal(await links.signedLink(db, good, { fetchImpl }), good, 'a good link is used as it is');
+  assert.equal(await links.signedLink(db, 'https://example.com/x.gif', { fetchImpl }), null);
+});
+
+test('no token, a refusal, or a rate limit leaves the link unsigned', async () => {
+  links._reset();
+  let calls = 0;
+  const refuse = (status) => async () => { calls += 1; return { ok: false, status, headers: { get: () => '30' }, json: async () => ({}) }; };
+  assert.equal(await links.signedLink(fakeDb(''), BARE, { fetchImpl: refuse(500) }), null);
+  assert.equal(calls, 0, 'nothing sent without a token');
+  const warn = console.warn; console.warn = () => {};
+  try {
+    assert.equal(await links.signedLink(fakeDb(), BARE, { fetchImpl: refuse(403) }), null);
+    assert.equal(await links.signedLink(fakeDb(), BARE, { fetchImpl: refuse(429) }), null);
+    const before = calls;
+    assert.equal(await links.signedLink(fakeDb(), BARE, { fetchImpl: refuse(500) }), null);
+    assert.equal(calls, before, 'waits out the rate limit');
+  } finally { console.warn = warn; links._reset(); }
+});
+
+test('the media proxy and Ferry sign Discord links before fetching them', () => {
+  const route = read('src/routes/link-preview.js');
+  assert.match(route, /const bzSigned = await require\('\.\.\/bazaarDiscordLinks'\)\.signedLink\(require\('\.\.\/database'\)\.getDb\(\), url\);/);
+  assert.match(route, /mediaProxy\.fetchAndCache\(url, \{ allowPrivate: allowPrivatePreviews, fetchUrl: bzSigned && bzSigned !== url \? bzSigned : undefined \}\)/);
+  assert.match(read('src/mediaProxy.js'), /const res = await safeGet\(options\.fetchUrl \|\| url, \{/);
+  const ferry = read('src/ferry.js');
+  assert.match(ferry, /await bazaarDiscordLinks\.signedLink\(deps\.db, link, \{ fetchImpl: bazaarFetchApi \}\)/);
+  assert.match(ferry, /importFiles\.copyDiscordLinks\(row\.content, \{ capBytes, fetchImpl \}\)/);
+});
+
+// ── KLIPY ────────────────────────────────────────────────────
+
+const klipy = require('../src/bazaarKlipy');
+
+function klipyDb(key) {
+  return { prepare: () => ({ get: () => (key ? { value: key } : undefined) }) };
+}
+
+test('a KLIPY page link is looked up by its slug with the server key', async () => {
+  assert.equal(klipy.slugOf('https://klipy.com/gifs/cat-farting'), 'cat-farting');
+  assert.equal(klipy.slugOf('https://klipy.com/en-us/gifs/Plankton-Meme-2/?x=1'), 'plankton-meme-2');
+  assert.equal(klipy.slugOf('https://klipy.com/stickers/cat'), null);
+  assert.equal(klipy.slugOf('https://evil.example/gifs/cat'), null);
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(url);
+    return { ok: true, json: async () => ({ result: true, data: { data: [{ slug: 'cat-farting', title: 'Cat Farting', file: {
+      hd: { gif: { url: 'https://static.klipy.com/hd.gif' }, mp4: { url: 'https://static.klipy.com/hd.mp4' } },
+      md: { gif: { url: 'https://static.klipy.com/md.gif' } },
+    } }] } }) };
+  };
+  const data = await klipy.preview(klipyDb('k3y/x'), 'https://klipy.com/gifs/cat-farting', { fetchImpl });
+  assert.match(asked[0], /\/api\/v1\/k3y%2Fx\/gifs\/items\?slugs=cat-farting$/);
+  assert.deepEqual(data, { kind: 'gif', title: 'Cat Farting', description: null, image: 'https://static.klipy.com/md.gif',
+    video: 'https://static.klipy.com/hd.mp4', videoType: 'video/mp4', siteName: 'KLIPY', url: 'https://klipy.com/gifs/cat-farting' });
+});
+
+test('no KLIPY key, no such GIF, or a refusal gives no preview', async () => {
+  let calls = 0;
+  const empty = async () => { calls += 1; return { ok: true, json: async () => ({ data: { data: [] } }) }; };
+  const saved = process.env.KLIPY_API_KEY;
+  delete process.env.KLIPY_API_KEY;
+  try {
+    assert.equal(await klipy.preview(klipyDb(''), 'https://klipy.com/gifs/cat', { fetchImpl: empty }), null);
+    assert.equal(calls, 0, 'nothing sent without a key');
+  } finally { if (saved !== undefined) process.env.KLIPY_API_KEY = saved; }
+  assert.equal(await klipy.preview(klipyDb('k'), 'https://klipy.com/gifs/cat', { fetchImpl: empty }), null);
+  assert.equal(await klipy.preview(klipyDb('k'), 'https://klipy.com/gifs/cat', { fetchImpl: async () => ({ ok: false }) }), null);
+  const insecure = async () => ({ ok: true, json: async () => ({ data: [{ slug: 'cat', file: { md: { gif: { url: 'http://x/cat.gif' } } } }] }) });
+  assert.equal(await klipy.preview(klipyDb('k'), 'https://klipy.com/gifs/cat', { fetchImpl: insecure }), null);
+  assert.match(read('src/routes/link-preview.js'), /data = await require\('\.\.\/bazaarKlipy'\)\.preview\(require\('\.\.\/database'\)\.getDb\(\), url\);/);
+});

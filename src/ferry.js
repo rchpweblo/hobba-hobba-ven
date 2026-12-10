@@ -47,6 +47,7 @@ const bazaarFerryThreads = require('./bazaarFerryThreads');
 const bazaarFerrySync = require('./bazaarFerrySync');
 const importFiles = require('./importFiles');
 const bazaarStickers = require('./bazaarStickers');
+const bazaarDiscordLinks = require('./bazaarDiscordLinks');
 const bazaarFerryPings = require('./bazaarFerryPings');
 const bazaarTwitterMirrors = require('./bazaarTwitterMirrors');
 const ferryReactions = require('./ferryReactions');
@@ -2227,6 +2228,8 @@ const BAZAAR_TEST_CDN = loopbackOverride(process.env.FERRY_TEST_DISCORD_CDN, nul
 const bazaarFetchFile = BAZAAR_TEST_CDN
   ? (url, opts) => fetch(String(url).replace(/^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)/, BAZAAR_TEST_CDN), opts)
   : fetch;
+// Discord's API, or the stand-in Discord in tests, for signing file links.
+const bazaarFetchApi = (url, opts) => fetch(String(url).replace(/^https:\/\/discord\.com\/api\/v10/, API), opts);
 const BAZAAR_HAS_DISCORD_FILE = /https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\/(?:attachments|stickers)\//;
 let bazaarCopyChain = Promise.resolve();
 const bazaarCopying = new Set();
@@ -2269,7 +2272,16 @@ async function bazaarCopyFiles(messageId, channelCode, discordMessageId) {
   if (!row) return;
   const setting = parseInt(getSetting('max_upload_mb', '25'), 10) || 25;
   const capBytes = Math.max(setting, BAZAAR_DISCORD_MAX_FILE_MB) * 1024 * 1024;
-  const { replacements } = await importFiles.copyDiscordLinks(row.content, { capBytes, fetchImpl: bazaarFetchFile });
+  // A bare or stale Discord file link (a saved GIF someone sent) is signed
+  // again first; Discord answers it with 404 otherwise
+  // (src/bazaarDiscordLinks.js).
+  const signed = new Map();
+  for (const link of new Set(String(row.content || '').match(importFiles.DISCORD_FILE_LINK) || [])) {
+    const fresh = await bazaarDiscordLinks.signedLink(deps.db, link, { fetchImpl: bazaarFetchApi });
+    if (fresh && fresh !== link) signed.set(link, fresh);
+  }
+  const fetchImpl = signed.size ? (url, opts) => bazaarFetchFile(signed.get(String(url)) || url, opts) : bazaarFetchFile;
+  const { replacements } = await importFiles.copyDiscordLinks(row.content, { capBytes, fetchImpl });
   // Stickers go to uploads/stickers/, where Haven shows them as stickers.
   for (const s of bazaarStickers.linksIn(row.content)) {
     const line = await bazaarStickers.copy(deps.db, s, { fetchImpl: bazaarFetchFile });

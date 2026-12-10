@@ -269,7 +269,10 @@ async function fetchAndCache(url, options = {}) {
       if (_isDiscordMediaHost(host)) headers.Referer = 'https://discord.com/';
     } catch { throw new Error('Invalid URL'); }
 
-    const res = await safeGet(url, {
+    // Bizarre Bazaar fork: options.fetchUrl is a freshly signed copy of a
+    // Discord file link (src/bazaarDiscordLinks.js); the file is still kept
+    // under the link as written.
+    const res = await safeGet(options.fetchUrl || url, {
       allowPrivate: options.allowPrivate === true,
       timeoutMs: FETCH_TIMEOUT_MS,
       maxBytes: MAX_BYTES,

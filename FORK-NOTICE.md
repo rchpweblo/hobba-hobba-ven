@@ -448,3 +448,28 @@ pin sync next to upstream's new reaction sync.)
   (`bazaar_mentions_any`, a single regex) rather than a pattern per name, which kept the @ list
   under a second for someone holding 36 roles.
   Tests: `test/bazaarUnreadMarks.test.js`, `test/bazaarUnreadMarksClient.test.js`.
+- **The thread name heads the thread panel.** Upstream showed who started the thread in bold
+  with the thread's name under it in plain text; now the name is on top in bold and the starter
+  under it in plain text (CSS only, `public/js/modules/app-bazaar-layout-fixes.js`).
+  Test: `test/bazaarLayoutFixesClient.test.js`.
+- **Quote tweets show what they quote, and GIF pages show the GIF.** An X / fxtwitter /
+  vxtwitter link to a quote tweet showed only the outer post, so the quoted post's video or
+  pictures (usually the point) were missing; the fxtwitter API's `tweet.quote` now comes along
+  as `data.quote` (`src/bazaarTweetQuote.js`) and is drawn inside the card. The X card also
+  keeps the API's own picture instead of fxtwitter's page picture, which showed the quoted
+  media a second time. A Tenor, GIPHY or KLIPY page link shows as the GIF itself, through the
+  media proxy, instead of a title card with a video to press. KLIPY pages (what Discord's GIF
+  picker shares) stop robots with a Cloudflare check, so they come from KLIPY's Items API by slug
+  with the server's KLIPY key (`klipy_api_key`, the one the GIF picker uses;
+  `src/bazaarKlipy.js`); without a key they stay plain links.
+  Files: `src/routes/link-preview.js`, `public/js/modules/app-bazaar-link-embeds.js`,
+  `public/js/modules/app-link-previews.js`, `public/js/app.js`.
+- **Old and bare Discord file links work again.** Discord serves an uploaded file only while
+  its link carries a fresh signature, so a bare link someone sent (a saved GIF) or a relayed
+  link more than a day old showed as a broken picture. Ferry's bot signs them again with
+  Discord's `POST /attachments/refresh-urls` (`src/bazaarDiscordLinks.js`, 50 links a call,
+  remembered until they run out): Ferry's file copier does it before copying, so such a link
+  in a relayed message becomes a Haven file like an attachment, and the media proxy does it
+  when someone views an old one, keeping the file under the link as written.
+  Files: `src/ferry.js`, `src/mediaProxy.js`, `src/routes/link-preview.js`.
+  Test: `test/bazaarLinkEmbeds.test.js`.
