@@ -49,6 +49,10 @@ test('thread panel: the thread name sits on top in bold, the starter under it in
   assert.match(src, /> \.thread-parent-preview \{\s*order: 1;[^}]*font-weight: 600;/);
   assert.match(src, /> \.thread-parent-meta \{ order: 2;/);
   assert.match(src, /#thread-panel \.thread-parent-name \{ font-weight: 400;/);
+  // The Threads list rows: the name first, the starter plain.
+  assert.match(src, /\.thread-list-row > \.thread-list-preview \{ order: -1; font-weight: 600;/);
+  assert.match(src, /\.thread-list-row \.thread-list-author \{ font-weight: 400;/);
+  assert.match(read('public/js/modules/app-media-gallery.js'), /<div class="thread-list-row"[^>]*>\s*<span class="thread-list-row-top">[\s\S]*?<span class="thread-list-preview">/);
   // The elements this reorders are still direct children of the header.
   const html = read('public/app.html');
   const header = html.slice(html.indexOf('<div class="thread-panel-header">'), html.indexOf('<div class="thread-messages"'));

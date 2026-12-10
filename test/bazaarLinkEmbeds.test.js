@@ -237,3 +237,14 @@ test('no KLIPY key, no such GIF, or a refusal gives no preview', async () => {
   assert.equal(await klipy.preview(klipyDb('k'), 'https://klipy.com/gifs/cat', { fetchImpl: insecure }), null);
   assert.match(read('src/routes/link-preview.js'), /data = await require\('\.\.\/bazaarKlipy'\)\.preview\(require\('\.\.\/database'\)\.getDb\(\), url\);/);
 });
+
+// ── Previews that never showed ───────────────────────────────
+
+test('a rate-limited preview is retried past the minute, and an empty one is kept only briefly', () => {
+  const lp = read('public/js/modules/app-link-previews.js');
+  assert.match(lp, /_runLinkPreviewTask\(task\) \{[\s\S]*?const MAX_ATTEMPTS = 25;/);
+  const route = read('src/routes/link-preview.js');
+  assert.match(route, /const bazaarEmptyStamp = \(\) => Date\.now\(\) - PREVIEW_CACHE_TTL \+ 2 \* 60 \* 1000;/);
+  assert.match(route, /ts: \(data\.title \|\| data\.description \|\| data\.text\) \? Date\.now\(\) : bazaarEmptyStamp\(\)/);
+  assert.doesNotMatch(route, /image: null, siteName: null \}, ts: Date\.now\(\) \}/, 'no empty preview is kept for the full 30 minutes');
+});

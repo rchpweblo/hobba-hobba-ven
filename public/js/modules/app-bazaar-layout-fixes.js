@@ -14,7 +14,9 @@
 // thread's name (its first message) under it in plain text. The user asked
 // for them the other way round: the name on top in bold, the starter under
 // it in plain text. The header becomes a column so the two can swap places
-// without moving the elements upstream's code fills in.
+// without moving the elements upstream's code fills in. The channel's Threads
+// list gets the same: each row's thread name first in bold, then the starter
+// (with the reply count and time) in plain text.
 // ═══════════════════════════════════════════════════════════
 
 const CSS = `
@@ -26,6 +28,8 @@ html[data-chrome-layout="1"] #channels-toggle { position: relative; }
 }
 #thread-panel .thread-panel-header > .thread-parent-meta { order: 2; margin-top: 0.3rem; }
 #thread-panel .thread-parent-name { font-weight: 400; color: var(--text-muted); }
+.thread-list-row > .thread-list-preview { order: -1; font-weight: 600; color: var(--text-primary); }
+.thread-list-row .thread-list-author { font-weight: 400; color: var(--text-muted); }
 `;
 
 export default {

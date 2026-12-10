@@ -450,7 +450,8 @@ pin sync next to upstream's new reaction sync.)
   Tests: `test/bazaarUnreadMarks.test.js`, `test/bazaarUnreadMarksClient.test.js`.
 - **The thread name heads the thread panel.** Upstream showed who started the thread in bold
   with the thread's name under it in plain text; now the name is on top in bold and the starter
-  under it in plain text (CSS only, `public/js/modules/app-bazaar-layout-fixes.js`).
+  under it in plain text; the channel's Threads list rows likewise (CSS only,
+  `public/js/modules/app-bazaar-layout-fixes.js`).
   Test: `test/bazaarLayoutFixesClient.test.js`.
 - **Quote tweets show what they quote, and GIF pages show the GIF.** An X / fxtwitter /
   vxtwitter link to a quote tweet showed only the outer post, so the quoted post's video or
@@ -472,4 +473,11 @@ pin sync next to upstream's new reaction sync.)
   in a relayed message becomes a Haven file like an attachment, and the media proxy does it
   when someone views an old one, keeping the file under the link as written.
   Files: `src/ferry.js`, `src/mediaProxy.js`, `src/routes/link-preview.js`.
+  Test: `test/bazaarLinkEmbeds.test.js`.
+- **Link previews that never showed.** The server allows 60 new previews a minute per person,
+  and the client gave up a rate-limited one after 4 tries (about 12 s), so in a channel full of
+  links every card past the 60th stayed missing; it now tries 25 times, past the minute. An empty
+  preview (a site or fxtwitter slow for a moment) is kept 2 minutes instead of 30, so one bad
+  answer no longer blanks a link for everyone for half an hour.
+  Files: `public/js/modules/app-link-previews.js`, `src/routes/link-preview.js`.
   Test: `test/bazaarLinkEmbeds.test.js`.

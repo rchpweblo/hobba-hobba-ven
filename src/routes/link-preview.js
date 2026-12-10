@@ -12,6 +12,10 @@ module.exports = function registerLinkPreview(deps) {
   const PREVIEW_CACHE_TTL = 30 * 60 * 1000; // 30 min
   let _previewGateErrorLogged = false;
   const PREVIEW_MAX_SIZE = 256 * 1024; // only read first 256 KB of page
+  // Bizarre Bazaar fork: a preview that came back empty (a site slow for a
+  // moment, fxtwitter timing out) is kept for 2 minutes rather than 30, so
+  // one bad answer does not blank the link for everyone for half an hour.
+  const bazaarEmptyStamp = () => Date.now() - PREVIEW_CACHE_TTL + 2 * 60 * 1000;
 
   // Decode common HTML entities in OG-scraped attribute values.
   // Without this, image URLs containing '&amp;' get double-encoded on the client.
@@ -535,7 +539,7 @@ module.exports = function registerLinkPreview(deps) {
         const contentType = String(resp.headers['content-type'] || '');
         if (resp.status < 200 || resp.status >= 300 ||
             (!contentType.includes('text/html') && !contentType.includes('application/xhtml'))) {
-          linkPreviewCache.set(url, { data: { title: null, description: null, image: null, siteName: null }, ts: Date.now() });
+          linkPreviewCache.set(url, { data: { title: null, description: null, image: null, siteName: null }, ts: bazaarEmptyStamp() });
           return res.json({ title: null, description: null, image: null, siteName: null });
         }
 
@@ -650,7 +654,7 @@ module.exports = function registerLinkPreview(deps) {
       }
 
       data = cleanPreviewUrls(data, previewBase || url);
-      linkPreviewCache.set(url, { data, ts: Date.now() });
+      linkPreviewCache.set(url, { data, ts: (data.title || data.description || data.text) ? Date.now() : bazaarEmptyStamp() });
 
       // Prune old cache entries if over 500
       if (linkPreviewCache.size > 500) {

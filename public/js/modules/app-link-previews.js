@@ -443,7 +443,11 @@ _pumpLinkPreviewQueue() {
 },
 
 _runLinkPreviewTask(task) {
-  const MAX_ATTEMPTS = 4;
+  // Bizarre Bazaar fork: the server allows 60 new previews a minute, and 4
+  // tries (about 12 s) gave up long before a slot freed, so in a channel full
+  // of links every card past the 60th never showed. 25 tries outlast the
+  // minute.
+  const MAX_ATTEMPTS = 25;
   this._lpActive++;
   const done = (data) => {
     this._lpActive--;
