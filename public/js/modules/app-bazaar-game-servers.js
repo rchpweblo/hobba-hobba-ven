@@ -120,11 +120,12 @@ _bzGameServersRender() {
     const players = s.online && s.players && s.players.online !== null
       ? `${s.players.online}${s.players.max !== null ? `/${s.players.max}` : ''}` : '';
     const meta = s.online === true
-      ? [s.gameLabel, s.version].filter(Boolean).join(' · ')
+      ? [s.gameName || s.gameLabel, s.version].filter(Boolean).join(' · ')
       : s.online === false ? say(`reason_${(s.reason || 'unreachable').replace(/-/g, '_')}`, REASONS[s.reason] || 'Offline')
         : say('checking', 'Checking…');
     const tip = [
       s.name,
+      s.online === true && s.map ? say('map', 'Map: {map}', { map: s.map }) : '',
       s.online === true && s.sample && s.sample.length ? say('playing', 'Playing: {names}', { names: s.sample.join(', ') }) : '',
       manage && s.address ? s.address : '',
       s.post ? (s.post.title ? say('opens_titled', 'Opens "{title}" in #{channel}', { title: s.post.title, channel: s.post.channelName })
@@ -171,8 +172,8 @@ _bzGameServerForm(server) {
     <label for="bz-gs-game">${esc(say('game', 'Game'))}</label>
     <select id="bz-gs-game">${this._bzGameList.map((g) => `<option value="${esc(g.id)}"${g.id === (s.game || 'minecraft') ? ' selected' : ''}>${esc(g.label)}</option>`).join('')}</select>
     <label for="bz-gs-address">${esc(say('address', 'Address'))}</label>
-    <input id="bz-gs-address" type="text" autocomplete="off" spellcheck="false" placeholder="mc.example.com" value="${esc(s.address || '')}">
-    <div class="bz-gs-hint">${esc(say('address_hint', 'What players type to connect. The name and player count are read from the server.'))}</div>
+    <input id="bz-gs-address" type="text" autocomplete="off" spellcheck="false" placeholder="play.example.com" value="${esc(s.address || '')}">
+    <div class="bz-gs-hint">${esc(say('address_hint', 'What players type to connect (for Steam games, the query port if it differs; 27015 if none is given). The name and player count are read from the server.'))}</div>
     <label for="bz-gs-post">${esc(say('post', 'Forum post'))}</label>
     <input id="bz-gs-post" type="text" autocomplete="off" spellcheck="false" placeholder="https://…/app.html?channel=…&message=…" value="${esc(postLink)}">
     <div class="bz-gs-hint">${esc(say('post_hint', 'Right-click the server\'s post and pick Copy Link, then paste it here. Clicking the server opens this post.'))}</div>
@@ -209,6 +210,8 @@ _bzGameServerForm(server) {
         ? [`🟢 ${st.name || '?'}`,
           st.players && st.players.online !== null ? say('players_line', '{online} of {max} playing', { online: st.players.online, max: st.players.max ?? '?' }) : '',
           st.sample && st.sample.length ? st.sample.join(', ') : '',
+          st.gameName ? st.gameName : '',
+          st.map ? say('map', 'Map: {map}', { map: st.map }) : '',
           st.version ? say('version_line', 'Version {v}', { v: st.version }) : '']
         : [`🔴 ${say(`reason_${(st.reason || 'unreachable').replace(/-/g, '_')}`, REASONS[st.reason] || 'Offline')}`];
       if (r.post) lines.push(r.post.title ? say('post_line_titled', 'Post: "{title}" in #{channel}', { title: r.post.title, channel: r.post.channelName })

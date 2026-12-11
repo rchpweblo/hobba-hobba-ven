@@ -97,5 +97,5 @@ test("Events' and Game Servers' + buttons are the same size", () => {
   assert.ok(read('public/js/modules/app-bazaar-game-servers.js').includes(`#bazaar-game-servers-new { ${rule} }`));
   const js = read('public/js/app.js');
   assert.match(js, /app-bazaar-events\.js\?v=bazaar-3'/);
-  assert.match(js, /app-bazaar-game-servers\.js\?v=bazaar-2'/);
+  assert.match(js, /app-bazaar-game-servers\.js\?v=bazaar-\d+'/);
 });

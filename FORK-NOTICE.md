@@ -581,3 +581,13 @@ pin sync next to upstream's new reaction sync.)
   only make temporary channels is asked for a name, as before.
   Files: `public/js/modules/app-bazaar-create-channel.js`, `public/js/app.js`.
   Test: `test/bazaarCreateChannel.test.js`.
+- **Game Servers: Steam games.** A second harness asks a server what Steam's server browser asks
+  (A2S_INFO, then A2S_PLAYER for who is playing, following the challenge servers send first), so
+  Source and GoldSrc games (Team Fortress 2 Classic, OpenFortress, Sven Co-op...) and other games
+  that answer on a Steam query port (Project Zomboid, Don't Starve Together, Abiotic Factor...) can
+  be listed. Both reply forms are read (Source's and GoldSrc's older one); bots are not counted as
+  players; the row shows the game's own name and version, and hovering shows the map and who is
+  playing. The address is the query port, 27015 if none is given; an address that is this machine's
+  own is asked over loopback.
+  Files: `src/bazaarGameServers.js`, `public/js/modules/app-bazaar-game-servers.js`, `public/js/app.js`.
+  Tests: `test/bazaarGameServers.test.js`, `test/bazaarThreadHoldBottom.test.js`.

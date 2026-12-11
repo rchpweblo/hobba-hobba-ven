@@ -7,7 +7,11 @@
  * The admin enters only the address people connect to and the link to the
  * forum post (right-click the post, Copy Link). Everything else is asked of
  * the server itself, every POLL_MS, by the harness for its game. Minecraft is
- * the first: the Server List Ping that the multiplayer screen uses.
+ * the first: the Server List Ping that the multiplayer screen uses. Steam is
+ * the second: the A2S query that Steam's server browser uses, answered by
+ * Source and GoldSrc games (Team Fortress 2 and its mods, Sven Co-op, Garry's
+ * Mod...) and by many others on their query port (Project Zomboid, Don't
+ * Starve Together, Abiotic Factor...).
  *
  * A game is { label, parseAddress(text) -> {host, port}|null, probe(address, deps) -> status }.
  * A status is { online: true|false, name, players: {online, max}, sample: [names],
@@ -19,6 +23,7 @@
  */
 
 const net = require('net');
+const dgram = require('dgram');
 const dns = require('dns');
 const os = require('os');
 
@@ -178,6 +183,7 @@ const realDeps = {
   ownAddresses,
   ownPublicIp,
   connect: (opts) => net.connect(opts),
+  udp: (type) => dgram.createSocket(type),
   timeoutMs: TIMEOUT_MS,
 };
 
@@ -241,8 +247,170 @@ async function mcProbe(address, deps = realDeps) {
   }
 }
 
+// ── Steam: A2S_INFO and A2S_PLAYER over UDP ─────────────────────────────
+// https://developer.valvesoftware.com/wiki/Server_queries
+
+const STEAM_DEFAULT_PORT = 27015;
+const A2S_INFO = Buffer.concat([Buffer.from([0xff, 0xff, 0xff, 0xff, 0x54]), Buffer.from('Source Engine Query\0', 'latin1')]);
+const A2S_PLAYER = Buffer.from([0xff, 0xff, 0xff, 0xff, 0x55]);
+
+// "host", "host:port"; the port is the server's query port (for Source and
+// GoldSrc games, the port people connect to).
+function steamParseAddress(text) {
+  const s = String(text || '').trim().replace(/^steam:\/\/connect\//i, '').replace(/\/+$/, '');
+  const m = /^(?:\[([0-9a-f:.]+)\]|([A-Za-z0-9.-]+))(?::(\d{1,5}))?$/i.exec(s);
+  if (!m) return null;
+  const host = (m[1] || m[2]).toLowerCase();
+  const port = m[3] ? Number(m[3]) : STEAM_DEFAULT_PORT;
+  if (port < 1 || port > 65535) return null;
+  if (m[2] && (host.length > 253 || host.startsWith('.') || host.includes('..'))) return null;
+  return { host, port };
+}
+
+// Reads null-ended strings and little-endian numbers out of a reply.
+function reader(buf, off = 0) {
+  return {
+    get off() { return off; },
+    byte() { if (off >= buf.length) throw new Error('short reply'); return buf[off++]; },
+    short() { if (off + 2 > buf.length) throw new Error('short reply'); const v = buf.readInt16LE(off); off += 2; return v; },
+    long() { if (off + 4 > buf.length) throw new Error('short reply'); const v = buf.readInt32LE(off); off += 4; return v; },
+    float() { if (off + 4 > buf.length) throw new Error('short reply'); const v = buf.readFloatLE(off); off += 4; return v; },
+    str() {
+      const end = buf.indexOf(0, off);
+      if (end < 0) throw new Error('short reply');
+      const v = buf.subarray(off, end).toString('utf8');
+      off = end + 1;
+      return v;
+    },
+  };
+}
+
+// A2S_INFO's reply: the Source form ('I') or GoldSrc's older one ('m').
+function steamReadInfo(buf) {
+  if (buf.length < 5 || buf.readInt32LE(0) !== -1) throw new Error('not a reply');
+  const r = reader(buf, 4);
+  const kind = r.byte();
+  if (kind === 0x49) {
+    r.byte(); // protocol
+    const name = r.str(), map = r.str(); r.str(); // folder
+    const game = r.str();
+    const appId = r.short() & 0xffff;
+    const players = r.byte(), max = r.byte(), bots = r.byte();
+    r.byte(); r.byte(); // server type, environment
+    const visibility = r.byte(); r.byte(); // vac
+    if (appId === 2400) { r.byte(); r.byte(); r.byte(); } // The Ship
+    let version = null;
+    try { version = r.str(); } catch { /* some servers stop early */ }
+    return { name, map, game, appId, players, max, bots, password: !!visibility, version };
+  }
+  if (kind === 0x6d) {
+    r.str(); // address
+    const name = r.str(), map = r.str(); r.str(); // folder
+    const game = r.str();
+    const players = r.byte(), max = r.byte();
+    r.byte(); r.byte(); r.byte(); // protocol, server type, environment
+    const visibility = r.byte();
+    let bots = 0;
+    try {
+      if (r.byte() === 1) { r.str(); r.str(); r.byte(); r.long(); r.long(); r.byte(); r.byte(); } // mod info
+      r.byte(); // vac
+      bots = r.byte();
+    } catch { /* older servers stop early */ }
+    return { name, map, game, appId: null, players, max, bots, password: !!visibility, version: null };
+  }
+  throw new Error('not an info reply');
+}
+
+function steamReadPlayers(buf) {
+  if (buf.length < 6 || buf.readInt32LE(0) !== -1 || buf[4] !== 0x44) throw new Error('not a player reply');
+  const r = reader(buf, 5);
+  const count = r.byte();
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    try {
+      r.byte(); const name = r.str(); r.long(); r.float();
+      out.push(name);
+    } catch { break; }
+  }
+  return out;
+}
+
+// One request, following a challenge if the server sends one (0x41: send
+// again with the 4 bytes it gave). `withChallenge(c)` builds the retry.
+function steamAsk(sock, target, first, withChallenge, deadline) {
+  return new Promise((resolve, reject) => {
+    let tries = 0;
+    const timer = setTimeout(() => done(Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })), Math.max(1, deadline - Date.now()));
+    const onMsg = (msg) => {
+      if (msg.length >= 9 && msg.readInt32LE(0) === -1 && msg[4] === 0x41) {
+        if (++tries > 3) return done(new Error('challenge loop'));
+        return sock.send(withChallenge(msg.subarray(5, 9)), target.port, target.connectHost);
+      }
+      if (msg.length >= 4 && msg.readInt32LE(0) === -2) return done(new Error('split reply'));
+      done(null, msg);
+    };
+    const onErr = (err) => done(err);
+    function done(err, msg) {
+      clearTimeout(timer);
+      sock.off('message', onMsg);
+      sock.off('error', onErr);
+      if (err) reject(err); else resolve(msg);
+    }
+    sock.on('message', onMsg);
+    sock.on('error', onErr);
+    sock.send(first, target.port, target.connectHost);
+  });
+}
+
+async function steamProbe(address, deps = realDeps) {
+  const connectHost = await localOrAsIs(address.host, deps);
+  const target = { connectHost, port: address.port };
+  const sock = deps.udp(net.isIPv6(connectHost) ? 'udp6' : 'udp4');
+  sock.on('error', () => {});
+  const deadline = Date.now() + deps.timeoutMs;
+  try {
+    const info = steamReadInfo(await steamAsk(sock, target, A2S_INFO, (c) => Buffer.concat([A2S_INFO, c]), deadline));
+    let sample = [];
+    try {
+      const reply = await steamAsk(sock, target, Buffer.concat([A2S_PLAYER, Buffer.from([0xff, 0xff, 0xff, 0xff])]),
+        (c) => Buffer.concat([A2S_PLAYER, c]), Math.min(deadline, Date.now() + 2000));
+      sample = steamReadPlayers(reply).map((n) => n.trim()).filter(Boolean).slice(0, MAX_SAMPLE);
+    } catch { /* names are a bonus; some servers keep them private */ }
+    const humans = Math.max(0, info.players - (info.bots || 0));
+    return {
+      online: true,
+      name: info.name.trim() || null,
+      players: { online: humans, max: info.max },
+      sample,
+      version: info.version ? info.version.trim() : null,
+      gameName: info.game ? info.game.trim() : null,
+      map: info.map || null,
+      favicon: null,
+      backendId: null,
+    };
+  } catch (err) {
+    return { online: false, reason: err.code === 'ETIMEDOUT' ? 'timeout' : 'unreachable', backendId: null };
+  } finally {
+    try { sock.close(); } catch { /* already closed */ }
+  }
+}
+
+// An address that is this machine's own is reached over loopback.
+async function localOrAsIs(host, deps) {
+  try {
+    const ips = net.isIP(host) ? [host] : await deps.lookupAll(host);
+    const own = deps.ownAddresses();
+    const pub = await deps.ownPublicIp();
+    if (ips.some((ip) => own.has(ip) || (pub && ip === pub))) return '127.0.0.1';
+    return ips[0] || host;
+  } catch {
+    return host;
+  }
+}
+
 const games = {
   minecraft: { label: 'Minecraft', parseAddress: mcParseAddress, probe: mcProbe },
+  steam: { label: 'Steam', parseAddress: steamParseAddress, probe: steamProbe },
 };
 
 // ── Forum post links ────────────────────────────────────────────────────
@@ -271,7 +439,7 @@ let busy = false;
 const statuses = new Map(); // server id -> status (+ checkedAt)
 let deps = realDeps;
 
-const fingerprint = (s) => (s ? JSON.stringify([s.online, s.name, s.players && s.players.online, s.players && s.players.max, s.version, s.sample]) : '');
+const fingerprint = (s) => (s ? JSON.stringify([s.online, s.name, s.players && s.players.online, s.players && s.players.max, s.version, s.sample, s.map, s.gameName]) : '');
 
 async function checkOne(db, row) {
   const game = games[row.game];
@@ -347,6 +515,8 @@ function serialize(db, user, row) {
     players: s && s.online ? s.players : null,
     sample: s && s.online ? s.sample : [],
     version: s && s.online ? s.version : null,
+    gameName: s && s.online ? s.gameName || null : null,  // the game a Steam server says it runs
+    map: s && s.online ? s.map || null : null,
     favicon: s && s.online ? s.favicon : null,
     reason: s && !s.online ? s.reason : null,
     checkedAt: s ? s.checkedAt : null,
@@ -434,4 +604,5 @@ module.exports = {
   migrateBazaarGameServers, attach, detach, poll, listFor, save, remove, move, test, resolvePost, canSee, games,
   // for tests
   _mc: { varInt, readVarInt, mcHandshake, mcReadStatus, mcParseAddress, mcPlain, mcInterpret, mcTarget, mcProbe, MC_DOWN_TEXT },
+  _steam: { steamParseAddress, steamReadInfo, steamReadPlayers, steamProbe, A2S_INFO, A2S_PLAYER },
 };

@@ -17,7 +17,8 @@ process.env.HAVEN_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'haven-gs-'))
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'j'.repeat(64);
 const { initDatabase } = require('../src/database');
 const gs = require('../src/bazaarGameServers');
-const { _mc: mc } = gs;
+const { _mc: mc, _steam: steam } = gs;
+const dgram = require('node:dgram');
 
 const ROOT = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -264,4 +265,99 @@ test('a saved sidebar layout puts a new section after the one it follows', () =>
   const self = { container, sections: [...container.kids], savedLayout: ['channels', 'events', 'join', 'create'], _cacheSections() {} };
   new Function(`return {${body}}`)().applyLayout.call(self);
   assert.deepEqual(container.kids.map((k) => k.dataset.modId), ['channels', 'events', 'game-servers', 'join', 'create']);
+});
+
+
+// ── Steam ───────────────────────────────────────────────────────────────
+
+const cstr = (s) => Buffer.concat([Buffer.from(s, 'utf8'), Buffer.from([0])]);
+const le16 = (n) => { const b = Buffer.alloc(2); b.writeInt16LE(n); return b; };
+const le32 = (n) => { const b = Buffer.alloc(4); b.writeInt32LE(n); return b; };
+const f32 = (n) => { const b = Buffer.alloc(4); b.writeFloatLE(n); return b; };
+const HDR = Buffer.from([0xff, 0xff, 0xff, 0xff]);
+
+function sourceInfo({ name = 'Bazaar TF2C', map = 'ctf_2fort', game = 'Team Fortress 2 Classic', players = 5, max = 24, bots = 2, version = '2.1.4' } = {}) {
+  return Buffer.concat([HDR, Buffer.from([0x49, 17]), cstr(name), cstr(map), cstr('tf2classic'), cstr(game), le16(0),
+    Buffer.from([players, max, bots, 0x64, 0x6c, 0, 1]), cstr(version), Buffer.from([0])]);
+}
+function goldSrcInfo() {
+  return Buffer.concat([HDR, Buffer.from([0x6d]), cstr('127.0.0.1:27015'), cstr('Bizzare Bazzar Sven Coop Server'), cstr('svencoop1'),
+    cstr('svencoop'), cstr('Sven Co-op'), Buffer.from([3, 12, 47, 0x64, 0x6c, 1, 0, 1, 1])]);
+}
+function playerReply(names) {
+  return Buffer.concat([HDR, Buffer.from([0x44, names.length]),
+    ...names.map((n, i) => Buffer.concat([Buffer.from([i]), cstr(n), le32(10), f32(60)]))]);
+}
+
+// A Steam game server; `challenge` makes it ask for the challenge first, as
+// servers have since 2020.
+function fakeSteam({ info = sourceInfo(), players = ['Scout', 'Medic', 'Engie'], challenge = true, silent = false, noPlayers = false } = {}) {
+  const sock = dgram.createSocket('udp4');
+  const asked = [];
+  const CH = Buffer.from([1, 2, 3, 4]);
+  sock.on('message', (msg, from) => {
+    asked.push(msg);
+    if (silent) return;
+    const reply = (b) => sock.send(b, from.port, from.address);
+    if (msg[4] === 0x54) {
+      const hasCh = msg.length >= steam.A2S_INFO.length + 4 && msg.subarray(-4).equals(CH);
+      return reply(challenge && !hasCh ? Buffer.concat([HDR, Buffer.from([0x41]), CH]) : info);
+    }
+    if (msg[4] === 0x55) {
+      if (noPlayers) return;
+      return reply(msg.subarray(5, 9).equals(CH) ? playerReply(players) : Buffer.concat([HDR, Buffer.from([0x41]), CH]));
+    }
+  });
+  return new Promise((resolve) => sock.bind(0, '127.0.0.1', () => resolve({ sock, port: sock.address().port, asked })));
+}
+const steamDeps = (over = {}) => deps({ udp: (type) => dgram.createSocket(type), ...over });
+
+test('Steam: addresses, and both forms of the info reply', () => {
+  assert.deepEqual(steam.steamParseAddress('tf.example.com'), { host: 'tf.example.com', port: 27015 });
+  assert.deepEqual(steam.steamParseAddress('steam://connect/75.80.136.47:27016'), { host: '75.80.136.47', port: 27016 });
+  for (const bad of ['', 'a b', 'x:0', 'x:99999', 'http://x/y']) assert.equal(steam.steamParseAddress(bad), null, bad);
+
+  const src = steam.steamReadInfo(sourceInfo());
+  assert.equal(src.name, 'Bazaar TF2C');
+  assert.equal(src.map, 'ctf_2fort');
+  assert.equal(src.game, 'Team Fortress 2 Classic');
+  assert.deepEqual([src.players, src.max, src.bots, src.version], [5, 24, 2, '2.1.4']);
+  const gold = steam.steamReadInfo(goldSrcInfo());
+  assert.equal(gold.name, 'Bizzare Bazzar Sven Coop Server');
+  assert.equal(gold.game, 'Sven Co-op');
+  assert.deepEqual([gold.players, gold.max, gold.password], [3, 12, true]);
+  assert.deepEqual(steam.steamReadPlayers(playerReply(['a', 'b'])), ['a', 'b']);
+  assert.throws(() => steam.steamReadInfo(Buffer.from([0xff, 0xff, 0xff, 0xff, 0x49, 17])), /short reply/);
+});
+
+test('Steam: asking a server, through its challenge, with player names', async () => {
+  const srv = await fakeSteam();
+  try {
+    const s = await steam.steamProbe({ host: '127.0.0.1', port: srv.port }, steamDeps());
+    assert.equal(s.online, true);
+    assert.equal(s.name, 'Bazaar TF2C');
+    assert.deepEqual(s.players, { online: 3, max: 24 }, 'bots are not players');
+    assert.deepEqual(s.sample, ['Scout', 'Medic', 'Engie']);
+    assert.equal(s.gameName, 'Team Fortress 2 Classic');
+    assert.equal(s.map, 'ctf_2fort');
+    assert.equal(s.version, '2.1.4');
+    assert.equal(srv.asked.filter((m) => m[4] === 0x54).length, 2, 'asked again with the challenge');
+  } finally { srv.sock.close(); }
+
+  const old = await fakeSteam({ info: goldSrcInfo(), challenge: false, noPlayers: true });
+  try {
+    const s = await steam.steamProbe({ host: '127.0.0.1', port: old.port }, steamDeps({ timeoutMs: 2500 }));
+    assert.equal(s.online, true, 'up even when names are not given');
+    assert.equal(s.gameName, 'Sven Co-op');
+    assert.deepEqual(s.sample, []);
+  } finally { old.sock.close(); }
+});
+
+test('Steam: no answer is down', async () => {
+  const quiet = await fakeSteam({ silent: true });
+  try {
+    const s = await steam.steamProbe({ host: '127.0.0.1', port: quiet.port }, steamDeps({ timeoutMs: 300 }));
+    assert.deepEqual(s, { online: false, reason: 'timeout', backendId: null });
+  } finally { quiet.sock.close(); }
+  assert.ok(gs.games.steam && gs.games.steam.label === 'Steam');
 });
