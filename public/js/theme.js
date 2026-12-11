@@ -347,8 +347,10 @@ function startRgbCycle() {
 
   function tick(now) {
     _rgbRAF = requestAnimationFrame(tick);
-    // Reduce motion holds the current colors, the same way a hidden tab does.
-    if (document.hidden || _motionReduced()) {
+    // Reduce motion holds the current colors, the same way a hidden tab does,
+    // and so does a window not in use (Bizarre Bazaar fork,
+    // app-bazaar-background.js: Haven Desktop never reports itself hidden).
+    if (document.hidden || _motionReduced() || document.documentElement.classList.contains('bz-asleep')) {
       _rgbLastTick = now;
       lastFrameTs = now;
       return;

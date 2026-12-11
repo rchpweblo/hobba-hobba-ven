@@ -976,6 +976,8 @@ _renderChannels() {
     tempBtn.addEventListener('click', async () => {
       // One create form for every kind of channel: open it with Temporary
       // ticked instead of a second prompt that only made a temp channel.
+      // Bizarre Bazaar fork: the form lives in a popout now.
+      if (this._bzOpenCreateChannel?.({ temporary: true })) return;
       const form = document.getElementById('create-section-body');
       const nameInput = document.getElementById('new-channel-name');
       const tmp = document.getElementById('new-channel-temporary');

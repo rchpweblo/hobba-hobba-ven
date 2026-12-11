@@ -399,27 +399,16 @@ class ChromeLayout {
     };
     this._listen(addBtn, 'click', toggleMenu);
 
-    // Refresh permissions on actions
-    const app = typeof window !== 'undefined' ? window.app : null;
-    const canCreate = !!(app?.user?.isAdmin || app?._hasGlobalPerm?.('create_channel'));
-    const canCreateTemp = !!(app?.user?.isAdmin || app?._hasPerm?.('create_temp_channel') || canCreate);
-
-    const createItem = menu.querySelector?.('[data-action="create"]');
-    if (createItem) {
-      createItem.classList.toggle('is-disabled', !canCreate);
-      createItem.setAttribute('aria-disabled', canCreate ? 'false' : 'true');
-    }
-    const tempItem = menu.querySelector?.('[data-action="temp"]');
-    if (tempItem) {
-      tempItem.classList.toggle('is-disabled', !canCreateTemp);
-      tempItem.setAttribute('aria-disabled', canCreateTemp ? 'false' : 'true');
-    }
-
-    // Handle menu item selection
+    // Handle menu item selection. What the person may do is read when they
+    // choose (and when the menu opens), not once when the layout starts: at
+    // start Haven may not know yet who is signed in, which left Create
+    // greyed out for good (Bizarre Bazaar fork).
     const onMenuClick = (e) => {
       e.stopPropagation();
       const item = e.target.closest?.('[data-action]');
-      if (!item || item.classList.contains('is-disabled')) return;
+      if (!item) return;
+      const { canCreate } = this._refreshChannelActionPerms(menu);
+      if (item.classList.contains('is-disabled')) return;
       const action = item.dataset.action;
       this._setChannelActionsMenu(false);
       this._handleChannelAction(action, canCreate);
@@ -439,9 +428,27 @@ class ChromeLayout {
     });
   }
 
+  _refreshChannelActionPerms(menu) {
+    const app = typeof window !== 'undefined' ? window.app : null;
+    const canCreate = !!(app?.user?.isAdmin || app?._hasGlobalPerm?.('create_channel'));
+    const canCreateTemp = !!(app?.user?.isAdmin || app?._hasPerm?.('create_temp_channel') || canCreate);
+    const createItem = menu?.querySelector?.('[data-action="create"]');
+    if (createItem) {
+      createItem.classList.toggle('is-disabled', !canCreate);
+      createItem.setAttribute('aria-disabled', canCreate ? 'false' : 'true');
+    }
+    const tempItem = menu?.querySelector?.('[data-action="temp"]');
+    if (tempItem) {
+      tempItem.classList.toggle('is-disabled', !canCreateTemp);
+      tempItem.setAttribute('aria-disabled', canCreateTemp ? 'false' : 'true');
+    }
+    return { canCreate, canCreateTemp };
+  }
+
   _setChannelActionsMenu(open) {
     const menu = document.getElementById('channel-actions-menu');
     const btn = document.getElementById('channel-actions-btn');
+    if (menu && open) this._refreshChannelActionPerms(menu);
     if (menu) menu.hidden = !open;
     if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
@@ -476,6 +483,8 @@ class ChromeLayout {
       return;
     }
     if (action !== 'create' && action !== 'temp') return;
+    // Bizarre Bazaar fork: the create form is a popout.
+    if (app?._bzOpenCreateChannel?.({ temporary: action === 'temp' })) return;
     // Haven itself shows the create form to everyone who may create channels.
     this._expandSection('create');
     const tmp = document.getElementById('new-channel-temporary');

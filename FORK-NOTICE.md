@@ -524,3 +524,22 @@ pin sync next to upstream's new reaction sync.)
   `public/js/modules/app-bazaar-link-embeds.js`, `public/js/modules/app-link-previews.js`,
   `public/js/app.js`, `public/locales/en.json`. Tests: `test/bazaarLinkEmbeds.test.js`,
   `test/bazaarDiscordBackfill.test.js` (and `test/fakeDiscord.js`, which now signs links).
+- **Create Channel opens as a pop-up from the "+" by the Channels heading.** The "+" by the Channels
+  heading did nothing: the ChromeLayout plugin read who may create channels once, before the
+  account had loaded, so Create stayed greyed out, and Create only opened the Create Channel section
+  further down the sidebar. That section is gone from the sidebar; its form now opens in a pop-up from
+  that "+" (and from the plugin's menu, which now checks permissions each time it opens), and closes
+  after a channel is made, on Escape, × or a click outside. The temporary-channel button opens the same
+  pop-up with Temporary ticked. Join a Channel is unchanged.
+  Files: `public/js/modules/app-bazaar-create-channel.js`, `public/js/modules/app-channels.js`,
+  `public/js/app.js`, `plugins/ChromeLayout.plugin.js`. Test: `test/bazaarCreateChannel.test.js`.
+- **Haven rests while its window is not in use.** Haven Desktop turns background throttling off (for
+  voice), which also kept every frame loop and CSS animation running at full speed behind other
+  windows, and the window never reports itself hidden. While the window does not have focus or is
+  hidden, `html.bz-asleep` is set: CSS animations end at once (message animations, theme effects,
+  spinners), requestAnimationFrame runs at most ten times a second, the RGB theme holds its colors,
+  and the frame-rate sampler stops (it also used to ask for a frame on every refresh for as long as
+  the tab was hidden). Voice, video and the connection are untouched.
+  Files: `public/js/modules/app-bazaar-background.js`, `public/js/modules/app-context.js`,
+  `public/js/theme.js`, `public/app.html`, `public/js/app.js`. Tests: `test/bazaarBackground.test.js`,
+  `test/accessibilitySettings.test.js` (allows the extra check).

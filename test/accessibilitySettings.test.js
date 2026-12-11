@@ -219,7 +219,7 @@ test('theme effects stand down under reduced motion and come back after', () => 
   assert.match(src, /if \(mode === 'none' \|\| _motionReduced\(\)\) return;/);
   assert.match(src, /document\.addEventListener\('haven:reduce-motion-change', \(\) => \{\s*if \(_lastEffectsArgs\) applyEffects\(\.\.\._lastEffectsArgs\);/);
   // The RGB theme holds its colors instead of cycling.
-  assert.match(src, /if \(document\.hidden \|\| _motionReduced\(\)\)/);
+  assert.match(src, /if \(document\.hidden \|\| _motionReduced\(\)( \|\| [^)]*\))?\) \{/);
 });
 
 test('animated pictures wait for hover when motion is reduced', () => {

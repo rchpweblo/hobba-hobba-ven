@@ -37,8 +37,8 @@ import SoundMethods from './modules/app-sounds.js?v=4.25.21';
 import EmojiStickerMethods from './modules/app-emoji-stickers.js?v=4.29.12';
 import EmojiSearchMethods from './modules/app-emoji-search.js?v=4.29.12';
 import BotMethods from './modules/app-bots.js?v=4.27.52';
-import ContextMethods  from './modules/app-context.js?v=4.27.10';
-import ChannelMethods  from './modules/app-channels.js?v=4.29.56-bazaar-1';
+import ContextMethods  from './modules/app-context.js?v=4.27.10-bazaar-1';
+import ChannelMethods  from './modules/app-channels.js?v=4.29.56-bazaar-2';
 import ChannelContextMethods from './modules/app-channel-context.js?v=4.29.56-bazaar-1';
 import ChannelTypeMethods from './modules/app-channel-types.js?v=4.27.42';
 import ChannelOrganizeMethods from './modules/app-channel-organize.js?v=4.29.63';
@@ -92,6 +92,8 @@ import BazaarLayoutFixMethods from './modules/app-bazaar-layout-fixes.js?v=bazaa
 import BazaarMentionHighlightMethods from './modules/app-bazaar-mention-highlight.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarUnreadMarkMethods from './modules/app-bazaar-unread-marks.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarLinkEmbedMethods from './modules/app-bazaar-link-embeds.js?v=bazaar-3'; // Bizarre Bazaar fork
+import BazaarCreateChannelMethods from './modules/app-bazaar-create-channel.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';
 import ForumPictureVoteMethods from './modules/app-forum-picture-votes.js?v=4.24.3';
@@ -520,6 +522,8 @@ class HavenApp {
     this._bazaarSetupMentionHighlight(); // Bizarre Bazaar fork
     this._bazaarSetupUnreadMarks(); // Bizarre Bazaar fork
     this._bazaarSetupLinkEmbeds(); // Bizarre Bazaar fork
+    this._bazaarSetupCreateChannel(); // Bizarre Bazaar fork
+    this._bazaarSetupBackgroundMode(); // Bizarre Bazaar fork
     this._initMoveMessages();
     this._initMoveToThread();
     this._initUnthread();
@@ -699,6 +703,8 @@ Object.assign(HavenApp.prototype,
   BazaarMentionHighlightMethods,
   BazaarUnreadMarkMethods,
   BazaarLinkEmbedMethods,
+  BazaarCreateChannelMethods,
+  BazaarBackgroundMethods,
   SearchMethods,
   FerryMethods,
   ForumMethods,

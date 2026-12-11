@@ -1584,12 +1584,18 @@ _startPerfDiagnostics() {
   // average and a trend, and leaves the renderer alone the rest of the time.
   const BURST_MS = 3000;
   let burstStart = 0;
+  // Bizarre Bazaar fork: a hidden or unused window ends the burst instead of
+  // asking for a frame on every refresh until it is shown again. Haven
+  // Desktop never throttles those frames, so that kept a loop running for as
+  // long as the window sat in the background. Frames are slowed on purpose
+  // while the window is not in use (app-bazaar-background.js), so no
+  // reading is taken then either.
+  const resting = () => document.hidden || document.documentElement.classList.contains('bz-asleep');
   const countFrame = (now) => {
-    if (document.hidden) {
-      // Reset so the first sample after becoming visible starts clean
+    if (resting()) {
       frameCount = 0;
       lastSampleTime = now;
-      rafId = requestAnimationFrame(countFrame);
+      rafId = null;
       return;
     }
     frameCount++;
@@ -1608,7 +1614,7 @@ _startPerfDiagnostics() {
     rafId = requestAnimationFrame(countFrame);
   };
   const startBurst = () => {
-    if (rafId) return;
+    if (rafId || resting()) return;
     frameCount = 0;
     burstStart = performance.now();
     lastSampleTime = burstStart;
