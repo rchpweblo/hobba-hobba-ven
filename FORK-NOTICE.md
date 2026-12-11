@@ -573,3 +573,11 @@ pin sync next to upstream's new reaction sync.)
   had (Events' was smaller than the other sidebar buttons, Game Servers' larger).
   Files: `public/js/modules/app-bazaar-events.js`, `public/js/modules/app-bazaar-game-servers.js`,
   `public/js/app.js`. Test: `test/bazaarThreadHoldBottom.test.js`.
+- **Chrome Layout's "+" by the Channels heading opens its menu.** After two fixes to the plugin its
+  Join / Create / Temporary menu still did not show on the user's screen: it is drawn inside the
+  Channels heading, where the sidebar's panes can clip or cover it. The fork now takes that click and
+  draws the same choices in its own menu, fixed on top of the page under the button; Create and
+  Temporary open the Create Channel pop-up, Join opens Join a Channel in the sidebar. Someone who may
+  only make temporary channels is asked for a name, as before.
+  Files: `public/js/modules/app-bazaar-create-channel.js`, `public/js/app.js`.
+  Test: `test/bazaarCreateChannel.test.js`.

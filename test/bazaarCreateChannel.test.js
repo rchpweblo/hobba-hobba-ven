@@ -78,6 +78,7 @@ function page() {
   };
   const timers = [];
   const ctx = vm.createContext({
+    window: { innerWidth: 1000, addEventListener() {} },
     module: { exports: {} }, document, Event: class { constructor(type) { this.type = type; } },
     t: (k) => k, setTimeout: (fn) => { timers.push(fn); return 0; },
   });
@@ -123,8 +124,8 @@ test('Temporary channel opens the popout with Temporary ticked; Escape closes it
   assert.equal(p.app._bzOpenCreateChannel({ temporary: true }), true);
   assert.equal(p.tmp.checked, true);
   assert.equal(changes, 1, 'the duration row follows the box');
-  const esc = p.listeners.find(([type]) => type === 'keydown')[1];
-  esc({ key: 'Escape' });
+  // Every Escape listener runs, as on the page (the + menu has one too).
+  p.listeners.filter(([type]) => type === 'keydown').forEach(([, fn]) => fn({ key: 'Escape' }));
   assert.equal(p.document.getElementById('bz-create-channel-modal').style.display, 'none');
   p.app._bzOpenCreateChannel();
   assert.equal(p.tmp.checked, false, 'a plain Create unticks it again');
@@ -150,4 +151,117 @@ test("Chrome Layout's + menu opens the popout, and reads permissions when used",
   assert.match(src, /const \{ canCreate \} = this\._refreshChannelActionPerms\(menu\);/);
   assert.match(src, /if \(menu && open\) this\._refreshChannelActionPerms\(menu\);/);
   assert.doesNotMatch(src, /const canCreate = !!\(app\?\.user\?\.isAdmin \|\| app\?\._hasGlobalPerm\?\.\('create_channel'\)\);\n\s*const canCreateTemp[^\n]*\n\n\s*const createItem/, 'no longer read once at start');
+});
+
+// Chrome Layout's + opens a menu drawn by the fork, fixed on top of the page.
+function actionsPage({ isAdmin = false, adminControls = 'none', tempPerm = false } = {}) {
+  const byId = new Map();
+  const docListeners = {};
+  const winListeners = {};
+  const made = [];
+  const mk = (tag, id) => {
+    const e = {
+      tagName: tag.toUpperCase(), id: id || '', style: {}, attrs: {}, children: [], textContent: '', listeners: {}, parent: null,
+      classList: { set: new Set(), contains(c) { return this.set.has(c); }, add(c) { this.set.add(c); } },
+      offsetWidth: 180,
+      addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      appendChild(c) { c.parent = this; this.children.push(c); if (c.id) byId.set(c.id, c); return c; },
+      remove() { byId.delete(this.id); if (this.parent) this.parent.children = this.parent.children.filter((x) => x !== this); },
+      contains(n) { for (let x = n; x; x = x.parent) if (x === this) return true; return false; },
+      closest(sel) { for (let x = this; x; x = x.parent) if (sel === `#${x.id}`) return x; return null; },
+      querySelector(sel) { return sel === 'button' ? this.children.find((c) => c.tagName === 'BUTTON') || null : null; },
+      getBoundingClientRect: () => ({ right: 300, bottom: 120 }),
+      focus() {}, scrollIntoView() {},
+      click() { (this.listeners.click || []).forEach((f) => f({ target: this })); },
+    };
+    if (id) byId.set(id, e);
+    made.push(e);
+    return e;
+  };
+  const body = mk('body');
+  const heading = mk('h5', 'channels-toggle');
+  const plus = mk('button', 'channel-actions-btn');
+  heading.appendChild(plus);
+  const ctl = mk('div', 'admin-controls'); ctl.style.display = adminControls;
+  const joinBody = mk('div', 'join-section-body'); joinBody.classList.add('collapsed');
+  const joinToggle = mk('h5', 'join-section-toggle');
+  const joinInput = mk('input', 'channel-code-input');
+  const document = {
+    body, head: mk('head'),
+    getElementById: (id) => byId.get(id) || null,
+    createElement: (tag) => mk(tag),
+    addEventListener: (type, fn) => { (docListeners[type] ||= []).push(fn); },
+  };
+  const ctx = vm.createContext({ module: { exports: {} }, document, window: { innerWidth: 1000, addEventListener: (t, f) => { (winListeners[t] ||= []).push(f); } },
+    t: (k) => k, Event: class { constructor(type) { this.type = type; } }, setTimeout: (f) => f() });
+  vm.runInContext(read('public/js/modules/app-bazaar-create-channel.js').replace(/^export default/m, 'module.exports ='), ctx);
+  const emitted = [];
+  const opened = [];
+  const app = Object.assign(Object.create(null), ctx.module.exports, {
+    user: { isAdmin }, _hasPerm: (p) => tempPerm && p === 'create_temp_channel',
+    socket: { emit: (...a) => emitted.push(a) },
+    _showPromptModal: async () => 'game night',
+  });
+  app._bzOpenCreateChannel = (opts) => { opened.push(opts || {}); return true; };
+  app._bzWireChannelActions();
+  // A click as the browser sends it: the document's capture listener first;
+  // the plugin's own handler on the button runs only if that lets it through.
+  let pluginRan = false;
+  plus.addEventListener('click', () => { pluginRan = true; });
+  const clickPlus = () => {
+    let stopped = false;
+    const ev = { target: plus, preventDefault() {}, stopPropagation() { stopped = true; } };
+    (docListeners.click || []).forEach((f) => f(ev));
+    if (!stopped) plus.click();
+  };
+  const menu = () => byId.get('bz-channel-actions') || null;
+  const labels = () => menu().children.map((b) => b.textContent);
+  const choose = (label) => menu().children.find((b) => b.textContent === label).click();
+  return { clickPlus, menu, labels, choose, opened, emitted, docListeners, joinToggle, joinBody, body, wasPluginRun: () => pluginRan };
+}
+
+test("Chrome Layout's + opens the fork's menu on top of the page, and its choices work", async () => {
+  const p = actionsPage({ adminControls: 'block' });
+  p.clickPlus();
+  assert.equal(p.wasPluginRun(), false, "the plugin's hidden menu is not asked for");
+  assert.ok(p.menu(), 'menu shown');
+  assert.equal(p.menu().parent, p.body, 'drawn on the page itself, not inside the sidebar');
+  assert.equal(p.menu().style.top, '124px');
+  assert.equal(p.menu().style.left, '120px', 'right edge under the +');
+  assert.deepEqual(p.labels(), ['Join a Channel', 'Create Channel', 'Temporary Channel']);
+  p.choose('Create Channel');
+  assert.equal(p.menu(), null, 'closes on a choice');
+  assert.deepEqual(p.opened, [{}]);
+  p.clickPlus(); p.choose('Temporary Channel');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.opened.at(-1))), { temporary: true });
+  let joinOpened = false;
+  p.joinToggle.addEventListener('click', () => { joinOpened = true; });
+  p.clickPlus(); p.choose('Join a Channel');
+  assert.equal(joinOpened, true, 'Join a Channel opened in the sidebar');
+  p.clickPlus(); p.clickPlus();
+  assert.equal(p.menu(), null, 'the + again closes it');
+  p.clickPlus();
+  p.docListeners.pointerdown[0]({ target: p.body });
+  assert.equal(p.menu(), null, 'a click elsewhere closes it');
+  p.clickPlus();
+  p.docListeners.keydown[0]({ key: 'Escape' });
+  assert.equal(p.menu(), null);
+});
+
+test('without create_channel the menu offers only what the person may do', async () => {
+  const plain = actionsPage();
+  plain.clickPlus();
+  assert.deepEqual(plain.labels(), ['Join a Channel']);
+  const temp = actionsPage({ tempPerm: true });
+  temp.clickPlus();
+  assert.deepEqual(temp.labels(), ['Join a Channel', 'Temporary Channel']);
+  temp.choose('Temporary Channel');
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(temp.opened, [], 'not the full create form');
+  assert.deepEqual(JSON.parse(JSON.stringify(temp.emitted)), [['create-temp-channel', { name: 'game night' }]]);
+  const admin = actionsPage({ isAdmin: true });
+  admin.clickPlus();
+  assert.equal(admin.labels().length, 3, 'the admin may always create');
+  assert.match(read('public/js/app.js'), /app-bazaar-create-channel\.js\?v=bazaar-2'/);
 });

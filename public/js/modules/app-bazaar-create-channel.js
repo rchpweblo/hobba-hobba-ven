@@ -11,6 +11,12 @@
 // the Temporary box, More options, the Create button) works as before.
 // Whether someone may create channels is still shown by Haven on
 // #admin-controls; the + follows it.
+//
+// Chrome Layout's own + menu (Join, Create, Temporary channel) still never
+// showed on the user's screen after two fixes to the plugin: it is drawn
+// inside the Channels heading, where the sidebar's panes clip or cover it.
+// Its + now opens the same three choices in a menu drawn here, fixed on top
+// of the page under the button, so nothing in the sidebar can hide it.
 // ═══════════════════════════════════════════════════════════
 
 const CSS = `
@@ -23,11 +29,17 @@ html[data-chrome-layout="1"] #bz-create-channel-btn { display: none !important; 
 #bz-create-channel-modal .bz-cc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
 #bz-create-channel-modal .bz-cc-head h3 { margin: 0; }
 #bz-create-channel-modal #create-section-body { display: block !important; max-height: none !important; overflow: visible !important; opacity: 1 !important; }
+#bz-channel-actions { position: fixed; z-index: 10000; min-width: 11.5rem; padding: 0.25rem; background: var(--bg-card, var(--bg-secondary));
+  border: 1px solid var(--border); border-radius: 0.5rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+#bz-channel-actions button { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0.375rem;
+  color: var(--text-primary); cursor: pointer; font: inherit; font-size: 0.8125rem; padding: 0.4rem 0.55rem; }
+#bz-channel-actions button:hover, #bz-channel-actions button:focus-visible { background: var(--bg-hover); outline: none; }
 `;
 
 export default {
 
 _bazaarSetupCreateChannel() {
+  this._bzWireChannelActions();
   if (document.getElementById('bz-create-channel-style')) return;
   const style = document.createElement('style');
   style.id = 'bz-create-channel-style';
@@ -108,6 +120,78 @@ _bzOpenCreateChannel({ temporary = false } = {}) {
 _bzCloseCreateChannel() {
   const overlay = document.getElementById('bz-create-channel-modal');
   if (overlay) overlay.style.display = 'none';
+},
+
+// Chrome Layout's + (#channel-actions-btn): taken before the plugin's own
+// handler sees the click, so its hidden menu is never asked for.
+_bzWireChannelActions() {
+  if (this._bzChannelActionsWired) return;
+  this._bzChannelActionsWired = true;
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('#channel-actions-btn');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();   // nor the heading, which folds the list
+    if (document.getElementById('bz-channel-actions')) this._bzCloseChannelActions();
+    else this._bzOpenChannelActions(btn);
+  }, true);
+  document.addEventListener('pointerdown', (e) => {
+    const menu = document.getElementById('bz-channel-actions');
+    if (menu && !menu.contains(e.target) && !e.target.closest?.('#channel-actions-btn')) this._bzCloseChannelActions();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this._bzCloseChannelActions(); });
+  window.addEventListener('resize', () => this._bzCloseChannelActions());
+},
+
+_bzOpenChannelActions(btn) {
+  const say = (key, english) => { const v = t(key); return v && v !== key ? v : english; };
+  const ctl = document.getElementById('admin-controls');
+  const canCreate = !!(this.user?.isAdmin || (ctl && ctl.style.display === 'block'));
+  const canTemp = canCreate || !!this._hasPerm?.('create_temp_channel');
+  const menu = document.createElement('div');
+  menu.id = 'bz-channel-actions';
+  menu.setAttribute('role', 'menu');
+  const item = (label, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.textContent = label;
+    b.addEventListener('click', () => { this._bzCloseChannelActions(); fn(); });
+    menu.appendChild(b);
+  };
+  item(say('app.sidebar.join_channel', 'Join a Channel'), () => this._bzJoinChannelFocus());
+  if (canCreate) item(say('app.sidebar.create_channel', 'Create Channel'), () => this._bzOpenCreateChannel());
+  if (canTemp) {
+    item(say('channels.create_temp_channel', 'Temporary Channel'), () => {
+      if (canCreate) { this._bzOpenCreateChannel({ temporary: true }); return; }
+      // Without create_channel the create form is not theirs: ask for a name.
+      this._showPromptModal?.(say('channels.create_temp_channel_title', 'Temporary Channel'),
+        say('channels.create_temp_channel_hint', 'Enter a name for the auto-expiring channel:'))
+        .then((name) => { if (name?.trim()) this.socket.emit('create-temp-channel', { name: name.trim() }); });
+    });
+  }
+  document.body.appendChild(menu);
+  // Under the +, right edges lined up, kept on screen.
+  const r = btn.getBoundingClientRect();
+  const w = menu.offsetWidth || 184;
+  menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
+  menu.style.top = `${Math.round(r.bottom + 4)}px`;
+  btn.setAttribute('aria-expanded', 'true');
+  menu.querySelector('button')?.focus();
+},
+
+_bzCloseChannelActions() {
+  document.getElementById('bz-channel-actions')?.remove();
+  document.getElementById('channel-actions-btn')?.setAttribute('aria-expanded', 'false');
+},
+
+// Join a Channel stays in the sidebar: open it and put the cursor in it.
+_bzJoinChannelFocus() {
+  const body = document.getElementById('join-section-body');
+  if (body?.classList.contains('collapsed')) document.getElementById('join-section-toggle')?.click();
+  const input = document.getElementById('channel-code-input');
+  input?.scrollIntoView?.({ block: 'nearest' });
+  input?.focus();
 },
 
 };
