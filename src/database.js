@@ -15,6 +15,7 @@ const { migrateBazaarForum } = require('./bazaarForum');
 const { migrateBazaarRoleExclude } = require('./bazaarRoleExclude');
 const { migrateBazaarRoleBot } = require('./bazaarRoleBot');
 const { migrateBazaarEvents } = require('./bazaarEvents');
+const { migrateBazaarGameServers } = require('./bazaarGameServers'); // Bizarre Bazaar fork
 const { migrateBazaarDiscordRefs } = require('./bazaarDiscordRefs');
 const { migrateBazaarFerryThreads } = require('./bazaarFerryThreads');
 const { migrateBazaarFerrySync } = require('./bazaarFerrySync');
@@ -1167,6 +1168,7 @@ function initDatabase() {
   migrateBazaarRoleBot(db);
   require('./bazaarLinkedMentions').ensureSchema(db);
   migrateBazaarEvents(db);
+  migrateBazaarGameServers(db); // Bizarre Bazaar fork: Game Servers
   migrateBazaarDiscordRefs(db);
   migrateBazaarFerryThreads(db);
   migrateMessageNsfw(addColumn);

@@ -76,6 +76,7 @@ const registerPermExceptions = require('./permExceptions');
 const registerBazaarRoleExclude = require('./bazaarRoleExclude');
 const registerBazaarRoleBot = require('./bazaarRoleBot');
 const registerBazaarEvents = require('./bazaarEvents');
+const registerBazaarGameServers = require('./bazaarGameServers'); // Bizarre Bazaar fork
 const registerBazaarBanners = require('./bazaarBanners');
 const modCases = require('../modCases');
 const { quietRecipients, pingedRecipients } = require('../pushMutes');
@@ -2810,6 +2811,7 @@ function setupSocketHandlers(io, db, opts = {}) {
     registerBazaarRoleExclude(socket, ctx);
     registerBazaarRoleBot(socket, ctx);
     registerBazaarEvents(socket, ctx);
+    registerBazaarGameServers(socket, ctx); // Bizarre Bazaar fork
     registerBazaarBanners(socket, ctx);
     registerAdmin(socket, ctx);
     registerFerry(socket, ctx);
@@ -2967,6 +2969,8 @@ function setupSocketHandlers(io, db, opts = {}) {
   setTimeout(() => require('../bazaarLinkedMentions').reconcile(db), 15000).unref?.();
   // Bizarre Bazaar fork: scheduled events' clock and notifications (src/bazaarEvents.js).
   require('../bazaarEvents').attach({ io, db, state, sendPushNotifications });
+  // Bizarre Bazaar fork: Game Servers' status checks (src/bazaarGameServers.js).
+  require('../bazaarGameServers').attach({ io, db });
 
   // Handed back so server.js can mount the account-linking HTTP routes against
   // the same engine instance the socket layer is using.

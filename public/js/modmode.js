@@ -304,9 +304,17 @@ class ModMode {
     if (!this.savedLayout || !this.container) return;
     const existing = new Map();
     this.sections.forEach(s => existing.set(s.dataset.modId, s));
+    // Bizarre Bazaar fork: a section added since the layout was saved goes
+    // back after the section it follows on the page, instead of staying
+    // above all the reordered ones.
+    const after = new Map();
+    this.sections.forEach((s, i) => { if (!this.savedLayout.includes(s.dataset.modId)) after.set(s, this.sections[i - 1] || null); });
     this.savedLayout.forEach(id => {
       const el = existing.get(id);
       if (el) this.container.appendChild(el);
+    });
+    after.forEach((prev, el) => {
+      if (prev && prev.parentNode === this.container) prev.after(el);
     });
     this._cacheSections();
   }
@@ -373,7 +381,7 @@ class ModMode {
         'server-bar': 'left', 'sidebar': 'left', 'right-sidebar': 'right',
         'status-bar': 'bottom', 'voice-panel': 'right-sidebar'
       };
-      const defaultOrder = ['events', 'join', 'create', 'channels']; // events: Bizarre Bazaar fork
+      const defaultOrder = ['events', 'game-servers', 'join', 'create', 'channels']; // events, game-servers: Bizarre Bazaar fork
       const existing = new Map();
       this.sections.forEach(s => existing.set(s.dataset.modId, s));
       defaultOrder.forEach(id => {

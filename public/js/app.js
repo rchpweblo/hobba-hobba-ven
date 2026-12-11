@@ -79,6 +79,7 @@ import FerryMethods    from './modules/app-ferry.js?v=4.27.52';
 import ForumMethods    from './modules/app-forum.js?v=4.29.55-bazaar-1';
 import BazaarRoleBotMethods from './modules/app-bazaar-role-bot.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarEventMethods from './modules/app-bazaar-events.js?v=bazaar-2'; // Bizarre Bazaar fork
+import BazaarGameServerMethods from './modules/app-bazaar-game-servers.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarSaveFormatMethods from './modules/app-bazaar-save-formats.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarComposerSideMethods from './modules/app-bazaar-composer-side.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarDiscordRefMethods from './modules/app-bazaar-discord-refs.js?v=bazaar-3'; // Bizarre Bazaar fork
@@ -512,6 +513,7 @@ class HavenApp {
     this._initAndroidBetaBanner();
     this._initWelcomePopups();
     this._bazaarSetupEvents(); // Bizarre Bazaar fork
+    this._bazaarSetupGameServers(); // Bizarre Bazaar fork
     this._bazaarSetupVoiceBubble(); // Bizarre Bazaar fork
     this._bazaarSetupThreadPins(); // Bizarre Bazaar fork
     this._bazaarSetupBanners(); // Bizarre Bazaar fork
@@ -690,6 +692,7 @@ Object.assign(HavenApp.prototype,
   PlatformMethods,
   BazaarRoleBotMethods,
   BazaarEventMethods,
+  BazaarGameServerMethods,
   BazaarSaveFormatMethods,
   BazaarComposerSideMethods,
   BazaarDiscordRefMethods,

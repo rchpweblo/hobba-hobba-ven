@@ -93,6 +93,18 @@
             </div>
           </div>
 
+          <!-- Bizarre Bazaar fork: game servers (app-bazaar-game-servers.js) -->
+          <div class="sidebar-section" data-mod-id="game-servers" id="bazaar-game-servers-section" style="display:none">
+            <h5 class="section-label collapsible-section-toggle" id="bazaar-game-servers-toggle" style="cursor:pointer;user-select:none;display:flex;align-items:center">
+              <span class="collapse-toggle-arrow" id="bazaar-game-servers-arrow">▾</span>
+              <span class="section-label-text"><span id="bazaar-game-servers-label">Game Servers</span> <span id="bazaar-game-servers-count"></span></span>
+              <button type="button" class="btn-sm" id="bazaar-game-servers-new" style="display:none" title="Add a game server">+</button>
+            </h5>
+            <div class="collapsible-section-body" id="bazaar-game-servers-body">
+              <div id="bazaar-game-servers-list"></div>
+            </div>
+          </div>
+
           <div class="sidebar-section" data-mod-id="join" data-haven-region="join-channel">
             <h5 class="section-label collapsible-section-toggle" id="join-section-toggle" style="cursor:pointer;user-select:none">
               <span class="collapse-toggle-arrow" id="join-section-arrow">▾</span>
@@ -5594,7 +5606,7 @@
   <script src="/js/servers.js?v=4.23.9"></script>
   <script src="/js/voice-relay.js?v=4.27.5"></script>
   <script src="/js/voice.js?v=4.29.11-bazaar-2"></script>
-  <script src="/js/modmode.js?v=4.21.0"></script>
+  <script src="/js/modmode.js?v=4.21.0-bazaar-1"></script>
   <script src="/js/e2e-group.js?v=4.21.0"></script>
   <script src="/js/e2e.js?v=4.21.0"></script>
   <!-- Shared with the server (src/automod.js requires the same file) so both

@@ -543,3 +543,21 @@ pin sync next to upstream's new reaction sync.)
   Files: `public/js/modules/app-bazaar-background.js`, `public/js/modules/app-context.js`,
   `public/js/theme.js`, `public/app.html`, `public/js/app.js`. Tests: `test/bazaarBackground.test.js`,
   `test/accessibilitySettings.test.js` (allows the extra check).
+- **Game Servers.** A sidebar section under Events lists the community's game servers: name, a
+  green or red dot, and players online out of the most allowed (hover for who is playing). Clicking
+  one opens its forum post. The admin adds a server with only its address (as players type it) and
+  the post's link (right-click the post, Copy Link); a Test button shows what the server answers
+  before saving. Everything else is asked of the server every 45 seconds, and clients are told to
+  look again only when something shown changes. Each game has its own harness; Minecraft is the
+  first: the Server List Ping (SRV record looked up when no port is given; an address that is this
+  machine's own, public or local, is reached over loopback, with the typed name kept in the
+  handshake so a proxy's forced hosts route it). Behind a Velocity proxy, the proxy's
+  `proxyBackend` field (plugin Large Backend Packets 1.1.0) says whether the server behind it is
+  up and its own version; without it, the proxy's "If you see this, the server is down" text means
+  down. Only the admin may add, change or remove servers (Haven connects to whatever is entered);
+  a server shows to the members of its post's channel. A sidebar layout saved before a new section
+  existed now puts that section after the one it follows on the page, instead of leaving it above
+  the rest.
+  Files: `src/bazaarGameServers.js`, `src/socketHandlers/bazaarGameServers.js`,
+  `src/socketHandlers/index.js`, `src/database.js`, `public/js/modules/app-bazaar-game-servers.js`,
+  `public/app.html`, `public/js/app.js`, `public/js/modmode.js`. Test: `test/bazaarGameServers.test.js`.
