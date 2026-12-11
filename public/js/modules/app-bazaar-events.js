@@ -314,7 +314,8 @@ _bazaarEventsStyle() {
   const s = document.createElement('style');
   s.id = 'bazaar-events-style';
   s.textContent = `
-    #bazaar-events-new { margin-left:auto; padding:0 6px; line-height:18px; }
+    /* The same size as Game Servers' + (halfway between the two sizes they had). */
+    #bazaar-events-new { margin-left:auto; padding:3px 9px; line-height:18px; }
     .bz-ev-empty { font-size:12px; color:var(--text-muted); padding:2px 8px 6px; }
     .bz-ev-item { display:flex; flex-direction:column; gap:1px; width:100%; text-align:left; background:none; border:0; border-radius:var(--radius-sm);
       padding:5px 8px; cursor:pointer; color:var(--text-primary); font:inherit; }

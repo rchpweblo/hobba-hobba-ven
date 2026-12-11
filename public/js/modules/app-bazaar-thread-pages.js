@@ -123,4 +123,39 @@ _bazaarThreadAppendNewer(data) {
   this._updateThreadJump?.();
 },
 
+// A thread that opened at its end stays at its end while its pictures, GIFs,
+// videos and link cards load in and push it down (the main chat does the
+// same). Scrolling up lets go; scrolling back to the end holds again. A
+// thread opened on an older reply (a pin, a mention) or a blog post opened
+// at its top is left where it is.
+_bazaarThreadHoldBottom() {
+  const box = document.getElementById('thread-messages');
+  if (!box) return;
+  const gap = () => box.scrollHeight - box.scrollTop - box.clientHeight;
+  const parent = this._activeThreadParent;
+  this._bzThreadHeld = !this._bazaarThreadNewer && gap() <= 4;
+  this._bzThreadHeldParent = parent;
+  if (this._bzThreadHoldWired) return;
+  this._bzThreadHoldWired = true;
+
+  const pin = () => {
+    if (!this._bzThreadHeld) return;
+    if (this._activeThreadParent !== this._bzThreadHeldParent || this._bazaarThreadNewer) { this._bzThreadHeld = false; return; }
+    if (gap() > 1) box.scrollTop = box.scrollHeight;
+  };
+  // Pictures and videos finishing (load does not bubble, so catch it on the
+  // way down), link cards and embeds being added, the panel changing size.
+  box.addEventListener('load', pin, true);
+  box.addEventListener('loadedmetadata', pin, true);
+  new MutationObserver(pin).observe(box, { childList: true, subtree: true });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(pin).observe(box);
+  // Leaving the end lets go (growing content does not scroll, so this is the
+  // reader, or a jump to a reply); a wheel turned up lets go at once, before
+  // anything loads in between. Back at the end, it holds again.
+  box.addEventListener('wheel', (e) => { if (e.deltaY < 0) this._bzThreadHeld = false; }, { passive: true });
+  box.addEventListener('scroll', () => {
+    this._bzThreadHeld = gap() <= 4 && !this._bazaarThreadNewer && this._activeThreadParent === this._bzThreadHeldParent;
+  }, { passive: true });
+},
+
 };

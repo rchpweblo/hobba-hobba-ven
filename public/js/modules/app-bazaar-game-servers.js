@@ -22,7 +22,8 @@ const ERRORS = {
 const REASONS = { unreachable: 'Not answering', timeout: 'Not answering', 'no-route': 'Not set up on the proxy', bad_address: 'Address not understood' };
 
 const CSS = `
-#bazaar-game-servers-new { margin-left:auto; }
+/* The same size as Events' + (halfway between the two sizes they had). */
+#bazaar-game-servers-new { margin-left:auto; padding:3px 9px; line-height:18px; }
 .bz-gs-empty { font-size:12px; color:var(--text-muted); padding:2px 8px 6px; }
 .bz-gs-row { position:relative; display:flex; align-items:center; }
 .bz-gs-item { display:flex; align-items:center; gap:8px; flex:1; min-width:0; text-align:left; background:none; border:0;

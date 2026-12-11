@@ -6,7 +6,7 @@
 
 import SocketMethods   from './modules/app-socket.js?v=4.29.55';
 import SocketChannelMethods from './modules/app-socket-channels.js?v=4.29.25';
-import SocketEventMethods from './modules/app-socket-events.js?v=4.29.30-bazaar-1';
+import SocketEventMethods from './modules/app-socket-events.js?v=4.29.30-bazaar-2';
 import UIBindMethods   from './modules/app-ui.js?v=4.29.18';
 import ComposerMethods from './modules/app-composer.js?v=4.29.11';
 import ScheduleFileMethods from './modules/app-schedule-files.js?v=4.27.24';
@@ -78,13 +78,13 @@ import SearchMethods   from './modules/app-search.js?v=4.29.18';
 import FerryMethods    from './modules/app-ferry.js?v=4.27.52';
 import ForumMethods    from './modules/app-forum.js?v=4.29.55-bazaar-1';
 import BazaarRoleBotMethods from './modules/app-bazaar-role-bot.js?v=bazaar-3'; // Bizarre Bazaar fork
-import BazaarEventMethods from './modules/app-bazaar-events.js?v=bazaar-2'; // Bizarre Bazaar fork
-import BazaarGameServerMethods from './modules/app-bazaar-game-servers.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarEventMethods from './modules/app-bazaar-events.js?v=bazaar-3'; // Bizarre Bazaar fork
+import BazaarGameServerMethods from './modules/app-bazaar-game-servers.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarSaveFormatMethods from './modules/app-bazaar-save-formats.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarComposerSideMethods from './modules/app-bazaar-composer-side.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarDiscordRefMethods from './modules/app-bazaar-discord-refs.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarVoiceBubbleMethods from './modules/app-bazaar-voice-bubble.js?v=bazaar-3'; // Bizarre Bazaar fork
-import BazaarThreadPageMethods from './modules/app-bazaar-thread-pages.js?v=bazaar-3'; // Bizarre Bazaar fork
+import BazaarThreadPageMethods from './modules/app-bazaar-thread-pages.js?v=bazaar-4'; // Bizarre Bazaar fork
 import BazaarThreadPinMethods from './modules/app-bazaar-thread-pins.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarBannerMethods from './modules/app-bazaar-banners.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarThreadMenuMethods from './modules/app-bazaar-thread-menu.js?v=bazaar-1'; // Bizarre Bazaar fork

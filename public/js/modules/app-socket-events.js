@@ -74,6 +74,7 @@ _listenFeatureEvents() {
     this._bazaarBannerThreadLoaded?.(data); // Bizarre Bazaar fork
     this._resetThreadJump?.();
     this._threadJumpToMention?.();
+    this._bazaarThreadHoldBottom?.(); // Bizarre Bazaar fork: stay at the end while pictures load
   });
 
   this.socket.on('new-thread-message', async (data) => {

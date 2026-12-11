@@ -561,3 +561,15 @@ pin sync next to upstream's new reaction sync.)
   Files: `src/bazaarGameServers.js`, `src/socketHandlers/bazaarGameServers.js`,
   `src/socketHandlers/index.js`, `src/database.js`, `public/js/modules/app-bazaar-game-servers.js`,
   `public/app.html`, `public/js/app.js`, `public/js/modmode.js`. Test: `test/bazaarGameServers.test.js`.
+- **Threads and forum posts stay at their end while pictures load.** A thread or forum post opens
+  on its newest reply, but pictures, GIFs, videos and link cards loading in afterwards pushed the
+  end down, so it ended up scrolled up a little (the main chat already held its place). A thread
+  that opened at its end now stays there as they load; scrolling up lets go, scrolling back to the
+  end holds again. A thread opened on an older reply (a pin, a mention) and a blog-style post
+  opened at its top are left where they are.
+  Files: `public/js/modules/app-bazaar-thread-pages.js`, `public/js/modules/app-socket-events.js`,
+  `public/js/app.js`. Test: `test/bazaarThreadHoldBottom.test.js`.
+- **Events' and Game Servers' "+" buttons are the same size,** halfway between the two sizes they
+  had (Events' was smaller than the other sidebar buttons, Game Servers' larger).
+  Files: `public/js/modules/app-bazaar-events.js`, `public/js/modules/app-bazaar-game-servers.js`,
+  `public/js/app.js`. Test: `test/bazaarThreadHoldBottom.test.js`.
