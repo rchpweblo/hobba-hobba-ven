@@ -702,3 +702,9 @@ pin sync next to upstream's new reaction sync.)
   layout reset also clears release 60's separate Braid arrangement.
   Files: `public/js/modules/app-bazaar-section-drag.js`, `public/js/app.js`.
   Test: `test/bazaarSectionDrag.test.js`.
+- **Braid brings Voice Channels over by itself.** While Braid is on, Voice Channels sitting in the
+  hidden right sidebar is shown at the bottom of Braid's sidebar, by its voice controls. That is not
+  saved: turning Braid off puts it back, and other drags save it at its place on the right.
+  Dragging Voice Channels by hand makes its new place the saved one.
+  Files: `public/js/modules/app-bazaar-section-drag.js`, `public/js/app.js`.
+  Test: `test/bazaarSectionDrag.test.js`.

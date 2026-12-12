@@ -262,6 +262,40 @@ test('Braid Layout shares the arrangement: sections moved left stay in view ther
   assert.equal(saved.length, 1);
 });
 
+test('Braid brings Voice Channels over by itself, without saving it there', () => {
+  const dom = page();
+  const state = { braid: true };
+  const { app, stored } = load(dom, { state });
+  assert.equal(order(dom), 'events,game-servers,join,create,channels,voice | members', 'bottom of Braid\'s sidebar');
+  // Moving something else saves Voice Channels at its place on the right.
+  app._bzSectionMove(dom.events, 'left', dom.join);
+  assert.equal(order(dom), 'game-servers,events,join,create,channels,voice | members');
+  assert.deepEqual(JSON.parse(stored[KEY]), { left: ['game-servers', 'events', 'join', 'create', 'channels'], right: ['voice', 'members'] });
+  // Braid off: back on top of the right sidebar.
+  state.braid = false;
+  app._bzBraidVoice();
+  assert.equal(order(dom), 'game-servers,events,join,create,channels | voice,members');
+  // On again, then dragged by hand: that place is saved.
+  state.braid = true;
+  app._bzBraidVoice();
+  app._bzSectionMove(dom.voice, 'left', dom.events);
+  assert.equal(order(dom), 'game-servers,voice,events,join,create,channels | members');
+  assert.deepEqual(JSON.parse(stored[KEY]).left, ['game-servers', 'voice', 'events', 'join', 'create', 'channels']);
+  state.braid = false;
+  app._bzBraidVoice();
+  assert.equal(order(dom), 'game-servers,voice,events,join,create,channels | members', 'stays where it was put');
+});
+
+test('Voice Channels already on the left stays put when Braid turns on', () => {
+  const dom = page();
+  const state = { braid: false };
+  const { app } = load(dom, { stored: { [KEY]: JSON.stringify({ left: ['voice', 'events'], right: ['members'] }) }, state });
+  assert.equal(order(dom), 'game-servers,join,create,channels,voice,events | members');
+  state.braid = true;
+  app._bzBraidVoice();
+  assert.equal(order(dom), 'game-servers,join,create,channels,voice,events | members');
+});
+
 test("the layout reset also clears release 60's separate Braid arrangement", () => {
   const dom = page();
   const { app, stored } = load(dom, { stored: { [KEY]: JSON.stringify({ left: ['voice'], right: [] }), [`${KEY}_braid`]: '{}' } });

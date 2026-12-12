@@ -20,7 +20,11 @@
 // The Braid Layout plugin shares the same arrangement. Braid hides the right
 // sidebar until its People panel is opened, so sections moved to the left
 // (Voice Channels, Members) stay in view there; with the panel open,
-// sections can be dragged either way as usual.
+// sections can be dragged either way as usual. Voice Channels left on the
+// right is brought over by itself while Braid is on: to the bottom of
+// Braid's sidebar, by its voice controls. That is not saved: turning Braid
+// off puts it back, and saving keeps its place on the right. Dragging it
+// yourself makes its new place the saved one.
 //
 // Every section after the first draws a line on its top edge, over the one
 // above's bottom line: Channels has none, so without it whatever sits under
@@ -77,10 +81,43 @@ _bzSetupSectionDrag() {
   }
   this._bzWrapLayoutReset();
   this._bzApplySectionLayout();
+  this._bzBraidVoice();
   try {
     const mq = window.matchMedia(NARROW);
-    mq.addEventListener?.('change', () => this._bzApplySectionLayout());
+    mq.addEventListener?.('change', () => { this._bzApplySectionLayout(); this._bzBraidVoice(); });
   } catch { /* no media queries: wide */ }
+  // Braid Layout turning on or off.
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(() => this._bzBraidVoice())
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-braid-layout'] });
+  }
+},
+
+_bzBraid() {
+  return document.documentElement?.getAttribute?.('data-braid-layout') === '1';
+},
+
+// Braid on: Voice Channels out of the hidden right sidebar, to the bottom of
+// Braid's. Braid off: back where it was on the right.
+_bzBraidVoice() {
+  const voice = document.getElementById('right-sidebar-voice');
+  const left = this._bzDock('left');
+  const right = this._bzDock('right');
+  if (!voice || !left || !right) return;
+  if (this._bzBraid()) {
+    if (voice.parentElement !== right) return;
+    this._bzAutoVoice = { index: this._bzSectionsIn(right).indexOf(voice) };
+    this._bzSectionToEnd('left', voice);
+    this._bzSectionsMoved();
+  } else if (this._bzAutoVoice) {
+    const { index } = this._bzAutoVoice;
+    this._bzAutoVoice = null;
+    if (voice.parentElement !== left) return;
+    const before = this._bzSectionsIn(right)[index];
+    if (before) right.insertBefore(voice, before);
+    else this._bzSectionToEnd('right', voice);
+    this._bzSectionsMoved();
+  }
 },
 
 _bzDock(side) {
@@ -143,6 +180,11 @@ _bzSaveSectionLayout() {
     left: this._bzSectionsIn(this._bzDock('left')).map(el => el.dataset.bzSec),
     right: this._bzSectionsIn(this._bzDock('right')).map(el => el.dataset.bzSec),
   };
+  // Brought over for Braid, not moved: saved where it was on the right.
+  if (this._bzAutoVoice && layout.left.includes('voice')) {
+    layout.left = layout.left.filter(id => id !== 'voice');
+    layout.right.splice(Math.min(Math.max(this._bzAutoVoice.index, 0), layout.right.length), 0, 'voice');
+  }
   try { localStorage.setItem(KEY, JSON.stringify(layout)); } catch { /* not kept */ }
   // Haven's layout mode keeps the left order too.
   const mm = this.modMode;
@@ -165,6 +207,7 @@ _bzWrapLayoutReset() {
   const original = mm.resetLayout.bind(mm);
   mm.resetLayout = (...args) => {
     try { localStorage.removeItem(KEY); localStorage.removeItem(`${KEY}_braid`); /* release 60's, no longer used */ } catch { /* blocked */ }
+    this._bzAutoVoice = null;
     for (const side of ['left', 'right']) {
       this._bzSectionsIn(this._bzDock(side)).forEach(el => {
         if (this._bzHomeSide(el) !== side) this._bzSectionToEnd(this._bzHomeSide(el), el);
@@ -175,7 +218,9 @@ _bzWrapLayoutReset() {
     if (voice) this._bzSectionToEnd('right', voice);
     if (members) this._bzSectionToEnd('right', members);
     this._bzSectionsMoved();
-    return original(...args);
+    const result = original(...args);
+    this._bzBraidVoice();
+    return result;
   };
   mm._bzResetWrapped = true;
 },
@@ -287,6 +332,8 @@ _bzSectionDropAt(section, x, y) {
 },
 
 _bzSectionMove(section, side, before) {
+  // Dragged by hand: its new place is the real one.
+  if (section.dataset.bzSec === 'voice') this._bzAutoVoice = null;
   if (before) before.parentElement.insertBefore(section, before);
   else this._bzSectionToEnd(side, section);
   this._bzSaveSectionLayout();
