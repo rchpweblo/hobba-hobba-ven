@@ -646,3 +646,9 @@ pin sync next to upstream's new reaction sync.)
   and the status menu is moved out to the page when it opens.
   Files: `public/js/modules/app-bazaar-sidebar-menus.js` (new), `public/js/app.js`.
   Test: `test/bazaarSidebarMenus.test.js`.
+- **Tighter left sidebar.** The left sidebar's sections (Events, Game Servers, Join a Channel, the
+  channel list) had 12px above and below and 16px at the sides each, and a gap under every heading
+  even when folded. They now use 6px and 12px, with no gap under a folded heading, and the channel
+  list reaches as close to the edge as the right sidebar's lists.
+  Files: `public/js/modules/app-bazaar-sidebar-menus.js`, `public/js/app.js`.
+  Test: `test/bazaarSidebarMenus.test.js`.

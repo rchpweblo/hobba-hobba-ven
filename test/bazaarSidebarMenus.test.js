@@ -69,3 +69,14 @@ test('the module is wired in', () => {
   assert.match(js, /this\._bzSetupSidebarMenus\(\);/);
   assert.ok(js.indexOf('this._setupStatusPicker();') < js.indexOf('this._bzSetupSidebarMenus();'), 'after the status menu is built');
 });
+
+test('the left sidebar sections are spaced like the right sidebar', () => {
+  const { app, styles } = load();
+  app._bzSetupSidebarMenus();
+  const css = styles[0].textContent;
+  assert.match(css, /\.sidebar \.sidebar-section \{ padding: 0\.4rem 0\.75rem; \}/, 'was 0.75rem 1rem');
+  assert.match(css, /collapsible-section-body\.collapsed\) > \.section-label \{ margin-bottom: 0; \}/, 'no gap under a folded heading');
+  assert.match(css, /\.sidebar \.sidebar-split \.channel-section \{ padding: 0\.4rem 0\.5rem 0; \}/, 'channels as close to the edge as on the right');
+  // Haven's own rule it overrides, with the same reach (one class more wins).
+  assert.match(read('public/css/style-sidebar.css'), /^\.sidebar-section \{ padding: 0\.75rem 1rem;/m);
+});

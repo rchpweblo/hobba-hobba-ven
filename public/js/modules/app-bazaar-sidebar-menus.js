@@ -10,9 +10,17 @@
 //   whole sidebar sideways to bring the box into view. It is moved out to the
 //   page the first time it opens; its own code finds it by id, so nothing
 //   else changes.
+// - The left sidebar's sections (Events, Game Servers, Join a Channel, the
+//   channel list) had 12px above and below and 16px at the sides each, with a
+//   gap under every heading even when folded, which stacked up to far more
+//   space than the right sidebar's lists. They are tightened to match it.
 
 const MENU_CSS = `
 .voice-user-menu, .status-picker, #bz-channel-actions { z-index: 100005 !important; }
+.sidebar .sidebar-section { padding: 0.4rem 0.75rem; }
+.sidebar .sidebar-section > .section-label { margin-bottom: 0.25rem; }
+.sidebar .sidebar-section:has(> .collapsible-section-body.collapsed) > .section-label { margin-bottom: 0; }
+.sidebar .sidebar-split .channel-section { padding: 0.4rem 0.5rem 0; }
 `;
 
 export default {
