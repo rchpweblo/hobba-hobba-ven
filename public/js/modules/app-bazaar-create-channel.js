@@ -17,6 +17,10 @@
 // inside the Channels heading, where the sidebar's panes clip or cover it.
 // Its + now opens the same three choices in a menu drawn here, fixed on top
 // of the page under the button, so nothing in the sidebar can hide it.
+//
+// The Voice Channels + on the right (app-bazaar-voice-channels.js) opens the
+// popout as "Create Voice Channel": the Voice box is ticked and cannot be
+// unticked, by hand or by a template, until it is opened the usual way again.
 // ═══════════════════════════════════════════════════════════
 
 const CSS = `
@@ -80,9 +84,14 @@ _bazaarSetupCreateChannel() {
   const nameInput = document.getElementById('new-channel-name');
   const createBtn = document.getElementById('create-channel-btn');
   overlay.querySelector('.modal').addEventListener('click', (e) => {
+    if (createBtn && e.target === createBtn) this._bzHoldVoice();
     if (!createBtn || e.target !== createBtn || !nameInput || !nameInput.value.trim()) return;
     setTimeout(() => { if (!nameInput.value.trim()) this._bzCloseCreateChannel(); }, 0);
   }, true);
+
+  // Enter in the name box presses Create; a template can untick Voice.
+  nameInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this._bzHoldVoice(); }, true);
+  document.getElementById('new-channel-template')?.addEventListener('change', () => setTimeout(() => this._bzHoldVoice(), 0));
 
   // The + beside the Channels heading, for layouts without one of their own.
   const heading = document.getElementById('channels-toggle');
@@ -103,8 +112,9 @@ _bazaarSetupCreateChannel() {
   }
 },
 
-// Opens the popout; `temporary` ticks the Temporary box.
-_bzOpenCreateChannel({ temporary = false } = {}) {
+// Opens the popout; `temporary` ticks the Temporary box, `voice` makes it
+// a voice channel's form.
+_bzOpenCreateChannel({ temporary = false, voice = false } = {}) {
   const overlay = document.getElementById('bz-create-channel-modal');
   if (!overlay) return false;
   const tmp = document.getElementById('new-channel-temporary');
@@ -112,9 +122,26 @@ _bzOpenCreateChannel({ temporary = false } = {}) {
     tmp.checked = temporary;
     tmp.dispatchEvent(new Event('change'));
   }
+  const vbox = document.getElementById('new-channel-voice');
+  if (vbox && this._bzCreatingVoice && !voice) { vbox.checked = false; vbox.disabled = false; }
+  this._bzCreatingVoice = voice;
+  this._bzHoldVoice();
+  const head = overlay.querySelector('#bz-cc-title');
+  if (head) {
+    const say = (key, english) => { const v = t(key); return v && v !== key ? v : english; };
+    head.textContent = voice ? say('bazaar_voice_channels.create_title', 'Create Voice Channel') : say('app.sidebar.create_channel', 'Create Channel');
+  }
   overlay.style.display = 'flex';
   setTimeout(() => document.getElementById('new-channel-name')?.focus(), 0);
   return true;
+},
+
+// In a voice channel's form the Voice box stays ticked.
+_bzHoldVoice() {
+  const vbox = document.getElementById('new-channel-voice');
+  if (!vbox || !this._bzCreatingVoice) return;
+  vbox.checked = true;
+  vbox.disabled = true;
 },
 
 _bzCloseCreateChannel() {

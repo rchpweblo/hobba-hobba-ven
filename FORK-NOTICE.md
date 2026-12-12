@@ -591,3 +591,22 @@ pin sync next to upstream's new reaction sync.)
   own is asked over loopback.
   Files: `src/bazaarGameServers.js`, `public/js/modules/app-bazaar-game-servers.js`, `public/js/app.js`.
   Tests: `test/bazaarGameServers.test.js`, `test/bazaarThreadHoldBottom.test.js`.
+- **Voice Channels on the right.** The right sidebar's Voice section (who is in voice in the channel
+  being viewed) is now a second channel list, "Voice Channels": every channel with voice on is listed
+  there instead of in the channels list on the left, with who is in it under each one, and the
+  section takes at most half the sidebar (it scrolls inside). Its + (for those who may create
+  channels) opens the Create Channel pop-up as "Create Voice Channel", whose Voice box stays ticked.
+  Haven's own renderer draws both lists (categories, folding, sub-channels, unread counts, the ...
+  menu), so categories work there as on the left; dragging works in both lists, for your own order
+  (⇅) and for an admin's order for everyone, which are read from both lists together. Chrome
+  Layout's Join Voice buttons and each channel's ... menu work on the right list too. With "Hide
+  Voice Panel" on, or on screens 900px wide or less (where the right sidebar slides out), voice
+  channels stay on the left and the section is Haven's Voice section as before. People in voice show
+  their profile picture by their name, a little larger than before, with what the hidden roster
+  showed: the red LIVE badge (click to watch their screen), 📹 for a camera, and a click on the name
+  for their profile.
+  Files: `public/js/modules/app-bazaar-voice-channels.js` (new), `public/js/modules/app-channels.js`,
+  `public/js/modules/app-channel-unread.js`, `public/js/modules/app-channel-personal-order.js`,
+  `public/js/modules/app-bazaar-create-channel.js`, `plugins/ChromeLayout.plugin.js`,
+  `public/js/app.js`, `public/locales/en.json`.
+  Tests: `test/bazaarVoiceChannels.test.js`, `test/bazaarCreateChannel.test.js`.

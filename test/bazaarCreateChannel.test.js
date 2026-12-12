@@ -54,6 +54,9 @@ function page() {
   const tmp = el('input', 'new-channel-temporary');
   const create = el('button', 'create-channel-btn');
   form.appendChild(name); form.appendChild(tmp); form.appendChild(create);
+  const voiceBox = el('input', 'new-channel-voice');
+  const template = el('select', 'new-channel-template');
+  form.appendChild(voiceBox); form.appendChild(template);
   const heading = el('h5', 'channels-toggle');
   const sub = el('button', 'sub-channel-panel-btn');
   heading.appendChild(sub);
@@ -263,5 +266,31 @@ test('without create_channel the menu offers only what the person may do', async
   const admin = actionsPage({ isAdmin: true });
   admin.clickPlus();
   assert.equal(admin.labels().length, 3, 'the admin may always create');
-  assert.match(read('public/js/app.js'), /app-bazaar-create-channel\.js\?v=bazaar-2'/);
+  assert.match(read('public/js/app.js'), /app-bazaar-create-channel\.js\?v=bazaar-\d+'/);
+});
+
+
+// The Voice Channels + on the right (app-bazaar-voice-channels.js).
+test('the voice channel form keeps its Voice box ticked until opened the usual way', () => {
+  const p = page();
+  p.app._bazaarSetupCreateChannel();
+  const vbox = p.document.getElementById('new-channel-voice');
+  const title = p.document.getElementById('bz-cc-title');
+  assert.equal(p.app._bzOpenCreateChannel({ voice: true }), true);
+  assert.equal(title.textContent, 'Create Voice Channel');
+  assert.deepEqual([vbox.checked, vbox.disabled], [true, true]);
+  vbox.checked = false;   // what a template without voice does
+  p.document.getElementById('new-channel-template').dispatchEvent({ type: 'change' });
+  p.flush();
+  assert.equal(vbox.checked, true, 'a template cannot untick it');
+  vbox.checked = false;
+  p.name.value = 'jam room';
+  let sent = null;
+  p.create.addEventListener('click', () => { sent = vbox.checked; p.name.value = ''; });   // Haven reads the box here
+  p.create.click();
+  assert.equal(sent, true, 'Create sends it ticked');
+  p.flush();
+  p.app._bzOpenCreateChannel();
+  assert.equal(title.textContent, 'Create Channel');
+  assert.deepEqual([vbox.checked, vbox.disabled], [false, false], 'the usual form is as before');
 });

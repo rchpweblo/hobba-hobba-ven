@@ -38,11 +38,11 @@ import EmojiStickerMethods from './modules/app-emoji-stickers.js?v=4.29.12';
 import EmojiSearchMethods from './modules/app-emoji-search.js?v=4.29.12';
 import BotMethods from './modules/app-bots.js?v=4.27.52';
 import ContextMethods  from './modules/app-context.js?v=4.27.10-bazaar-1';
-import ChannelMethods  from './modules/app-channels.js?v=4.29.56-bazaar-2';
+import ChannelMethods  from './modules/app-channels.js?v=4.29.56-bazaar-3';
 import ChannelContextMethods from './modules/app-channel-context.js?v=4.29.56-bazaar-1';
 import ChannelTypeMethods from './modules/app-channel-types.js?v=4.27.42';
 import ChannelOrganizeMethods from './modules/app-channel-organize.js?v=4.29.63';
-import ChannelUnreadMethods from './modules/app-channel-unread.js?v=4.29.30-bazaar-1';
+import ChannelUnreadMethods from './modules/app-channel-unread.js?v=4.29.30-bazaar-2';
 import DmPinMethods from './modules/app-dm-pins.js?v=4.29.30';
 import MessageMethods  from './modules/app-messages.js?v=4.29.13-bazaar-1';
 import LinkPreviewMethods from './modules/app-link-previews.js?v=4.29.63-bazaar-4';
@@ -84,6 +84,7 @@ import BazaarSaveFormatMethods from './modules/app-bazaar-save-formats.js?v=baza
 import BazaarComposerSideMethods from './modules/app-bazaar-composer-side.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarDiscordRefMethods from './modules/app-bazaar-discord-refs.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarVoiceBubbleMethods from './modules/app-bazaar-voice-bubble.js?v=bazaar-3'; // Bizarre Bazaar fork
+import BazaarVoiceChannelMethods from './modules/app-bazaar-voice-channels.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarThreadPageMethods from './modules/app-bazaar-thread-pages.js?v=bazaar-4'; // Bizarre Bazaar fork
 import BazaarThreadPinMethods from './modules/app-bazaar-thread-pins.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarBannerMethods from './modules/app-bazaar-banners.js?v=bazaar-3'; // Bizarre Bazaar fork
@@ -93,7 +94,7 @@ import BazaarLayoutFixMethods from './modules/app-bazaar-layout-fixes.js?v=bazaa
 import BazaarMentionHighlightMethods from './modules/app-bazaar-mention-highlight.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarUnreadMarkMethods from './modules/app-bazaar-unread-marks.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarLinkEmbedMethods from './modules/app-bazaar-link-embeds.js?v=bazaar-3'; // Bizarre Bazaar fork
-import BazaarCreateChannelMethods from './modules/app-bazaar-create-channel.js?v=bazaar-2'; // Bizarre Bazaar fork
+import BazaarCreateChannelMethods from './modules/app-bazaar-create-channel.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';
@@ -123,7 +124,7 @@ import MediaPlaybackMethods from './modules/app-media-playback.js?v=4.27.49';
 import PermDraftMethods from './modules/app-perm-draft.js?v=4.26.1';
 import ThreadScrollMethods from './modules/app-thread-scroll.js?v=4.24.26.1';
 import ChannelCategoryMethods from './modules/app-channel-categories.js?v=4.22.2';
-import ChannelPersonalOrderMethods from './modules/app-channel-personal-order.js?v=4.22.23';
+import ChannelPersonalOrderMethods from './modules/app-channel-personal-order.js?v=4.22.23-bazaar-1';
 import BadgeMethods from './modules/app-badges.js?v=4.24.15';
 import SilentMethods from './modules/app-silent.js?v=4.24.32';
 import MentionsMethods from './modules/app-mentions.js?v=4.29.11-bazaar-1';
@@ -514,6 +515,7 @@ class HavenApp {
     this._initWelcomePopups();
     this._bazaarSetupEvents(); // Bizarre Bazaar fork
     this._bazaarSetupGameServers(); // Bizarre Bazaar fork
+    this._bzSetupVoiceChannels(); // Bizarre Bazaar fork: before the first channel list is drawn
     this._bazaarSetupVoiceBubble(); // Bizarre Bazaar fork
     this._bazaarSetupThreadPins(); // Bizarre Bazaar fork
     this._bazaarSetupBanners(); // Bizarre Bazaar fork
@@ -693,6 +695,7 @@ Object.assign(HavenApp.prototype,
   BazaarRoleBotMethods,
   BazaarEventMethods,
   BazaarGameServerMethods,
+  BazaarVoiceChannelMethods,
   BazaarSaveFormatMethods,
   BazaarComposerSideMethods,
   BazaarDiscordRefMethods,

@@ -699,7 +699,11 @@ class ChromeLayout {
     const inVoice = !!(app?.voice && app.voice.inVoice);
     const currentChannel = app?.voice?.currentChannel;
 
-    const channelRows = document.querySelectorAll?.('#channel-list .channel-item');
+    // Bizarre Bazaar fork: and the Voice Channels list in the right sidebar.
+    const channelRows = [
+      ...(document.querySelectorAll?.('#channel-list .channel-item') || []),
+      ...(document.querySelectorAll?.('#bz-voice-channel-list .channel-item') || []),
+    ];
     if (!channelRows?.length) return;
 
     channelRows.forEach((row) => {
@@ -788,6 +792,9 @@ class ChromeLayout {
     const target = document.getElementById('channel-list') || document.body;
     if (target?.nodeType) {
       this._obs.observe(target, { childList: true, subtree: true });
+      // Bizarre Bazaar fork: the Voice Channels list in the right sidebar.
+      const voiceList = document.getElementById('bz-voice-channel-list');
+      if (voiceList?.nodeType) this._obs.observe(voiceList, { childList: true, subtree: true });
     }
   }
 

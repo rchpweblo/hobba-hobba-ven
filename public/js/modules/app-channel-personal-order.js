@@ -88,7 +88,8 @@ _readSidebarOrder() {
   if (!list) return { cats, ch };
   const seen = new Set();
   const addCat = (k) => { if (!seen.has(k)) { seen.add(k); cats.push(k); } };
-  for (const el of document.querySelectorAll('#channel-list .category-label, #channel-list .channel-item:not(.sub-channel-item):not(.dm-item)')) {
+  // Bizarre Bazaar fork: the Voice Channels list on the right too, after it.
+  for (const el of document.querySelectorAll('#channel-list .category-label, #channel-list .channel-item:not(.sub-channel-item):not(.dm-item), #bz-voice-channel-list .category-label, #bz-voice-channel-list .channel-item:not(.sub-channel-item):not(.dm-item)')) {
     if (el.classList.contains('category-label')) { addCat(catKey(el.dataset.category)); continue; }
     if (!el.dataset.code) continue;
     const k = catKey(el.dataset.catGroup || '');
@@ -108,9 +109,12 @@ _setupPersonalChannelOrder() {
   // While arranging, these run before the admins' own drag handling and stop
   // it, so a drag here never moves anything for everyone else.
   let drag = null;
+  // Bizarre Bazaar fork: in every channel list, the Voice Channels list too.
+  const lists = this._bzChannelLists ? this._bzChannelLists() : [list];
   const isParentChannel = (el) => el && el.classList.contains('channel-item') &&
     !el.classList.contains('sub-channel-item') && !el.classList.contains('dm-item') && !!el.dataset.code;
   const target = (e) => e.target.closest?.('.category-label, .channel-item');
+  for (const list of lists) {
   list.addEventListener('dragstart', (e) => {
     if (!this._arranging) return;
     e.stopPropagation();
@@ -169,6 +173,7 @@ _setupPersonalChannelOrder() {
     drag = null;
     list.querySelectorAll('.ch-dragging').forEach(x => x.classList.remove('ch-dragging'));
   }, true);
+  } // Bizarre Bazaar fork: end of the loop over the lists
 },
 
 _toggleArrangeMode(on = !this._arranging) {
@@ -182,10 +187,12 @@ _toggleArrangeMode(on = !this._arranging) {
 _decorateArrangeMode() {
   const list = document.getElementById('channel-list');
   if (!list) return;
-  list.classList.toggle('arranging', !!this._arranging);
+  // Bizarre Bazaar fork: every channel list, the Voice Channels list too.
+  const lists = this._bzChannelLists ? this._bzChannelLists() : [list];
+  lists.forEach(l => l.classList.toggle('arranging', !!this._arranging));
   list.querySelector('.arrange-bar')?.remove();
   if (!this._arranging) return;
-  list.querySelectorAll('.category-label, .channel-item:not(.sub-channel-item):not(.dm-item)').forEach(el => el.setAttribute('draggable', 'true'));
+  lists.forEach(l => l.querySelectorAll('.category-label, .channel-item:not(.sub-channel-item):not(.dm-item)').forEach(el => el.setAttribute('draggable', 'true')));
   const bar = document.createElement('div');
   bar.className = 'arrange-bar';
   const esc = (s) => this._escapeHtml(String(s));

@@ -5248,6 +5248,12 @@
     "mic_not_connected": "{{name}} (not connected)",
     "saved_mic": "Your saved microphone"
   },
+  "bazaar_voice_channels": {
+    "title": "Voice Channels",
+    "new_title": "New voice channel",
+    "empty": "No voice channels yet.",
+    "create_title": "Create Voice Channel"
+  },
   "bazaar_unread": {
     "unread": "Unread messages",
     "thread": "New replies in a thread you follow",

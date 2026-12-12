@@ -41,8 +41,13 @@ _makeEdgeScroller(listEl, edge = 48, maxSpeed = 18) {
 },
 
 _setupChannelDragDrop() {
+  // Bizarre Bazaar fork: every channel list, the Voice Channels list too.
+  const lists = this._bzChannelLists ? this._bzChannelLists() : [document.getElementById('channel-list')];
+  for (const list of lists) this._setupChannelDragDropOn(list);
+},
+
+_setupChannelDragDropOn(list) {
   const canManage = this.user?.isAdmin || this._hasPerm('manage_server') || this._hasPerm('create_channel');
-  const list = document.getElementById('channel-list');
   if (!list || !canManage) return;
 
   // Make eligible items draggable (idempotent, safe to re-run each render)
@@ -127,12 +132,16 @@ _setupChannelDragDrop() {
 },
 
 _saveDragDropOrder(el) {
-  const list = document.getElementById('channel-list');
+  // Bizarre Bazaar fork: the list it was dropped in, and the orders read from
+  // every channel list (the Voice Channels list on the right too), in page order.
+  const list = el.closest('#channel-list, #bz-voice-channel-list') || document.getElementById('channel-list');
   if (!list) return;
+  const _bzLists = this._bzChannelLists ? this._bzChannelLists() : [list];
+  const _bzAll = (sel) => _bzLists.flatMap(l => [...l.querySelectorAll(sel)]);
 
   // Category label was dragged: reorder categories
   if (el.classList.contains('category-label')) {
-    const newOrder = [...list.querySelectorAll('.category-label')].map(e => e.dataset.category || '__untagged__');
+    const newOrder = [...new Set(_bzAll('.category-label').map(e => e.dataset.category || '__untagged__'))];
     localStorage.setItem('haven_cat_order___server__', JSON.stringify(newOrder));
     localStorage.setItem('haven_cat_sort___server__', 'manual');
     if (this.serverSettings) {
@@ -214,7 +223,7 @@ _saveDragDropOrder(el) {
   }
 
   // Reorder all parent channels by new DOM positions
-  const parentItems = [...list.querySelectorAll('.channel-item:not(.sub-channel-item):not(.dm-item):not(.temp-channel-create-btn)')];
+  const parentItems = _bzAll('.channel-item:not(.sub-channel-item):not(.dm-item):not(.temp-channel-create-btn)');
   const order = parentItems.map((e, i) => ({ code: e.dataset.code, position: i }));
   this.socket.emit('reorder-channels', { order });
 
@@ -757,6 +766,7 @@ _updateChannelVoiceIndicators() {
       }
     }
   });
+  this._bzVoiceUserFaces?.(); // Bizarre Bazaar fork: profile pictures by the names
   this._bazaarUpdateVoiceBubble?.(); // Bizarre Bazaar fork: the out-of-sight voice bubble
 },
 

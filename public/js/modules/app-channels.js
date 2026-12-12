@@ -437,6 +437,9 @@ _showWelcome() {
 _renderChannels() {
   const list = document.getElementById('channel-list');
   list.innerHTML = '';
+  // Bizarre Bazaar fork: the Voice Channels list on the right (app-bazaar-voice-channels.js).
+  const _bzVoiceList = document.getElementById('bz-voice-channel-list');
+  if (_bzVoiceList) _bzVoiceList.innerHTML = '';
 
   // (#5409) Admin-hidden channels are dropped from the sidebar, except the one
   // we're actively viewing (so a freshly-hidden current channel doesn't vanish
@@ -787,6 +790,11 @@ _renderChannels() {
   }
 
   // ── Render channels grouped by category (case-insensitive) ──
+  // Bizarre Bazaar fork: once per list. Channels with voice on are drawn in
+  // the Voice Channels list on the right, by this same code; inside the loop
+  // `list` and `parentChannels` are that list and its channels.
+  const _bzTargets = this._bzSplitVoiceChannels ? this._bzSplitVoiceChannels(parentChannels, list) : [[list, parentChannels]];
+  for (const [list, parentChannels] of _bzTargets) {
   const categories = new Map();
   const _catCanonical = new Map(); // lowercase -> first-seen casing
   parentChannels.forEach(ch => {
@@ -965,6 +973,7 @@ _renderChannels() {
       }
     }
   }
+  } // Bizarre Bazaar fork: end of the loop over the lists
 
   // ── "Create Temp Channel" button (visible if user has create_temp_channel perm) ──
   if (this.user?.isAdmin || this._hasPerm('create_temp_channel')) {
@@ -1280,7 +1289,8 @@ _canUseVoice() {
 _getVisualChannelOrder() {
   const codes = [];
   // Channels section
-  document.querySelectorAll('#channel-list .channel-item:not([style*="display: none"])').forEach(el => {
+  // Bizarre Bazaar fork: and the Voice Channels list on the right, after it.
+  document.querySelectorAll('#channel-list .channel-item:not([style*="display: none"]), #bz-voice-channel-list .channel-item:not([style*="display: none"])').forEach(el => {
     if (el.dataset.code) codes.push(el.dataset.code);
   });
   // DM section
