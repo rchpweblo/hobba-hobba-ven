@@ -668,3 +668,15 @@ pin sync next to upstream's new reaction sync.)
   member list folded the cap is lifted and the voice channels reach down to the folded Members bar.
   Files: `public/js/modules/app-bazaar-voice-channels.js`, `public/js/app.js`.
   Test: `test/bazaarVoiceChannels.test.js`.
+- **Sections move between the sidebars.** Voice Channels and Members can be dragged by their names
+  too, and any section can be dragged to the other sidebar: the accent line shows the landing border
+  in whichever sidebar the pointer is over. On the right, sections go above the pinned Invite Users,
+  voice controls and Settings. The arrangement is kept in this browser (`haven_bz_sidebar_sections`).
+  At 900px and under the right sidebar is a slide-out drawer, so there each section stays on its own
+  side (in the saved order) and dragging is off. Haven's layout reset puts everything back.
+  The member-list fold, the Voice Channels fill and the tighter section padding are keyed to the
+  sections themselves now, so they work on either side.
+  Files: `public/js/modules/app-bazaar-section-drag.js`, `app-bazaar-members-fold.js`,
+  `app-bazaar-voice-channels.js`, `app-bazaar-sidebar-menus.js`, `public/js/app.js`.
+  Tests: `test/bazaarSectionDrag.test.js`, `test/bazaarMembersFoldClient.test.js`,
+  `test/bazaarVoiceChannels.test.js`, `test/bazaarSidebarMenus.test.js`.

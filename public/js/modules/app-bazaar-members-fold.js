@@ -44,16 +44,16 @@ function lsRemove(key) {
 // from the section's top border, or stick up from its bottom one when folded.
 const CSS = `
 #sidebar-toggle-btn { display: none !important; }
-#right-sidebar .right-sidebar-voice { transition: flex-grow 0.25s ease; }
-#right-sidebar .right-sidebar-users {
+#right-sidebar-voice { transition: flex-grow 0.25s ease; }
+#right-sidebar-users {
   display: flex; flex-direction: column; overflow: visible; position: relative;
   min-height: var(--bz-members-bar, 3rem);
   transition: flex-grow 0.25s ease;
 }
-#right-sidebar .right-sidebar-users > .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-#right-sidebar #online-users { flex: 1 1 0; min-height: 0; overflow-y: auto; }
-#right-sidebar #online-users > * { flex-shrink: 0; }
-#right-sidebar .right-sidebar-users .panel-title { flex-shrink: 0; }
+#right-sidebar-users > .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#online-users { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+#online-users > * { flex-shrink: 0; }
+#right-sidebar-users .panel-title { flex-shrink: 0; }
 /* Upstream's sidebar arrow (.sidebar-collapse-btn, 1.25rem x 2.25rem on the
    right edge), turned on its side to hang from a border: same size, border,
    corners and arrow glyph. Shaded a step darker than the sidebar
@@ -69,12 +69,12 @@ const CSS = `
 }
 .bz-members-tab:hover { color: var(--text-primary); }
 .bz-members-tab .bz-members-arrow { display: inline-block; transform: rotate(90deg); }
-#right-sidebar.${CLS} .right-sidebar-voice { flex-grow: 1; }
-#right-sidebar.${CLS} .right-sidebar-users { flex-grow: 0; }
-#right-sidebar.${CLS} #user-search-wrap { display: none !important; }
-#right-sidebar.${CLS} .right-sidebar-users .panel-title { margin-bottom: 0; }
-#right-sidebar.${CLS} #online-users { visibility: hidden; }
-#right-sidebar.${CLS} .bz-members-tab {
+body.${CLS} :has(> #right-sidebar-users) > #right-sidebar-voice { flex-grow: 1; }
+body.${CLS} #right-sidebar-users { flex-grow: 0; }
+body.${CLS} #user-search-wrap { display: none !important; }
+body.${CLS} #right-sidebar-users .panel-title { margin-bottom: 0; }
+body.${CLS} #online-users { visibility: hidden; }
+body.${CLS} .bz-members-tab {
   top: auto; bottom: 1px;
   border-top: 1px solid var(--border); border-bottom: none; border-radius: 0.375rem 0.375rem 0 0;
 }
@@ -157,6 +157,9 @@ _bazaarMeasureMembersBar() {
 _bazaarSetMembersFolded(folded, { save = true } = {}) {
   this._bazaarMembersFolded = !!folded;
   document.getElementById('right-sidebar')?.classList.toggle(CLS, this._bazaarMembersFolded);
+  // On the page too: the section can be dragged to the left sidebar
+  // (app-bazaar-section-drag.js), and the fold goes with it.
+  document.body?.classList.toggle(CLS, this._bazaarMembersFolded);
   const tab = document.querySelector('#right-sidebar-users > .bz-members-tab');
   if (tab) {
     // Upstream's ❯ / ❮, turned a quarter: down to fold, up to unfold.

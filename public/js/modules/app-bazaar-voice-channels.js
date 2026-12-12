@@ -36,10 +36,10 @@ const say = (key, english) => {
 const CSS = `
 #right-sidebar-voice.bz-vc-on { display: flex; flex-direction: column; flex: 0 1 auto; max-height: 50%; min-height: 0; overflow: hidden; }
 #right-sidebar-voice.bz-vc-on > .panel { display: flex; flex-direction: column; min-height: 0; flex: 0 1 auto; }
-/* Member list folded (app-bazaar-members-fold.js): no half-height cap, the voice channels fill the
-   sidebar down to the folded Members bar. */
-#right-sidebar.bz-members-folded #right-sidebar-voice.bz-vc-on { max-height: none; flex: 1 1 auto; }
-#right-sidebar.bz-members-folded #right-sidebar-voice.bz-vc-on > .panel { flex: 1 1 auto; }
+/* Member list folded (app-bazaar-members-fold.js), in the same sidebar: no half-height cap, the
+   voice channels fill the sidebar down to the folded Members bar. */
+body.bz-members-folded :has(> #right-sidebar-users) > #right-sidebar-voice.bz-vc-on { max-height: none; flex: 1 1 auto; }
+body.bz-members-folded :has(> #right-sidebar-users) > #right-sidebar-voice.bz-vc-on > .panel { flex: 1 1 auto; }
 #right-sidebar-voice.bz-vc-on #voice-users { display: none; }
 #right-sidebar-voice.bz-vc-on .voice-header-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 #right-sidebar-voice:not(.bz-vc-on) #bz-voice-channel-list, #right-sidebar-voice:not(.bz-vc-on) #bz-vc-empty { display: none !important; }

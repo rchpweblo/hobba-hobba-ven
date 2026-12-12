@@ -389,11 +389,15 @@ test('the server sends each picture with the voice lists', () => {
   assert.match(read('public/js/modules/app-socket-channels.js'), /avatar: u\.avatar \|\| null \/\/ Bizarre Bazaar fork/);
 });
 
-test('with the member list folded, the voice channels fill the sidebar', () => {
+test('with the member list folded, the voice channels in its sidebar fill it', () => {
   const src = read('public/js/modules/app-bazaar-voice-channels.js');
   assert.match(src, /#right-sidebar-voice\.bz-vc-on \{[^}]*max-height: 50%/, 'half the sidebar at most, normally');
-  assert.match(src, /#right-sidebar\.bz-members-folded #right-sidebar-voice\.bz-vc-on \{ max-height: none; flex: 1 1 auto; \}/);
-  assert.match(src, /#right-sidebar\.bz-members-folded #right-sidebar-voice\.bz-vc-on > \.panel \{ flex: 1 1 auto; \}/);
+  assert.match(src, /body\.bz-members-folded :has\(> #right-sidebar-users\) > #right-sidebar-voice\.bz-vc-on \{ max-height: none; flex: 1 1 auto; \}/);
+  assert.match(src, /body\.bz-members-folded :has\(> #right-sidebar-users\) > #right-sidebar-voice\.bz-vc-on > \.panel \{ flex: 1 1 auto; \}/);
+  // Members can sit in the left sidebar (app-bazaar-section-drag.js): its rules follow it there.
+  const fold = read('public/js/modules/app-bazaar-members-fold.js');
+  assert.doesNotMatch(fold, /#right-sidebar[ .]/);
+  assert.match(fold, /document\.body\?\.classList\.toggle\(CLS/);
   // The class the fold module puts on the sidebar.
   assert.match(read('public/js/modules/app-bazaar-members-fold.js'), /const CLS = 'bz-members-folded';/);
 });

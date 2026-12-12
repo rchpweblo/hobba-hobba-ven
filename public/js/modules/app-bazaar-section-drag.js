@@ -1,31 +1,54 @@
-// Bizarre Bazaar fork: rearrange the left sidebar's sections by dragging
-// their names.
+// Bizarre Bazaar fork: rearrange the sidebars' sections by dragging their
+// names, within a sidebar or across to the other one.
 //
-// Press on a section's name (Events, Game Servers, Join a Channel, Channels)
-// and drag it up or down: an accent line shows the border it will land on,
-// and letting go moves it there. A short press is still a click (folding the
-// section as before); buttons in a heading (+, ⇅, 📋) are not handles.
+// The left sidebar's sections (Events, Game Servers, Join a Channel,
+// Channels) and the right sidebar's (Voice Channels, Members) are all
+// movable. Press on a section's name and drag it: an accent line shows the
+// border it will land on, in whichever sidebar the pointer is over, and
+// letting go moves it there. A short press is still a click (folding the
+// section as before); buttons in a heading (+, ⇅, 📋, mute, the fold tab)
+// are not handles.
 //
-// The order is kept where Haven's own layout mode keeps it (localStorage
-// haven-layout, through public/js/modmode.js), so it comes back on every
-// load and Haven's "reset layout" puts it back as it was.
+// On the right, sections go above Invite Users / voice controls / Settings,
+// which stay pinned at the bottom.
+//
+// The arrangement is kept in this browser (haven_bz_sidebar_sections). On
+// narrow screens (900px and under) the right sidebar is a slide-out drawer,
+// so there every section shows on its own side, in the saved order, and
+// dragging is off. Haven's "reset layout" puts everything back.
+
+const KEY = 'haven_bz_sidebar_sections';
+const NARROW = '(max-width: 900px)';
+const START_PX = 5;
 
 const DRAG_CSS = `
-#sidebar-mod-container > [data-mod-id] > .section-label,
-#sidebar-mod-container > [data-mod-id] > .channel-section > .section-label { touch-action: pan-x; }
+[data-bz-sec] > .section-label,
+[data-bz-sec] > .channel-section > .section-label,
+[data-bz-sec] > .panel > .voice-panel-header,
+[data-bz-sec] > .panel > .panel-title { touch-action: pan-x; }
 .bz-sec-dragging { opacity: 0.45; }
 body.bz-sec-drag-on, body.bz-sec-drag-on * { cursor: grabbing !important; user-select: none !important; }
 #bz-sec-drop-line { position: fixed; height: 3px; border-radius: 2px; background: var(--accent);
   box-shadow: 0 0 6px var(--accent); pointer-events: none; z-index: 100005; display: none; }
 `;
 
-const START_PX = 5;
+// A section's handle, by the class path from the section down to it.
+const HANDLES = [
+  ['section-label'],                    // Events, Game Servers, Join a Channel
+  ['channel-section', 'section-label'], // Channels
+  ['panel', 'voice-panel-header'],      // Voice Channels
+  ['panel', 'panel-title'],             // Members
+];
+
+const kid = (el, cls) => (el ? [...el.children].find(c => c.classList && c.classList.contains(cls)) || null : null);
+const shown = (el) => el.offsetParent !== null;
 
 export default {
 
 _bzSetupSectionDrag() {
-  const box = document.getElementById('sidebar-mod-container');
-  if (!box || this._bzSectionDragReady) return;
+  if (this._bzSectionDragReady) return;
+  const left = this._bzDock('left');
+  if (!left) return;
   this._bzSectionDragReady = true;
   if (!document.getElementById('bz-section-drag-style')) {
     const style = document.createElement('style');
@@ -33,41 +56,156 @@ _bzSetupSectionDrag() {
     style.textContent = DRAG_CSS;
     document.head.appendChild(style);
   }
-  box.addEventListener('pointerdown', (e) => this._bzSectionPointerDown(e, box));
+  [...left.children].forEach(el => { if (el.dataset && el.dataset.modId) el.dataset.bzSec = el.dataset.modId; });
+  const voice = document.getElementById('right-sidebar-voice');
+  const members = document.getElementById('right-sidebar-users');
+  if (voice) voice.dataset.bzSec = 'voice';
+  if (members) members.dataset.bzSec = 'members';
+
+  for (const side of ['left', 'right']) {
+    this._bzDock(side)?.addEventListener('pointerdown', (e) => this._bzSectionPointerDown(e));
+  }
+  this._bzWrapLayoutReset();
+  this._bzApplySectionLayout();
+  try {
+    const mq = window.matchMedia(NARROW);
+    mq.addEventListener?.('change', () => this._bzApplySectionLayout());
+  } catch { /* no media queries: wide */ }
+},
+
+_bzDock(side) {
+  return document.getElementById(side === 'left' ? 'sidebar-mod-container' : 'right-sidebar');
+},
+
+_bzNarrow() {
+  try { return !!window.matchMedia(NARROW).matches; } catch { return false; }
+},
+
+// Where a section belongs when it is not moved: Haven's own sections on the
+// left, Voice Channels and Members on the right.
+_bzHomeSide(el) {
+  return el.dataset.modId ? 'left' : 'right';
+},
+
+_bzSectionsIn(dock) {
+  return dock ? [...dock.children].filter(el => el.dataset && el.dataset.bzSec) : [];
+},
+
+// Put a section at the end of a side: the bottom of the left list, or above
+// the right sidebar's pinned Invite / voice controls / Settings.
+_bzSectionToEnd(side, el) {
+  const dock = this._bzDock(side);
+  if (!dock) return;
+  const anchor = side === 'right' ? document.getElementById('sidebar-invite-panel') : null;
+  if (anchor && anchor.parentElement === dock) dock.insertBefore(el, anchor);
+  else dock.appendChild(el);
+},
+
+_bzStoredSections() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw && Array.isArray(raw.left) && Array.isArray(raw.right)) return raw;
+  } catch { /* unreadable: none */ }
+  return null;
+},
+
+// Lay the sections out as saved. Narrow screens keep each on its own side.
+_bzApplySectionLayout() {
+  const saved = this._bzStoredSections();
+  if (!saved) return;
+  const byId = new Map();
+  for (const side of ['left', 'right']) this._bzSectionsIn(this._bzDock(side)).forEach(el => byId.set(el.dataset.bzSec, el));
+  const plan = { left: saved.left, right: saved.right };
+  if (this._bzNarrow()) {
+    const all = [...saved.left, ...saved.right].filter(id => byId.has(id));
+    plan.left = all.filter(id => this._bzHomeSide(byId.get(id)) === 'left');
+    plan.right = all.filter(id => this._bzHomeSide(byId.get(id)) === 'right');
+  }
+  for (const side of ['left', 'right']) {
+    plan[side].forEach(id => { const el = byId.get(id); if (el) this._bzSectionToEnd(side, el); });
+  }
+  this._bzSectionsMoved();
+},
+
+_bzSaveSectionLayout() {
+  const layout = {
+    left: this._bzSectionsIn(this._bzDock('left')).map(el => el.dataset.bzSec),
+    right: this._bzSectionsIn(this._bzDock('right')).map(el => el.dataset.bzSec),
+  };
+  try { localStorage.setItem(KEY, JSON.stringify(layout)); } catch { /* not kept */ }
+  // Haven's layout mode keeps the left order too.
+  const mm = this.modMode;
+  if (mm && typeof mm._cacheSections === 'function' && typeof mm._saveLayout === 'function') {
+    mm._cacheSections();
+    mm._saveLayout();
+  }
+},
+
+_bzSectionsMoved() {
+  this.modMode?._cacheSections?.();
+  this._bazaarUpdateVoiceBubble?.();
+},
+
+// Haven's "reset layout": every section back on its own side first, so the
+// reset (which only orders the left sidebar) finds them all.
+_bzWrapLayoutReset() {
+  const mm = this.modMode;
+  if (!mm || typeof mm.resetLayout !== 'function' || mm._bzResetWrapped) return;
+  const original = mm.resetLayout.bind(mm);
+  mm.resetLayout = (...args) => {
+    try { localStorage.removeItem(KEY); } catch { /* blocked */ }
+    for (const side of ['left', 'right']) {
+      this._bzSectionsIn(this._bzDock(side)).forEach(el => {
+        if (this._bzHomeSide(el) !== side) this._bzSectionToEnd(this._bzHomeSide(el), el);
+      });
+    }
+    const voice = document.getElementById('right-sidebar-voice');
+    const members = document.getElementById('right-sidebar-users');
+    if (voice) this._bzSectionToEnd('right', voice);
+    if (members) this._bzSectionToEnd('right', members);
+    this._bzSectionsMoved();
+    return original(...args);
+  };
+  mm._bzResetWrapped = true;
 },
 
 // The section a press on this element would drag, or null.
-_bzSectionFor(target, box) {
+_bzSectionFor(target) {
   if (!target || !target.closest) return null;
   if (target.closest('button, input, select, textarea, a')) return null;
-  const label = target.closest('.section-label');
-  if (!label || !box.contains(label)) return null;
-  const section = label.closest('[data-mod-id]');
-  if (!section || section.parentElement !== box) return null;
-  // Only the section's own heading: not a heading inside its list.
-  const own = section.matches('.sidebar-section') ? section : section.querySelector(':scope > .channel-section');
-  return own && label.parentElement === own ? section : null;
+  const section = target.closest('[data-bz-sec]');
+  if (!section) return null;
+  const parent = section.parentElement;
+  if (parent !== this._bzDock('left') && parent !== this._bzDock('right')) return null;
+  for (const path of HANDLES) {
+    let handle = section;
+    for (const cls of path) handle = kid(handle, cls);
+    if (handle) return handle.contains(target) ? section : null;
+  }
+  return null;
 },
 
-_bzSectionPointerDown(e, box) {
-  if (e.button !== 0) return;
-  const section = this._bzSectionFor(e.target, box);
+_bzSectionPointerDown(e) {
+  if (e.button !== 0 || this._bzNarrow()) return;
+  const section = this._bzSectionFor(e.target);
   if (!section) return;
   const startY = e.clientY;
+  const startX = e.clientX;
   let dragging = false;
   let drop = null;
   const line = this._bzSectionDropLine();
   const move = (ev) => {
+    const x = ev.clientX ?? startX;
     if (!dragging) {
-      if (Math.abs(ev.clientY - startY) < START_PX) return;
+      if (Math.abs(ev.clientY - startY) < START_PX && Math.abs(x - startX) < START_PX) return;
       dragging = true;
       section.classList.add('bz-sec-dragging');
       document.body.classList.add('bz-sec-drag-on');
     }
     ev.preventDefault();
-    drop = this._bzSectionDropAt(box, section, ev.clientY);
+    drop = this._bzSectionDropAt(section, x, ev.clientY);
     if (!drop) { line.style.display = 'none'; return; }
-    const r = box.getBoundingClientRect();
+    const r = drop.dock.getBoundingClientRect();
     line.style.left = `${r.left + 6}px`;
     line.style.width = `${Math.max(0, r.width - 12)}px`;
     line.style.top = `${Math.round(drop.y - 1)}px`;
@@ -85,42 +223,63 @@ _bzSectionPointerDown(e, box) {
     const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
     document.addEventListener('click', eat, { capture: true, once: true });
     setTimeout(() => document.removeEventListener('click', eat, true), 0);
-    if (ev.type === 'pointerup' && drop) this._bzSectionMove(box, section, drop.before);
+    if (ev.type === 'pointerup' && drop) this._bzSectionMove(section, drop.side, drop.before);
   };
   document.addEventListener('pointermove', move, true);
   document.addEventListener('pointerup', stop, true);
   document.addEventListener('pointercancel', stop, true);
 },
 
-// Where a drop at this height goes: before which section (null: the end),
-// and the y of the border it lands on. Null when it would not move.
-_bzSectionDropAt(box, section, y) {
-  const shown = [...box.children].filter(el => el.dataset && el.dataset.modId && el !== section && el.offsetParent !== null);
-  if (!shown.length) return null;
+// The side the pointer is over (or nearest to).
+_bzSideAt(x) {
+  let best = null;
+  for (const side of ['left', 'right']) {
+    const dock = this._bzDock(side);
+    if (!dock || !shown(dock)) continue;
+    const r = dock.getBoundingClientRect();
+    const dist = x < r.left ? r.left - x : x > r.left + r.width ? x - (r.left + r.width) : 0;
+    if (!best || dist < best.dist) best = { side, dock, dist };
+  }
+  return best;
+},
+
+// Where a drop at this point goes: which side, before which section (null:
+// the end of that side), and the y of the border it lands on. Null when it
+// would not move.
+_bzSectionDropAt(section, x, y) {
+  const at = this._bzSideAt(x);
+  if (!at) return null;
+  const { side, dock } = at;
+  const others = this._bzSectionsIn(dock).filter(el => el !== section && shown(el));
   let before = null;
-  for (const el of shown) {
+  for (const el of others) {
     const r = el.getBoundingClientRect();
     if (y < r.top + r.height / 2) { before = el; break; }
   }
-  // Dropping right where it already is changes nothing.
-  const kids = [...box.children];
-  const nextShown = kids.slice(kids.indexOf(section) + 1).find(el => shown.includes(el)) || null;
-  if (before === nextShown) return null;
-  const y0 = before ? before.getBoundingClientRect().top : shown[shown.length - 1].getBoundingClientRect().bottom;
-  return { before, y: y0 };
+  if (section.parentElement === dock) {
+    // Dropping right where it already is changes nothing.
+    const kids = [...dock.children];
+    const nextShown = kids.slice(kids.indexOf(section) + 1).find(el => others.includes(el)) || null;
+    if (before === nextShown) return null;
+  }
+  let y0;
+  if (before) y0 = before.getBoundingClientRect().top;
+  else if (others.length) y0 = others[others.length - 1].getBoundingClientRect().bottom;
+  else {
+    // An empty side: above the right sidebar's pinned panels, or the top.
+    const pinned = side === 'right' ? [...dock.children].find(el => el.id === 'sidebar-invite-panel'
+      || el.id === 'voice-panel' || (el.classList && el.classList.contains('sidebar-settings-panel'))) : null;
+    const firstShown = pinned ? [...dock.children].slice([...dock.children].indexOf(pinned)).find(shown) : null;
+    y0 = firstShown ? firstShown.getBoundingClientRect().top : dock.getBoundingClientRect().top + 4;
+  }
+  return { side, dock, before, y: y0 };
 },
 
-_bzSectionMove(box, section, before) {
-  if (before) box.insertBefore(section, before);
-  else box.appendChild(section);
-  const mm = this.modMode;
-  if (mm && typeof mm._cacheSections === 'function' && typeof mm._saveLayout === 'function') {
-    mm._cacheSections();
-    mm._saveLayout();
-  } else {
-    try { localStorage.setItem('haven-layout', JSON.stringify([...box.querySelectorAll(':scope > [data-mod-id]')].map(s => s.dataset.modId))); } catch { /* not kept */ }
-  }
-  this._bazaarUpdateVoiceBubble?.();
+_bzSectionMove(section, side, before) {
+  if (before) before.parentElement.insertBefore(section, before);
+  else this._bzSectionToEnd(side, section);
+  this._bzSaveSectionLayout();
+  this._bzSectionsMoved();
 },
 
 _bzSectionDropLine() {

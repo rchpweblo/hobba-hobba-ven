@@ -70,8 +70,9 @@ function makeApp(stored = {}) {
   };
   const people = el();
   const byId = { 'right-sidebar': sidebar, 'right-sidebar-users': users, 'sidebar-toggle-btn': arrow, 'people-dock-btn': people };
+  const body = el();
   const document = {
-    head,
+    head, body,
     getElementById: (id) => byId[id] || null,
     createElement: () => el(),
     querySelector: (sel) => {
@@ -91,7 +92,7 @@ function makeApp(stored = {}) {
   vm.runInContext(read('public/js/modules/app-bazaar-members-fold.js').replace(/^export default/m, 'module.exports ='), context);
   const app = Object.assign(Object.create(null), context.module.exports);
   document.addEventListener = () => {};
-  return { app, sidebar, title, name, users, head, storage, arrow, people };
+  return { app, sidebar, title, name, users, head, storage, arrow, people, body };
 }
 
 test('the sidebar is always open, and a saved collapse is dropped', () => {
@@ -108,7 +109,7 @@ test('the sidebar is always open, and a saved collapse is dropped', () => {
 });
 
 test('the tab folds and unfolds the member list, and the choice is kept', () => {
-  const { app, sidebar, users, name, storage } = makeApp();
+  const { app, sidebar, users, name, storage, body } = makeApp();
   app._bazaarSetupMembersFold();
   assert.equal(name.getAttribute('data-i18n'), 'bazaar_members.title', 'the heading reads Members');
   assert.equal(name.textContent, 'bazaar_members.title');
@@ -122,6 +123,7 @@ test('the tab folds and unfolds the member list, and the choice is kept', () => 
 
   tab.click();
   assert.equal(sidebar.classList.contains('bz-members-folded'), true);
+  assert.equal(body.classList.contains('bz-members-folded'), true, 'on the page too, for Members on the left');
   assert.equal(tab.title, 'bazaar_members.show');
   assert.match(tab.innerHTML, /bz-members-arrow">\u276E</, 'turned up');
   assert.equal(tab.getAttribute('aria-expanded'), 'false');

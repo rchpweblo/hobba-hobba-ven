@@ -17,10 +17,11 @@
 
 const MENU_CSS = `
 .voice-user-menu, .status-picker, #bz-channel-actions { z-index: 100005 !important; }
-.sidebar .sidebar-section { padding: 0.4rem 0.75rem; }
-.sidebar .sidebar-section > .section-label { margin-bottom: 0.25rem; }
-.sidebar .sidebar-section:has(> .collapsible-section-body.collapsed) > .section-label { margin-bottom: 0; }
-.sidebar .sidebar-split .channel-section { padding: 0.4rem 0.5rem 0; }
+.sidebar .sidebar-section, #right-sidebar > .sidebar-section { padding: 0.4rem 0.75rem; }
+.sidebar .sidebar-section > .section-label, #right-sidebar > .sidebar-section > .section-label { margin-bottom: 0.25rem; }
+.sidebar .sidebar-section:has(> .collapsible-section-body.collapsed) > .section-label,
+#right-sidebar > .sidebar-section:has(> .collapsible-section-body.collapsed) > .section-label { margin-bottom: 0; }
+.sidebar .sidebar-split .channel-section, #right-sidebar > .sidebar-split .channel-section { padding: 0.4rem 0.5rem 0; }
 `;
 
 export default {
