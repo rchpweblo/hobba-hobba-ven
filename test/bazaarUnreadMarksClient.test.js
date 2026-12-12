@@ -22,7 +22,7 @@ class El {
   marks() { return this.querySelector(':scope > .bz-marks')?.innerHTML || ''; }
 }
 
-function setup({ channels, muted = [], store = {}, extra = {} } = {}) {
+function setup({ channels, muted = [], store = {}, extra = {}, byId = {} } = {}) {
   const rows = new Map(channels.map(c => [c.code, new El('channel-item', { code: c.code })]));
   const cats = [];
   const handlers = {};
@@ -30,7 +30,7 @@ function setup({ channels, muted = [], store = {}, extra = {} } = {}) {
   const storage = { haven_muted_channels: JSON.stringify(muted), ...store };
   const document = {
     title: 'Haven', hidden: false,
-    getElementById: () => null,
+    getElementById: (id) => byId[id] || null,
     createElement: () => new El(),
     head: { appendChild() {} },
     addEventListener() {},
@@ -227,4 +227,113 @@ test('the mark-read menus and the forum button read threads too', () => {
   const index = read('src/socketHandlers/index.js');
   assert.match(index, /require\('\.\/bazaarMarkRead'\)/);
   assert.match(index, /registerBazaarMarkRead\(socket, ctx\)/);
+});
+
+// The orange badge: new threads and forum posts since you last opened them.
+class Btn {
+  constructor() { this.children = []; this.listeners = {}; }
+  addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  click() { (this.listeners.click || []).forEach(fn => fn()); }
+  querySelector(sel) { return sel === '.bz-threads-new-badge' ? (this.children[0] || null) : null; }
+  appendChild(c) { c.remove = () => { this.children = this.children.filter(x => x !== c); }; this.children.push(c); return c; }
+  badge() { return this.children[0]?.textContent || ''; }
+}
+
+test('the orange badge: number and icon after the red number, a title, hidden when muted', () => {
+  const btn = new Btn();
+  const { app, rows, handlers } = setup({ channels: CHANNELS, muted: ['quiet'], byId: { 'threads-toggle-btn': btn } });
+  handlers['bazaar-unread-marks']({ channels: {
+    here: { mentions: [], news: [], newThreads: 2 },
+    general: { mentions: [7], news: [], newThreads: 3 },
+    forum: { mentions: [], news: [], forum: true, newPosts: 1 },
+    quiet: { mentions: [], news: [], newThreads: 4 },
+  } });
+  assert.match(rows.get('general').marks(), /^<span class="channel-badge bz-mention-count"[^>]*>1<\/span><span class="channel-badge bz-new-count bz-new-threads" title="bazaar_unread\.new_threads_other:3">3<span class="bz-new-emoji">🧵<\/span><\/span>$/);
+  assert.match(rows.get('forum').marks(), /bz-new-posts" title="bazaar_unread\.new_posts_one:1">1<span class="bz-new-emoji">💬</);
+  assert.equal(rows.get('quiet').marks(), '', 'a muted channel shows no orange badge');
+  assert.equal(btn.badge(), '2', 'the current channel\'s Threads button');
+  assert.equal(btn.children[0].title, 'bazaar_unread.new_threads_other:2');
+  assert.equal(app._bzHasMarks('here'), true, 'Mark as Read is offered');
+  // Nor on a muted channel's Threads button.
+  app.currentChannel = 'quiet';
+  app._bzPaintThreadsNew();
+  assert.equal(btn.badge(), '', 'muted: no number on the Threads button');
+  app.currentChannel = 'here';
+  // Folded categories add them up.
+  assert.equal(app._bzMerge([app._bzState('here', new Set()), app._bzState('general', new Set())]).newThreads, 5);
+});
+
+test('opening the Threads list clears new threads; opening a forum clears its new posts', () => {
+  const btn = new Btn();
+  let switched = null;
+  const { app, rows, handlers, emitted } = setup({ channels: CHANNELS, byId: { 'threads-toggle-btn': btn },
+    extra: { switchChannel(code) { switched = code; this.currentChannel = code; } } });
+  handlers['bazaar-unread-marks']({ channels: {
+    here: { mentions: [], news: [], newThreads: 2, newPosts: 0 },
+    forum: { mentions: [], news: [], forum: true, newPosts: 3 },
+  } });
+  // Opening the channel alone does not see its threads.
+  app.switchChannel('general'); app.switchChannel('here');
+  assert.equal(btn.badge(), '2');
+  assert.equal(emitted.filter(e => e[0] === 'bazaar-news-seen').length, 0);
+  btn.click();
+  assert.equal(JSON.stringify(emitted.pop()), '["bazaar-news-seen",{"code":"here","kind":"thread"}]');
+  assert.equal(btn.badge(), '');
+  assert.equal(rows.get('here').marks(), '');
+  app.switchChannel('forum');
+  assert.equal(switched, 'forum');
+  assert.equal(JSON.stringify(emitted.pop()), '["bazaar-news-seen",{"code":"forum","kind":"post"}]');
+  assert.equal(rows.get('forum').marks(), '');
+  // A reload or reconnect: the counts arrive after the forum was opened.
+  handlers['bazaar-unread-marks']({ channels: { forum: { mentions: [], news: [], forum: true, newPosts: 3 } } });
+  assert.equal(JSON.stringify(emitted.pop()), '["bazaar-news-seen",{"code":"forum","kind":"post"}]');
+  assert.equal(rows.get('forum').marks(), '', 'not on the forum you are looking at');
+  // Seen on another device.
+  handlers['bazaar-unread-marks']({ channels: { general: { mentions: [], news: [], newThreads: 1 } } });
+  handlers['bazaar-news-seen']({ code: 'general', kind: 'thread' });
+  assert.equal(rows.get('general').marks(), '');
+});
+
+test('live: a new thread or forum post by someone else adds one', () => {
+  const btn = new Btn();
+  const modal = { style: { display: 'none' } };
+  const { app, rows, handlers, emitted } = setup({ channels: CHANNELS, byId: { 'threads-toggle-btn': btn, 'threads-list-modal': modal } });
+  const started = (code, pid, sender, followers = [sender], count = 1) => {
+    handlers['new-thread-message']({ channelCode: code, parentId: pid, message: { id: pid + 1, user_id: sender }, followerIds: followers });
+    handlers['thread-updated']({ channelCode: code, parentId: pid, thread: { count, senderId: sender } });
+  };
+  started('general', 10, 2);
+  assert.match(rows.get('general').marks(), /bz-new-threads[^>]*>1</);
+  started('general', 10, 3, [2, 3], 2);
+  assert.match(rows.get('general').marks(), /bz-new-threads[^>]*>1</, 'more replies are not a new thread');
+  started('general', 20, 1);
+  started('general', 30, 2, [1, 2]);
+  assert.match(rows.get('general').marks(), /bz-new-threads[^>]*>1</, 'not yours, and not one on your message');
+  started('forum', 40, 2);
+  assert.doesNotMatch(rows.get('forum').marks(), /bz-new/, 'a reply in a forum is not a thread');
+  started('here', 50, 2);
+  assert.equal(btn.badge(), '1', 'the Threads button counts too');
+  // With this channel's Threads list open, it is seen at once.
+  modal.style.display = 'flex';
+  started('here', 60, 2);
+  assert.equal(btn.badge(), '');
+  assert.equal(JSON.stringify(emitted.pop()), '["bazaar-news-seen",{"code":"here","kind":"thread"}]');
+  // Forum posts.
+  handlers['new-message']({ channelCode: 'forum', message: { id: 70, user_id: 2, content: 'a post' } });
+  handlers['new-message']({ channelCode: 'forum', message: { id: 71, user_id: 1, content: 'mine' } });
+  handlers['new-message']({ channelCode: 'general', message: { id: 72, user_id: 2, content: 'not a forum' } });
+  assert.match(rows.get('forum').marks(), /bz-new-posts[^>]*>1</);
+  assert.doesNotMatch(rows.get('general').marks(), /bz-new-posts/);
+  // Mark as Read clears it.
+  app._bzMarkThreadsRead('forum');
+  assert.doesNotMatch(rows.get('forum').marks(), /bz-new/);
+});
+
+test('the orange badge is wired in and worded', () => {
+  const src = read('public/js/modules/app-bazaar-unread-marks.js');
+  assert.match(src, /getElementById\('threads-toggle-btn'\)\?\.addEventListener\('click'/);
+  assert.match(src, /s\.on\('bazaar-news-seen'/);
+  assert.match(src, /s\.on\('thread-updated'/);
+  const en = JSON.parse(read('public/locales/en.json'));
+  for (const k of ['new_threads_one', 'new_threads_other', 'new_posts_one', 'new_posts_other']) assert.match(en.bazaar_unread[k], /\{\{count\}\}/, k);
 });

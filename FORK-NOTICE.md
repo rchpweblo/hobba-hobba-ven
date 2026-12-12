@@ -708,3 +708,8 @@ pin sync next to upstream's new reaction sync.)
   Dragging Voice Channels by hand makes its new place the saved one.
   Files: `public/js/modules/app-bazaar-section-drag.js`, `public/js/app.js`.
   Test: `test/bazaarSectionDrag.test.js`.
+- **Orange badge for new threads and forum posts (release 63).** After the red mention number, a channel shows an orange number and 🧵 for threads started there since you last opened its Threads list (the 🧵 button in the channel header, which shows the same number), and a forum shows an orange number and 💬 for posts made since you last opened the forum.
+  Hovering says what it counts. Your own threads, threads on your own messages and threads you already follow are left out; muted channels show none; folded categories add theirs up.
+  Opening the list clears it on every device, and so do Mark as Read and Mark everything as read. Nothing from before the release counts.
+  Files: `src/bazaarNewItems.js` (table `bazaar_news_seen`, setting `bazaar_news_baseline`), `src/bazaarUnreadMarks.js`, `src/socketHandlers/bazaarMarkRead.js` (`bazaar-news-seen`), `src/database.js`, `public/js/modules/app-bazaar-unread-marks.js`, `public/locales/en.json`, `public/js/app.js`.
+  Tests: `test/bazaarNewItems.test.js`, `test/bazaarUnreadMarksClient.test.js`, `test/bazaarUnreadMarks.test.js`.

@@ -22,6 +22,7 @@ const { migrateBazaarFerrySync } = require('./bazaarFerrySync');
 const { migrateBazaarStickers } = require('./bazaarStickers');
 const { migrateBazaarBanners } = require('./bazaarBanners');
 const { migrateBazaarMentionIndexes } = require('./bazaarMentionIndexes'); // Bizarre Bazaar fork
+const { migrateBazaarNewItems } = require('./bazaarNewItems'); // Bizarre Bazaar fork
 const { migrateMessageNsfw } = require('./messageNsfw');
 const { convertPermissionThresholds } = require('./permissionThresholds');
 const { migrateBadges } = require('./badges');
@@ -1254,6 +1255,7 @@ function initDatabase() {
   migrateBazaarFerrySync(db);
   migrateBazaarStickers(db); // Bizarre Bazaar fork
   migrateBazaarBanners(db); // Bizarre Bazaar fork
+  migrateBazaarNewItems(db); // Bizarre Bazaar fork: orange new thread / post badge
   migrateBazaarMentionIndexes(db); // Bizarre Bazaar fork: fast @ mentions list
 
   // ── Migration: discord_channel_id on channels (import deduplication) ─────

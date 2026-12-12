@@ -15,6 +15,12 @@
 // folded inside them. The tab title shows the mention count, or a • when
 // something is unread but nothing mentions you.
 //
+// Then, in orange, how many threads (🧵) or forum posts (💬) were started
+// since you last opened the list of them: a forum's posts are the forum
+// itself, a channel's threads are in its Threads list (the 🧵 button in the
+// channel header, which shows the same orange number). Opening that list
+// clears it (src/bazaarNewItems.js keeps when, for every device).
+//
 // "Follow" is Haven's rule: you started the thread, replied in it, or opened
 // it. The server sends the mentions and thread news when you connect
 // (bazaar-unread-marks, src/bazaarUnreadMarks.js); new messages are counted
@@ -32,6 +38,14 @@ const MARK_CSS = `
 .bz-mark-emoji { font-size: 0.75rem; line-height: 1; }
 .bz-marks .bz-mention-count { margin: 0; }
 .bz-marks .bz-mention-count.bz-opens-thread { cursor: pointer; }
+.bz-marks .channel-badge.bz-new-count { background: var(--bz-new-color, #f0883e); color: #fff; margin: 0; white-space: nowrap; }
+.bz-new-count .bz-new-emoji { font-size: 0.625rem; margin-left: 0.125rem; }
+#threads-toggle-btn { position: relative; }
+#threads-toggle-btn .bz-threads-new-badge {
+  position: absolute; bottom: -0.25rem; right: -0.25rem; min-width: 1rem; height: 1rem; padding: 0 0.25rem;
+  border-radius: 999px; background: var(--bz-new-color, #f0883e); color: #fff;
+  font-size: 0.625rem; font-weight: 700; line-height: 1rem; text-align: center; pointer-events: none;
+}
 `;
 
 const mutedCodes = () => {
@@ -46,6 +60,8 @@ _bazaarSetupUnreadMarks() {
   this._bzMarksReady = true;
   if (!this._bzMentionIds) this._bzMentionIds = new Map(); // code -> Set of message ids
   if (!this._bzForumNews) this._bzForumNews = new Map(); // forum post id -> { code, count }
+  if (!this._bzNewItems) this._bzNewItems = new Map(); // code -> { threads, posts } (the orange badge)
+  this._bzFirstReply = new Map(); // parent id -> whether you follow it, from the reply before thread-updated
   if (!document.getElementById('bz-unread-marks-style')) {
     const style = document.createElement('style');
     style.id = 'bz-unread-marks-style';
@@ -67,14 +83,26 @@ _bazaarSetupUnreadMarks() {
     after(name, () => this._bzQueuePaint());
   }
   after('_updateTabTitle', () => this._bzTabTitle());
-  // Opening a channel reads it, and its mentions with it.
-  after('switchChannel', (code) => { if (code) this._bzClearMentions(code); });
+  // Opening a channel reads it, and its mentions with it. A forum is its own
+  // list of posts, so opening it sees the new ones.
+  after('switchChannel', (code) => {
+    if (!code) return;
+    this._bzClearMentions(code);
+    if (this._bzIsForum(code)) this._bzNewsSeen(code, 'post');
+    this._bzPaintThreadsNew();
+  });
+  // The channel's Threads list.
+  document.getElementById('threads-toggle-btn')?.addEventListener('click', () => {
+    if (this.currentChannel) this._bzNewsSeen(this.currentChannel, 'thread');
+  });
 
   const s = this.socket;
   if (!s) return;
   s.on('bazaar-unread-marks', (data) => this._bzTakeMarks(data));
   s.on('new-message', (data) => this._bzOnMessage(data));
   s.on('new-thread-message', (data) => this._bzOnThreadReply(data));
+  s.on('thread-updated', (data) => this._bzOnThreadUpdated(data));
+  s.on('bazaar-news-seen', (data) => data && this._bzNewsSeenHere(data.code, data.kind));
   // Read on another device or tab.
   s.on('channel-read', (data) => data && this._bzClearMentions(data.channelCode, data.messageId));
   s.on('thread-read', (data) => data && this._bzThreadRead(data.parentId));
@@ -97,8 +125,14 @@ _bazaarSetupUnreadMarks() {
       return out;
     };
   }
-  // The current channel's mentions are read once the page is looked at.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) this._bzQueuePaint(); });
+  // The current channel's mentions are read once the page is looked at, and
+  // a forum's new posts.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    const code = this.currentChannel;
+    if (code && this._bzIsForum(code) && this._bzNewItems.get(code)?.posts) this._bzNewsSeen(code, 'post');
+    this._bzQueuePaint();
+  });
 },
 
 // Sent on connect, right after the channel list: every server channel's
@@ -109,6 +143,10 @@ _bzTakeMarks(data) {
   if (!this._threadUnread) this._threadUnread = new Map();
   for (const [code, m] of Object.entries(all)) {
     if (!m) continue;
+    const threads = Math.max(0, Number(m.newThreads) || 0);
+    const posts = Math.max(0, Number(m.newPosts) || 0);
+    if (threads || posts) this._bzNewItems.set(code, { threads, posts });
+    else this._bzNewItems.delete(code);
     const ids = Array.isArray(m.mentions) ? m.mentions.map(Number).filter(Number.isInteger) : [];
     if (ids.length) this._bzMentionIds.set(code, new Set(ids));
     else this._bzMentionIds.delete(code);
@@ -120,7 +158,12 @@ _bzTakeMarks(data) {
       store.set(id, m.forum ? { code, count: n.count } : { code, count: n.count, followed: true });
     }
   }
+  // The forum on screen is seen already: on a reload or reconnect these
+  // counts come after switchChannel told the server so.
+  const here = this.currentChannel;
+  if (here && !document.hidden && this._bzIsForum(here) && this._bzNewItems.get(here)?.posts) this._bzNewsSeen(here, 'post');
   this._bzQueuePaint();
+  this._bzPaintThreadsNew();
 },
 
 _bzServerChannel(code) {
@@ -135,6 +178,11 @@ _bzOnMessage(data) {
   const code = data && data.channelCode;
   if (!msg || !code || !this.user || msg.user_id === this.user.id) return;
   if (!this._bzServerChannel(code)) return;
+  // A new forum post: seen if you are looking at the forum.
+  if (this._bzIsForum(code) && !msg.thread_id) {
+    if (code === this.currentChannel && !document.hidden) this._bzNewsSeen(code, 'post');
+    else this._bzAddNew(code, 'posts');
+  }
   if (code === this.currentChannel && !document.hidden) return;
   if (!this._mentionsIsForMe?.(msg)) return;
   const id = Number(msg.id);
@@ -146,6 +194,12 @@ _bzOnMessage(data) {
 
 _bzOnThreadReply(data) {
   const msg = data && data.message;
+  // Who follows it, for the thread-updated that comes next (a new thread?).
+  const pid = Number(data && data.parentId);
+  if (msg && this.user && Number.isInteger(pid)) {
+    this._bzFirstReply.set(pid, Array.isArray(data.followerIds) && data.followerIds.includes(this.user.id));
+    if (this._bzFirstReply.size > 200) this._bzFirstReply.delete(this._bzFirstReply.keys().next().value);
+  }
   if (!msg || !this.user || msg.user_id === this.user.id) return;
   const code = data.channelCode;
   const parentId = Number(data.parentId);
@@ -164,6 +218,69 @@ _bzOnThreadReply(data) {
     this._recordThreadMention?.(code, parentId, msg);
   }
   this._bzQueuePaint();
+},
+
+// A thread's first reply starts it: a new thread in that channel, unless it
+// is yours, on your message, or one you follow, or its Threads list is open.
+_bzOnThreadUpdated(data) {
+  const code = data && data.channelCode;
+  const pid = Number(data && data.parentId);
+  const th = data && data.thread;
+  const followed = this._bzFirstReply.get(pid);
+  this._bzFirstReply.delete(pid);
+  if (!th || th.count !== 1 || !this.user || th.senderId === this.user.id) return;
+  if (!this._bzServerChannel(code) || this._bzIsForum(code) || followed) return;
+  const list = document.getElementById('threads-list-modal');
+  if (code === this.currentChannel && list && list.style.display !== 'none' && !document.hidden) {
+    this._bzNewsSeen(code, 'thread');
+    return;
+  }
+  this._bzAddNew(code, 'threads');
+},
+
+_bzIsForum(code) {
+  return !!this._bzServerChannel(code)?.is_forum;
+},
+
+_bzAddNew(code, field) {
+  const e = this._bzNewItems.get(code) || { threads: 0, posts: 0 };
+  e[field] = Math.min(99, e[field] + 1);
+  this._bzNewItems.set(code, e);
+  this._bzQueuePaint();
+  if (field === 'threads' && code === this.currentChannel) this._bzPaintThreadsNew();
+},
+
+// The list was opened here: tell the server (and so every device).
+_bzNewsSeen(code, kind) {
+  if (!code) return;
+  this.socket?.emit?.('bazaar-news-seen', { code, kind });
+  this._bzNewsSeenHere(code, kind);
+},
+
+_bzNewsSeenHere(code, kind) {
+  const e = this._bzNewItems.get(code);
+  if (!e) return;
+  e[kind === 'post' ? 'posts' : 'threads'] = 0;
+  if (!e.threads && !e.posts) this._bzNewItems.delete(code);
+  this._bzQueuePaint();
+  this._bzPaintThreadsNew();
+},
+
+// The orange number on the channel header's Threads button.
+_bzPaintThreadsNew() {
+  const btn = document.getElementById('threads-toggle-btn');
+  if (!btn) return;
+  const code = this.currentChannel;
+  const n = (code && !mutedCodes().has(code) && this._bzNewItems.get(code)?.threads) || 0;
+  let badge = btn.querySelector('.bz-threads-new-badge');
+  if (!n) { badge?.remove(); return; }
+  if (!badge) {
+    badge = document.createElement('span');
+    badge.className = 'bz-threads-new-badge';
+    btn.appendChild(badge);
+  }
+  badge.textContent = n > 9 ? '9+' : String(n);
+  badge.title = t(n === 1 ? 'bazaar_unread.new_threads_one' : 'bazaar_unread.new_threads_other', { count: n });
 },
 
 _bzThreadRead(parentId) {
@@ -195,6 +312,8 @@ _bzThreadsReadHere(codes) {
   const want = codes ? new Set(codes) : null;
   const hit = (c) => !!c && (!want || want.has(c));
   for (const c of [...this._bzMentionIds.keys()]) if (hit(c)) this._bzMentionIds.delete(c);
+  for (const c of [...this._bzNewItems.keys()]) if (hit(c)) this._bzNewItems.delete(c);
+  this._bzPaintThreadsNew();
   for (const [id, e] of [...this._bzForumNews]) if (hit(e.code)) this._bzForumNews.delete(id);
   for (const [id, e] of [...(this._threadUnread || new Map())]) {
     if (!hit(e.code)) continue;
@@ -220,20 +339,22 @@ _bzThreadsReadHere(codes) {
 _bzHasMarks(code) {
   if (!code || !this._bzMentionIds) return false;
   const st = this._bzState(code, new Set());
-  return st.unread || st.mentions > 0;
+  return st.unread || st.mentions > 0 || st.newThreads > 0 || st.newPosts > 0;
 },
 
-// What one channel has: { mentions, unread, thread, forum } (muted: only mentions).
+// What one channel has: { mentions, unread, thread, forum, newThreads,
+// newPosts } (muted: only mentions).
 _bzState(code, muted) {
   if (code === this.currentChannel && !document.hidden) this._bzMentionIds.delete(code);
   const mentions = (this._bzMentionIds.get(code)?.size || 0) + (((this._threadMentions || {})[code]) || []).length;
-  if (muted.has(code)) return { mentions, unread: false, thread: false, forum: false };
+  if (muted.has(code)) return { mentions, unread: false, thread: false, forum: false, newThreads: 0, newPosts: 0 };
+  const fresh = this._bzNewItems.get(code) || { threads: 0, posts: 0 };
   let thread = false;
   for (const e of (this._threadUnread || new Map()).values()) if (e.code === code && e.followed && e.count > 0) { thread = true; break; }
   let forum = false;
   for (const e of this._bzForumNews.values()) if (e.code === code && e.count > 0) { forum = true; break; }
   const main = (this.unreadCounts?.[code] || 0) > 0 || (this.forumUnread?.[code] || 0) > 0;
-  return { mentions, unread: main || thread || forum, thread, forum };
+  return { mentions, unread: main || thread || forum, thread, forum, newThreads: fresh.threads, newPosts: fresh.posts };
 },
 
 _bzMerge(states) {
@@ -242,16 +363,25 @@ _bzMerge(states) {
     unread: a.unread || b.unread,
     thread: a.thread || b.thread,
     forum: a.forum || b.forum,
-  }), { mentions: 0, unread: false, thread: false, forum: false });
+    newThreads: a.newThreads + (b.newThreads || 0),
+    newPosts: a.newPosts + (b.newPosts || 0),
+  }), { mentions: 0, unread: false, thread: false, forum: false, newThreads: 0, newPosts: 0 });
 },
 
 _bzMarksHtml(st, opensThread) {
-  // The red number first (the user's choice), then the dot, 🧵 and 💬.
+  // The red number first (the user's choice), then the orange new threads
+  // and posts, then the dot, 🧵 and 💬.
   let html = '';
   if (st.mentions > 0) {
     const title = t(st.mentions === 1 ? 'bazaar_unread.mentions_one' : 'bazaar_unread.mentions_other', { count: st.mentions });
     html += `<span class="channel-badge bz-mention-count${opensThread ? ' bz-opens-thread' : ''}" title="${this._escapeHtml(title)}">${st.mentions > 99 ? '99+' : st.mentions}</span>`;
   }
+  const fresh = (n, kind, emoji) => {
+    if (!(n > 0)) return '';
+    const title = t(`bazaar_unread.new_${kind}_${n === 1 ? 'one' : 'other'}`, { count: n });
+    return `<span class="channel-badge bz-new-count bz-new-${kind}" title="${this._escapeHtml(title)}">${n > 99 ? '99+' : n}<span class="bz-new-emoji">${emoji}</span></span>`;
+  };
+  html += fresh(st.newThreads, 'threads', '🧵') + fresh(st.newPosts, 'posts', '💬');
   if (st.unread) html += `<span class="bz-mark-dot" title="${this._escapeHtml(t('bazaar_unread.unread'))}"></span>`;
   if (st.thread) html += `<span class="bz-mark-emoji bz-mark-thread" title="${this._escapeHtml(t('bazaar_unread.thread'))}">🧵</span>`;
   if (st.forum) html += `<span class="bz-mark-emoji bz-mark-forum" title="${this._escapeHtml(t('bazaar_unread.forum'))}">💬</span>`;

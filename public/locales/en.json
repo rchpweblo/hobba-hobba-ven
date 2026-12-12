@@ -5259,7 +5259,11 @@
     "thread": "New replies in a thread you follow",
     "forum": "New replies in a forum post you're in",
     "mentions_one": "{{count}} mention of you",
-    "mentions_other": "{{count}} mentions of you"
+    "mentions_other": "{{count}} mentions of you",
+    "new_threads_one": "{{count}} new thread since you last opened the Threads list",
+    "new_threads_other": "{{count}} new threads since you last opened the Threads list",
+    "new_posts_one": "{{count}} new post since you last opened this forum",
+    "new_posts_other": "{{count}} new posts since you last opened this forum"
   },
   "bazaar_members": {
     "title": "Members",

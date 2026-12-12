@@ -113,7 +113,7 @@ test('thread news: threads you opened, replied in or started, with replies from 
   assert.deepEqual(Object.keys(sent.channels), ['abc', 'frm'], 'DMs keep their counts');
   assert.deepEqual(sent.channels.abc.mentions, [3]);
   assert.equal(sent.channels.abc.news.length, 2);
-  assert.deepEqual(sent.channels.frm, { mentions: [], news: [], forum: true });
+  assert.deepEqual(sent.channels.frm, { mentions: [], news: [], forum: true, newThreads: 0, newPosts: 0 });
 });
 
 test('the list made on connect carries the marks', () => {

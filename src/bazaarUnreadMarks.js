@@ -132,12 +132,15 @@ function marksFor(db, userId, channels) {
   const out = { channels: {} };
   if (!Array.isArray(channels)) return out;
   const news = newsByChannel(db, userId);
+  const fresh = require('./bazaarNewItems').newItemsByChannel(db, userId); // the orange badge
   for (const ch of channels) {
     if (!ch || ch.is_dm || !ch.code) continue;
     out.channels[ch.code] = {
       mentions: Array.isArray(ch.unreadMentionIds) ? ch.unreadMentionIds : [],
       news: news.get(ch.id) || [],
       forum: !!ch.is_forum,
+      newThreads: fresh.get(ch.id)?.threads || 0,
+      newPosts: fresh.get(ch.id)?.posts || 0,
     };
   }
   return out;
