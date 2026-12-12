@@ -96,11 +96,12 @@ function page() {
 const order = (dom) => [dom.box, dom.right].map(d => d.children.filter(c => c.dataset.bzSec).map(c => c.dataset.bzSec).join(',')).join(' | ');
 const KEY = 'haven_bz_sidebar_sections';
 
-function load(dom, { stored = {}, narrow = false } = {}) {
+function load(dom, { stored = {}, narrow = false, braid = false } = {}) {
   const listeners = {};
   const body = new El('body');
   const document = {
     body, head: { appendChild() {} },
+    documentElement: { getAttribute: (a) => (a === 'data-braid-layout' && braid ? '1' : null) },
     getElementById: (id) => dom.ids[id] || body.children.find(c => c.id === id) || null,
     createElement: (tag) => new El(tag),
     addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
@@ -243,4 +244,18 @@ test('the module is wired in after Haven\'s layout mode, and the moved sections 
   const menus = read('public/js/modules/app-bazaar-sidebar-menus.js');
   assert.match(menus, /\.sidebar \.sidebar-section, #right-sidebar > \.sidebar-section \{ padding: 0\.4rem 0\.75rem; \}/);
   assert.match(menus, /#right-sidebar > \.sidebar-split \.channel-section \{ padding/);
+});
+
+test('Braid Layout hides the right sidebar, so there each section stays on its own side', () => {
+  const layout = JSON.stringify({ left: ['members', 'channels'], right: ['events', 'voice'] });
+  const dom = page();
+  const { listeners } = load(dom, { stored: { [KEY]: layout }, braid: true });
+  assert.equal(order(dom), 'game-servers,join,create,channels,events | members,voice');
+  dom.box.listeners.pointerdown({ button: 0, clientX: 100, clientY: 20, target: dom.events.name });
+  assert.equal((listeners.pointermove || []).length, 0, 'no dragging under Braid');
+});
+
+test('every section after the first has a top line, so the one under Channels gets one', () => {
+  const src = read('public/js/modules/app-bazaar-section-drag.js');
+  assert.match(src, /html:not\(\[data-braid-layout="1"\]\) \[data-bz-sec\] ~ \[data-bz-sec\] \{ border-top: 1px solid var\(--border\); margin-top: -1px; \}/);
 });

@@ -14,8 +14,13 @@
 //
 // The arrangement is kept in this browser (haven_bz_sidebar_sections). On
 // narrow screens (900px and under) the right sidebar is a slide-out drawer,
-// so there every section shows on its own side, in the saved order, and
-// dragging is off. Haven's "reset layout" puts everything back.
+// and the Braid Layout plugin hides it, so there every section shows on its
+// own side, in the saved order, and dragging is off. Haven's "reset layout"
+// puts everything back.
+//
+// Every section after the first draws a line on its top edge, over the one
+// above's bottom line: Channels has none, so without it whatever sits under
+// Channels (Members, with its fold tab hanging from that edge) had no line.
 
 const KEY = 'haven_bz_sidebar_sections';
 const NARROW = '(max-width: 900px)';
@@ -26,6 +31,7 @@ const DRAG_CSS = `
 [data-bz-sec] > .channel-section > .section-label,
 [data-bz-sec] > .panel > .voice-panel-header,
 [data-bz-sec] > .panel > .panel-title { touch-action: pan-x; }
+html:not([data-braid-layout="1"]) [data-bz-sec] ~ [data-bz-sec] { border-top: 1px solid var(--border); margin-top: -1px; }
 .bz-sec-dragging { opacity: 0.45; }
 body.bz-sec-drag-on, body.bz-sec-drag-on * { cursor: grabbing !important; user-select: none !important; }
 #bz-sec-drop-line { position: fixed; height: 3px; border-radius: 2px; background: var(--accent);
@@ -71,13 +77,29 @@ _bzSetupSectionDrag() {
     const mq = window.matchMedia(NARROW);
     mq.addEventListener?.('change', () => this._bzApplySectionLayout());
   } catch { /* no media queries: wide */ }
+  // Braid Layout turning on or off.
+  if (typeof MutationObserver === 'function') {
+    let braid = this._bzBraid();
+    new MutationObserver(() => {
+      if (this._bzBraid() === braid) return;
+      braid = this._bzBraid();
+      this._bzApplySectionLayout();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-braid-layout'] });
+  }
 },
 
 _bzDock(side) {
   return document.getElementById(side === 'left' ? 'sidebar-mod-container' : 'right-sidebar');
 },
 
+_bzBraid() {
+  return document.documentElement?.getAttribute?.('data-braid-layout') === '1';
+},
+
+// Each section kept on its own side: narrow screens, and Braid Layout, which
+// hides the right sidebar.
 _bzNarrow() {
+  if (this._bzBraid()) return true;
   try { return !!window.matchMedia(NARROW).matches; } catch { return false; }
 },
 

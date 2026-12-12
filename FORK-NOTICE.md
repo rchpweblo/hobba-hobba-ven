@@ -680,3 +680,10 @@ pin sync next to upstream's new reaction sync.)
   `app-bazaar-voice-channels.js`, `app-bazaar-sidebar-menus.js`, `public/js/app.js`.
   Tests: `test/bazaarSectionDrag.test.js`, `test/bazaarMembersFoldClient.test.js`,
   `test/bazaarVoiceChannels.test.js`, `test/bazaarSidebarMenus.test.js`.
+- **A line above every moved section; Braid keeps sections home.** Channels draws no line under
+  itself, so a section dragged under it (Members, whose fold tab hangs from that edge) had no top
+  line. Every section after the first now draws one over the line above it. The Braid Layout plugin
+  hides the right sidebar, so while it is on, every section shows on its own side (as on narrow
+  screens) and dragging is off; turning Braid off brings the arrangement back.
+  Files: `public/js/modules/app-bazaar-section-drag.js`, `public/js/app.js`.
+  Test: `test/bazaarSectionDrag.test.js`.
