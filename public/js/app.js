@@ -84,6 +84,7 @@ import BazaarSaveFormatMethods from './modules/app-bazaar-save-formats.js?v=baza
 import BazaarComposerSideMethods from './modules/app-bazaar-composer-side.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarDiscordRefMethods from './modules/app-bazaar-discord-refs.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarVoiceBubbleMethods from './modules/app-bazaar-voice-bubble.js?v=bazaar-4'; // Bizarre Bazaar fork
+import BazaarSidebarMenuMethods from './modules/app-bazaar-sidebar-menus.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarVoiceChannelMethods from './modules/app-bazaar-voice-channels.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarThreadPageMethods from './modules/app-bazaar-thread-pages.js?v=bazaar-4'; // Bizarre Bazaar fork
 import BazaarThreadPinMethods from './modules/app-bazaar-thread-pins.js?v=bazaar-2'; // Bizarre Bazaar fork
@@ -517,6 +518,7 @@ class HavenApp {
     this._bazaarSetupGameServers(); // Bizarre Bazaar fork
     this._bzSetupVoiceChannels(); // Bizarre Bazaar fork: before the first channel list is drawn
     this._bazaarSetupVoiceBubble(); // Bizarre Bazaar fork
+    this._bzSetupSidebarMenus(); // Bizarre Bazaar fork: sidebar menus on top
     this._bazaarSetupThreadPins(); // Bizarre Bazaar fork
     this._bazaarSetupBanners(); // Bizarre Bazaar fork
     this._bazaarSetupThreadMenu(); // Bizarre Bazaar fork
@@ -700,6 +702,7 @@ Object.assign(HavenApp.prototype,
   BazaarComposerSideMethods,
   BazaarDiscordRefMethods,
   BazaarVoiceBubbleMethods,
+  BazaarSidebarMenuMethods,
   BazaarThreadPageMethods,
   BazaarThreadPinMethods,
   BazaarBannerMethods,

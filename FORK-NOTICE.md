@@ -638,3 +638,11 @@ pin sync next to upstream's new reaction sync.)
   Files: `src/socketHandlers/index.js`, `public/js/modules/app-socket-channels.js`,
   `public/js/modules/app-bazaar-voice-channels.js`, `public/js/app.js`.
   Test: `test/bazaarVoiceChannels.test.js`.
+- **Sidebar menus on top.** A voice user's menu (volume, mute, kick) and the channel list's + menu
+  sat on a lower layer than a forum topic or thread open in the side panel and the message box, so
+  they opened behind them. The status menu (Set status, custom status, activity sharing) was built
+  inside the user bar, so it was drawn in the left sidebar's own layer, and typing in its box could
+  slide the whole sidebar sideways. Those menus now sit above the side panel (under profile cards),
+  and the status menu is moved out to the page when it opens.
+  Files: `public/js/modules/app-bazaar-sidebar-menus.js` (new), `public/js/app.js`.
+  Test: `test/bazaarSidebarMenus.test.js`.
