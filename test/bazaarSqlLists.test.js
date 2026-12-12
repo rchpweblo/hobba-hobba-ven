@@ -9,7 +9,7 @@
 // left in the server was checked on 2026-11-18 and is bounded: a page of
 // history (100 at most), a client selection capped at 500 or less, the
 // newest 1,000 replies of a topic, the users, roles or channels of the server,
-// or a fixed set of setting keys. A few are subqueries with no parameters.
+// a fixed set of setting keys, or the people in one voice room. A few are subqueries with no parameters.
 //
 // This test counts them per file. A new one (from upstream or from us) fails
 // it: check what bounds that list, then raise the count here, or bind it
@@ -44,7 +44,7 @@ const ALLOWED = {
   'src/socketHandlers/channelList.js': 7,
   'src/socketHandlers/channels.js': 3,
   'src/socketHandlers/groupE2E.js': 4,
-  'src/socketHandlers/index.js': 2,
+  'src/socketHandlers/index.js': 3, // + voiceAvatars: the people in one voice room
   'src/socketHandlers/messages.js': 19,
   'src/socketHandlers/moderation.js': 1,
   'src/socketHandlers/permissions.js': 4,

@@ -631,3 +631,10 @@ pin sync next to upstream's new reaction sync.)
   back when something moves it; the lists that do scroll keep their place.
   Files: `public/js/modules/app-bazaar-voice-bubble.js`, `public/js/app.js`.
   Test: `test/bazaarVoiceBubble.test.js`.
+- **Pictures for everyone in voice.** Someone in a voice channel showed only a letter until you
+  joined (or viewed) that channel: the sidebar took pictures from the online list, which covers only
+  the channel you are in. The server now sends each person's profile picture with the voice lists
+  (the live update and the list sent on reconnect), and the sidebar uses it.
+  Files: `src/socketHandlers/index.js`, `public/js/modules/app-socket-channels.js`,
+  `public/js/modules/app-bazaar-voice-channels.js`, `public/js/app.js`.
+  Test: `test/bazaarVoiceChannels.test.js`.

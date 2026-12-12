@@ -223,6 +223,10 @@ test('people in voice show their profile picture, once', () => {
   const ann = row(1, 'Ann');
   const bob = row(2, 'bob');
   const cy = row(3, 'cy');
+  // In a voice channel you are not viewing: not in the online list, but the
+  // voice list carries the picture (server: voiceAvatars).
+  const dee = row(4, 'Dee');
+  p.app.voiceChannelUsers = { aaaa0001: [{ id: 4, username: 'Dee', avatar: '/uploads/dee.png' }] };
   p.app._lastOnlineUsers = [{ id: 1, username: 'Ann', avatar: '/uploads/ann.png' }, { id: 3, username: 'cy' }];
   p.app.user = { id: 2, username: 'bob', avatar: '/uploads/bob.png' };   // yourself, from your own account
   p.app._getUserColor = () => 'rgb(1, 2, 3)';
@@ -238,6 +242,8 @@ test('people in voice show their profile picture, once', () => {
   assert.equal(ann.children[0].tagName, 'IMG');
   assert.equal(ann.children[0].src, '/uploads/ann.png');
   assert.equal(bob.children[0].src, '/uploads/bob.png');
+  assert.equal(dee.children[0].tagName, 'IMG', 'picture from the voice list');
+  assert.equal(dee.children[0].src, '/uploads/dee.png');
   assert.equal(cy.children[0].tagName, 'SPAN', 'no picture: a coloured initial');
   assert.equal(cy.children[0].textContent, 'C');
   assert.equal(cy.children[0].style.backgroundColor, 'rgb(1, 2, 3)');
@@ -373,4 +379,12 @@ test('wiring: one renderer for both lists, both lists draggable, loaded before t
   const en = JSON.parse(read('public/locales/en.json'));
   assert.equal(en.bazaar_voice_channels.title, 'Voice Channels');
   assert.equal(en.bazaar_voice_channels.create_title, 'Create Voice Channel');
+});
+
+test('the server sends each picture with the voice lists', () => {
+  const index = read('src/socketHandlers/index.js');
+  assert.match(index, /function voiceAvatars\(ids\)/);
+  assert.equal((index.match(/avatar: faces\.get\(u\.id\) \|\| null/g) || []).length, 2, 'the live update and the list sent on reconnect');
+  assert.match(index, /avatar: u\.avatar, \/\/ Bizarre Bazaar fork/);
+  assert.match(read('public/js/modules/app-socket-channels.js'), /avatar: u\.avatar \|\| null \/\/ Bizarre Bazaar fork/);
 });

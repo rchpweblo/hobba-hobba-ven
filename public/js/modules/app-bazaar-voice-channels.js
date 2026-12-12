@@ -165,6 +165,12 @@ _bzChannelLists() {
 // and the badges the roster had.
 _bzVoiceUserFaces() {
   const online = new Map((this._lastOnlineUsers || []).map(u => [u.id, u]));
+  // The voice lists carry each picture too, for people in a channel you are
+  // not viewing (the online list covers only the one you are in).
+  const voiceFaces = new Map();
+  for (const list of Object.values(this.voiceChannelUsers || {})) {
+    for (const u of (Array.isArray(list) ? list : [])) if (u && u.avatar) voiceFaces.set(u.id, u.avatar);
+  }
   const streams = this._streamInfo || [];
   const sharers = this.voice?.screenSharers;
   const cams = this.voice?.webcamUsers;
@@ -178,10 +184,11 @@ _bzVoiceUserFaces() {
     this._bzVoiceUserName(row, id);
     const info = online.get(id) || (this.user && id === this.user.id ? this.user : {}) || {};
     const name = info.displayName || info.username || row.dataset.username || '?';
+    const avatar = info.avatar || voiceFaces.get(id);
     let face;
-    if (info.avatar) {
+    if (avatar) {
       face = document.createElement('img');
-      face.src = info.avatar;
+      face.src = avatar;
       face.alt = '';
       face.loading = 'lazy';
       face.addEventListener('error', () => face.replaceWith(this._bzInitialFace(name)), { once: true });

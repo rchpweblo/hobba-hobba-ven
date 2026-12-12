@@ -756,7 +756,8 @@ _listenPresenceAndVoice() {
     const usersForSidebar = users.map(u => ({
       id: u.id, username: u.username,
       isMuted: !!u.isMuted, isDeafened: !!u.isDeafened,
-      isBot: !!u.isBot, isListening: !!u.isListening
+      isBot: !!u.isBot, isListening: !!u.isListening,
+      avatar: u.avatar || null // Bizarre Bazaar fork: the picture by their name
     }));
     const skipEmptyWipe = usersForSidebar.length === 0 && isInVoice &&
       Array.isArray(this.voiceChannelUsers?.[data.channelCode]) &&
@@ -805,7 +806,8 @@ _listenPresenceAndVoice() {
         id: myId,
         username: (this.user.displayName || this.user.username),
         isMuted: !!(this.voice && this.voice.isMuted),
-        isDeafened: !!(this.voice && this.voice.isDeafened)
+        isDeafened: !!(this.voice && this.voice.isDeafened),
+        avatar: this.user.avatar || null // Bizarre Bazaar fork
       }, ...usersList];
       count = count + 1;
     }

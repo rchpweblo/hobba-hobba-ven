@@ -689,6 +689,20 @@ function setupSocketHandlers(io, db, opts = {}) {
     return new Set(rows.filter(r => admin || r.is_dm || roleGateAllows(userId, r)).map(r => r.code));
   }
 
+  // Bizarre Bazaar fork: each person's profile picture travels with the voice
+  // lists, so the sidebar can show it for people in a channel you are not
+  // viewing (the online list only covers the channel you are in).
+  function voiceAvatars(ids) {
+    const out = new Map();
+    const list = [...new Set(ids)].filter(Number.isInteger);
+    if (!list.length) return out;
+    try {
+      db.prepare(`SELECT id, avatar FROM users WHERE id IN (${list.map(() => '?').join(',')})`)
+        .all(...list).forEach(r => { if (r.avatar) out.set(r.id, r.avatar); });
+    } catch { /* pictures are cosmetic: names still show */ }
+    return out;
+  }
+
   // ── broadcastVoiceUsers ─────────────────────────────────
   function broadcastVoiceUsers(code) {
     pruneStaleVoiceUsers(code);
@@ -698,6 +712,7 @@ function setupSocketHandlers(io, db, opts = {}) {
     const channel = db.prepare('SELECT id FROM channels WHERE code = ?').get(code);
     const channelId = channel ? channel.id : null;
     const room = voiceUsers.get(code);
+    const faces = room ? voiceAvatars(Array.from(room.values()).map(u => u.id)) : new Map(); // Bizarre Bazaar fork
     const users = room
       ? Array.from(room.values()).map(u => {
           const role = getUserHighestRole(u.id, channelId);
@@ -712,7 +727,8 @@ function setupSocketHandlers(io, db, opts = {}) {
             roleName: role ? role.name : null,
             roles,
             isMuted: u.isMuted || false, isDeafened: u.isDeafened || false,
-            isBot: !!u.isBot, isListening: !!u.isListening
+            isBot: !!u.isBot, isListening: !!u.isListening,
+            avatar: faces.get(u.id) || null, // Bizarre Bazaar fork
           };
         })
       : [];
@@ -725,7 +741,8 @@ function setupSocketHandlers(io, db, opts = {}) {
       users: users.map(u => ({
         id: u.id, username: u.username,
         isMuted: u.isMuted || false, isDeafened: u.isDeafened || false,
-        isBot: !!u.isBot, isListening: !!u.isListening
+        isBot: !!u.isBot, isListening: !!u.isListening,
+        avatar: u.avatar, // Bizarre Bazaar fork
       }))
     });
     dmCalls.sync(code);
@@ -2335,10 +2352,12 @@ function setupSocketHandlers(io, db, opts = {}) {
       if (!_visibleVoice.has(code)) continue;
       const room = voiceUsers.get(code);
       if (room && room.size > 0) {
+        const faces = voiceAvatars(Array.from(room.values()).map(u => u.id)); // Bizarre Bazaar fork
         const users = Array.from(room.values()).map(u => ({
           id: u.id, username: u.username,
           isMuted: u.isMuted || false, isDeafened: u.isDeafened || false,
-          isBot: !!u.isBot, isListening: !!u.isListening
+          isBot: !!u.isBot, isListening: !!u.isListening,
+          avatar: faces.get(u.id) || null, // Bizarre Bazaar fork
         }));
         socket.emit('voice-count-update', { code, count: room.size, users });
       } else {
