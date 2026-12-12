@@ -713,3 +713,6 @@ pin sync next to upstream's new reaction sync.)
   Opening the list clears it on every device, and so do Mark as Read and Mark everything as read. Nothing from before the release counts.
   Files: `src/bazaarNewItems.js` (table `bazaar_news_seen`, setting `bazaar_news_baseline`), `src/bazaarUnreadMarks.js`, `src/socketHandlers/bazaarMarkRead.js` (`bazaar-news-seen`), `src/database.js`, `public/js/modules/app-bazaar-unread-marks.js`, `public/locales/en.json`, `public/js/app.js`.
   Tests: `test/bazaarNewItems.test.js`, `test/bazaarUnreadMarksClient.test.js`, `test/bazaarUnreadMarks.test.js`.
+- **Links in angle brackets get no preview (release 64).** As in Discord, a link written as `<https://…>` shows as a plain clickable link: the brackets go, and it gets no preview card, video player or inline picture. In standard Markdown the same brackets already mean "just a link". A bare link still gets its preview as before, and Discord messages relayed in with the brackets now look the way they did on Discord.
+  Files: `public/js/modules/app-message-content.js`, `public/js/modules/app-link-previews.js`, `public/js/modules/app-search.js`, `public/js/app.js`.
+  Test: `test/bazaarNoEmbedLinks.test.js`.

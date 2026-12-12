@@ -244,6 +244,8 @@ _fetchLinkPreviews(containerEl) {
     // the one link it owns, then re-runs this pass. Channel/DM views never set
     // the attribute, so their behaviour is unchanged. (search-overhaul phase 3)
     if (link.dataset.embedDeferred) return;
+    // Bizarre Bazaar fork: written as <https://…>, so no preview (app-message-content.js).
+    if (link.dataset.noEmbed) return;
     // Skip image URLs (already rendered inline) and internal URLs
     if (/\.(jpg|jpeg|png|gif|webp)(\?.*)?$/i.test(url)) return;
     if (/^https:\/\/media\d*\.giphy\.com\//i.test(url)) return;

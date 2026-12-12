@@ -750,6 +750,7 @@ _searchDeferEmbeds(item) {
     if (/^https:\/\/media\d*\.giphy\.com\//i.test(url)) return;
     if (/^https:\/\/(media|c)\.tenor\.com\//i.test(url)) return;
     if (url.startsWith(window.location.origin)) return;
+    if (link.dataset.noEmbed) return; // Bizarre Bazaar fork: <https://…> has no preview
     if (link.nextElementSibling && link.nextElementSibling.classList.contains('search-load-embed')) return;
     link.dataset.embedDeferred = '1';
     const btn = document.createElement('button');

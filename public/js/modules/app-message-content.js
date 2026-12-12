@@ -367,6 +367,17 @@ _formatContent(str, opts) {
   // Auto-link URLs (and render image URLs as inline images)
   // Use placeholders to prevent @mention regex from matching inside URLs
   const autoLinks = [];
+  // Bizarre Bazaar fork: <https://…> is a plain link with no preview card or
+  // inline picture, as in Discord (in Markdown it is an autolink: the
+  // brackets go, the link stays). The text is escaped by now, so the
+  // brackets read &lt; and &gt;.
+  html = html.replace(/&lt;(https?:\/\/[^\s<>]+?)&gt;/gi, (full, url) => {
+    const safeUrl = this._rawHttpUrl(url);
+    if (!safeUrl) return full;
+    const idx = autoLinks.length;
+    autoLinks.push(`<a href="${this._escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer nofollow" data-no-embed="true">${this._escapeHtml(safeUrl)}</a>`);
+    return ph('AUTOLINK', idx);
+  });
   html = html.replace(
     /\bhttps?:\/\/[a-zA-Z0-9\-._~:/?#\[\]@!$&()*+,;=%]+/g,
     (url) => {
