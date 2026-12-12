@@ -143,4 +143,38 @@ function marksFor(db, userId, channels) {
   return out;
 }
 
-module.exports = { mentionsQuery, extraMentionNames, newsByChannel, marksFor, myRoleNames, registerMentionFunction };
+// "Mark as Read" on a channel and "Mark everything as read" only moved the
+// channel's own read position, so 🧵 and 💬 came back on the next connect.
+// This moves the threads too: every thread you follow (the same set
+// newsByChannel counts) goes to its latest reply. Threads you do not follow
+// get no row, since a row would make you follow them. `code` is one channel,
+// or null for every channel you are in. Returns the codes it covered.
+function markThreadsRead(db, userId, { code = null, isAdmin = false } = {}) {
+  if (!Number.isInteger(userId) || userId <= 0) return [];
+  if (code !== null && (typeof code !== 'string' || !/^[a-f0-9]{8}$/i.test(code))) return [];
+  const scope = code === null
+    ? 'EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = @u)'
+    : 'c.code = @code AND (@admin = 1 OR EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = @u))';
+  const params = { u: userId, ...(code === null ? {} : { code, admin: isAdmin ? 1 : 0 }) };
+  const channels = db.prepare(`SELECT c.code FROM channels c WHERE COALESCE(c.is_dm, 0) = 0 AND ${scope}`)
+    .all(params).map(r => r.code);
+  if (!channels.length) return [];
+  db.prepare(`
+    WITH mine AS (
+      SELECT tr.thread_id AS id FROM thread_reads tr WHERE tr.user_id = @u
+      UNION
+      SELECT p.id FROM messages p
+      WHERE p.user_id = @u AND p.thread_id IS NULL
+        AND EXISTS (SELECT 1 FROM messages r WHERE r.thread_id = p.id)
+    )
+    INSERT INTO thread_reads (user_id, thread_id, last_read_reply_id)
+    SELECT @u, p.id, COALESCE((SELECT MAX(r.id) FROM messages r WHERE r.thread_id = p.id), 0)
+    FROM mine JOIN messages p ON p.id = mine.id JOIN channels c ON c.id = p.channel_id
+    WHERE p.thread_id IS NULL AND COALESCE(c.is_dm, 0) = 0 AND ${scope}
+    ON CONFLICT(user_id, thread_id) DO UPDATE SET
+      last_read_reply_id = MAX(thread_reads.last_read_reply_id, excluded.last_read_reply_id)
+  `).run(params);
+  return channels;
+}
+
+module.exports = { mentionsQuery, extraMentionNames, newsByChannel, marksFor, markThreadsRead, myRoleNames, registerMentionFunction };

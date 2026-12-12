@@ -129,6 +129,8 @@ _bindChannelMenu() {
       this.socket.emit('mark-forum-read', { code });
       this._forumMarkAllRead?.(code);
     }
+    // Bizarre Bazaar fork: its threads and forum posts too (app-bazaar-unread-marks.js).
+    this._bzMarkThreadsRead?.(code);
   });
   // Mute channel toggle
   document.querySelector('#channel-ctx-menu [data-action="mute"]')?.addEventListener('click', () => {

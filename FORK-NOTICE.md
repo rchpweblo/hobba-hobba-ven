@@ -610,3 +610,17 @@ pin sync next to upstream's new reaction sync.)
   `public/js/modules/app-bazaar-create-channel.js`, `plugins/ChromeLayout.plugin.js`,
   `public/js/app.js`, `public/locales/en.json`.
   Tests: `test/bazaarVoiceChannels.test.js`, `test/bazaarCreateChannel.test.js`.
+- **Mark as Read reads threads and forum posts too.** "Mark as Read" on a channel, "Mark everything
+  as read" and a forum's "Mark all read" only moved the channel's own read position, so the
+  sidebar's 🧵 and 💬 and the red number for thread mentions stayed on, and the 🧵 came back after a
+  reload. Now every thread and forum post you follow in that channel (or in every channel you are
+  in) is read up to its latest reply, on the server and on all your devices at once; threads you do
+  not follow are left alone, so marking read never makes you follow them. "Mark everything as read"
+  reads every forum, not only those with a count, and "Mark read" on one row of the Threads list
+  clears that post's 💬 and mentions too. The menu offers "Mark as Read" whenever any of these marks
+  is showing.
+  Files: `src/bazaarUnreadMarks.js`, `src/socketHandlers/bazaarMarkRead.js` (new),
+  `src/socketHandlers/index.js`, `public/js/modules/app-bazaar-unread-marks.js`,
+  `public/js/modules/app-channel-menu.js`, `public/js/modules/app-channel-context.js`,
+  `public/js/modules/app-forum.js`, `public/js/app.js`.
+  Tests: `test/bazaarUnreadMarks.test.js`, `test/bazaarUnreadMarksClient.test.js`.

@@ -80,6 +80,23 @@ _bazaarSetupUnreadMarks() {
   s.on('thread-read', (data) => data && this._bzThreadRead(data.parentId));
   // Opened here.
   s.on('thread-messages', (data) => data && this._bzThreadRead(data.parentId));
+  // Marked read here or on another device (see _bzMarkThreadsRead).
+  s.on('bazaar-threads-read', (data) => data && this._bzThreadsReadHere(Array.isArray(data.codes) ? data.codes : null));
+  // "Mark read" on one row of the Threads list cleared upstream's chip but
+  // left the 💬 and the thread's mentions on this device.
+  const markOne = this._markThreadListRead;
+  if (typeof markOne === 'function') {
+    this._markThreadListRead = function (parentId) {
+      const id = Number(parentId);
+      const code = this._threadUnread?.get(id)?.code || this._bzForumNews.get(id)?.code || this.currentChannel;
+      const out = markOne.call(this, parentId);
+      try {
+        this._bzThreadRead(id);
+        if (code) this._clearThreadMentionsForParent?.(code, id);
+      } catch (err) { console.warn('[Unread marks] thread list mark read', err); }
+      return out;
+    };
+  }
   // The current channel's mentions are read once the page is looked at.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) this._bzQueuePaint(); });
 },
@@ -163,6 +180,47 @@ _bzClearMentions(code, upToId) {
   for (const id of [...set]) if (!upTo || id <= upTo) set.delete(id);
   if (!set.size) this._bzMentionIds.delete(code);
   this._bzQueuePaint();
+},
+
+// "Mark as Read" (one channel) or "Mark everything as read" (code null):
+// upstream moves the channel's read position; this reads its threads and
+// forum posts as well, on the server and on every device.
+_bzMarkThreadsRead(code = null) {
+  this.socket?.emit?.('bazaar-mark-threads-read', code ? { code } : { all: true });
+  this._bzThreadsReadHere(code ? [code] : null);
+},
+
+// Clears every mark of the given channels (null: all of them) on this device.
+_bzThreadsReadHere(codes) {
+  const want = codes ? new Set(codes) : null;
+  const hit = (c) => !!c && (!want || want.has(c));
+  for (const c of [...this._bzMentionIds.keys()]) if (hit(c)) this._bzMentionIds.delete(c);
+  for (const [id, e] of [...this._bzForumNews]) if (hit(e.code)) this._bzForumNews.delete(id);
+  for (const [id, e] of [...(this._threadUnread || new Map())]) {
+    if (!hit(e.code)) continue;
+    if (typeof this._clearThreadUnread === 'function') this._clearThreadUnread(id);
+    else this._threadUnread.delete(id);
+  }
+  if (!this._threadMentions) {
+    try { this._threadMentions = JSON.parse(localStorage.getItem('haven_thread_mentions') || '{}'); }
+    catch { this._threadMentions = {}; }
+  }
+  for (const c of Object.keys(this._threadMentions)) if (hit(c)) this._clearThreadMentionsForChannel?.(c);
+  for (const c of Object.keys(this.forumUnread || {})) {
+    if (!hit(c)) continue;
+    this._forumMarkAllRead?.(c);
+    if ((this.forumUnread[c] || 0) > 0) { this.forumUnread[c] = 0; this._updateForumDot?.(c); }
+  }
+  this._bzQueuePaint();
+  this._updateTabTitle?.();
+  this._updateDesktopBadge?.();
+},
+
+// Whether a channel shows any mark, for the menu's "Mark as Read".
+_bzHasMarks(code) {
+  if (!code || !this._bzMentionIds) return false;
+  const st = this._bzState(code, new Set());
+  return st.unread || st.mentions > 0;
 },
 
 // What one channel has: { mentions, unread, thread, forum } (muted: only mentions).

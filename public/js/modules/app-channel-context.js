@@ -86,7 +86,8 @@ _openChannelCtxMenu(code, btnEl) {
   const markReadBtn = menu.querySelector('[data-action="mark-read"]');
   // A forum's dot comes from replies in its topics, which are counted apart
   // from channel messages, so it needs the button too.
-  if (markReadBtn) markReadBtn.style.display = (this.unreadCounts[code] > 0 || (this.forumUnread?.[code] || 0) > 0) ? '' : 'none';
+  // Bizarre Bazaar fork: or any of the fork's sidebar marks (🧵, 💬, the red number).
+  if (markReadBtn) markReadBtn.style.display = (this.unreadCounts[code] > 0 || (this.forumUnread?.[code] || 0) > 0 || this._bzHasMarks?.(code)) ? '' : 'none';
   const copyChannelLinkBtn = menu.querySelector('[data-action="copy-channel-link"]');
   if (copyChannelLinkBtn) {
     const canShare = !!(ch && !ch.is_dm && !ch.is_private && ch.code_visibility !== 'private');
@@ -527,9 +528,14 @@ _initDmContextMenu() {
         (this.channels || []).forEach(c => { c.unreadCount = 0; });
         // Forums keep their unread topics apart from channel messages, so
         // each one with a dot is marked read as well.
+        // Bizarre Bazaar fork: every forum, since a 💬 can show while its
+        // count is 0; then the threads and forum posts you follow.
+        const forums = new Set((this.channels || []).filter(c => c.is_forum && !c.is_dm).map(c => c.code));
         Object.keys(this.forumUnread || {}).forEach(code => {
-          if ((this.forumUnread[code] || 0) > 0) this.socket.emit('mark-forum-read', { code });
+          if ((this.forumUnread[code] || 0) > 0) forums.add(code);
         });
+        forums.forEach(code => this.socket.emit('mark-forum-read', { code }));
+        this._bzMarkThreadsRead?.(null);
         this._renderChannels();
         this._updateTabTitle();
         this._updateDesktopBadge();

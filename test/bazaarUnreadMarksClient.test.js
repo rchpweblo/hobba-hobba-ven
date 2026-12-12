@@ -22,10 +22,11 @@ class El {
   marks() { return this.querySelector(':scope > .bz-marks')?.innerHTML || ''; }
 }
 
-function setup({ channels, muted = [], store = {} } = {}) {
+function setup({ channels, muted = [], store = {}, extra = {} } = {}) {
   const rows = new Map(channels.map(c => [c.code, new El('channel-item', { code: c.code })]));
   const cats = [];
   const handlers = {};
+  const emitted = [];
   const storage = { haven_muted_channels: JSON.stringify(muted), ...store };
   const document = {
     title: 'Haven', hidden: false,
@@ -57,10 +58,10 @@ function setup({ channels, muted = [], store = {} } = {}) {
     _mentionsIsForMe: (m) => /@bob\b|@everyone/i.test(m.content || ''),
     _renderChannels() {}, _updateBadge() {}, _updateNestedIndicators() {}, _updateThreadDot() {}, _updateForumDot() {},
     _updateTabTitle() {}, switchChannel() {},
-    socket: { on: (ev, fn) => { handlers[ev] = fn; } },
-  });
+    socket: { on: (ev, fn) => { handlers[ev] = fn; }, emit: (ev, data) => emitted.push([ev, data]) },
+  }, extra);
   app._bazaarSetupUnreadMarks();
-  return { app, rows, cats, handlers, document, storage };
+  return { app, rows, cats, handlers, document, storage, emitted };
 }
 
 const CHANNELS = [
@@ -170,4 +171,60 @@ test('the module is wired in and upstream counts are hidden on server channels o
   const en = JSON.parse(read('public/locales/en.json'));
   for (const k of ['unread', 'thread', 'forum', 'mentions_one', 'mentions_other']) assert.ok(en.bazaar_unread[k], k);
   assert.match(read('public/js/modules/app-mentions.js'), /@\(everyone\|here\)\(\?!\\w\)\/i\.test\(content\)\) return true;/);
+});
+
+const clearers = {
+  _clearThreadMentionsForChannel(code) { delete this._threadMentions[code]; },
+  _clearThreadUnread(id) { this._threadUnread.delete(Number(id)); },
+};
+const MARKS = { channels: {
+  general: { mentions: [7], news: [{ parentId: 50, count: 3 }] },
+  forum: { mentions: [], news: [{ parentId: 60, count: 1 }], forum: true },
+} };
+
+test('Mark as Read clears the red number, 🧵 and 💬 at once, and Mark everything clears them all', () => {
+  const { app, rows, handlers, emitted } = setup({ channels: CHANNELS, extra: clearers });
+  handlers['bazaar-unread-marks'](MARKS);
+  app._threadMentions = { general: [{ parentId: 50, messageId: 51 }], forum: [{ parentId: 60, messageId: 61 }] };
+  app.forumUnread = { forum: 2 };
+  app._bzPaintAll();
+  assert.equal(app._bzHasMarks('general'), true, 'the menu offers Mark as Read');
+  app._bzMarkThreadsRead('general');
+  assert.equal(JSON.stringify(emitted), JSON.stringify([['bazaar-mark-threads-read', { code: 'general' }]]));
+  assert.equal(rows.get('general').marks(), '');
+  assert.equal(app._bzHasMarks('general'), false);
+  assert.equal(app._threadMentions.general, undefined);
+  assert.equal(app._threadUnread.has(50), false);
+  assert.match(rows.get('forum').marks(), /💬/, 'other channels keep theirs');
+  // Mark everything as read, here or on another device.
+  handlers['bazaar-threads-read']({ codes: null });
+  assert.equal(rows.get('forum').marks(), '');
+  assert.equal(JSON.stringify(app._threadMentions), '{}');
+  assert.equal(app.forumUnread.forum, 0);
+});
+
+test('Mark read on one row of the Threads list clears its 💬 and mentions here', () => {
+  const seen = {};
+  const { app, rows, handlers } = setup({ channels: CHANNELS, extra: {
+    _markThreadListRead(id) { seen.marked = id; this._threadUnread.delete(Number(id)); },
+    _clearThreadMentionsForParent(code, id) { seen.cleared = `${code}:${id}`; },
+  } });
+  handlers['bazaar-unread-marks'](MARKS);
+  assert.match(rows.get('forum').marks(), /💬/);
+  app._markThreadListRead('60');
+  assert.equal(seen.marked, '60', 'upstream still runs');
+  assert.equal(seen.cleared, 'forum:60');
+  assert.equal(rows.get('forum').marks(), '');
+});
+
+test('the mark-read menus and the forum button read threads too', () => {
+  assert.match(read('public/js/modules/app-channel-menu.js'), /this\._bzMarkThreadsRead\?\.\(code\)/);
+  const ctx = read('public/js/modules/app-channel-context.js');
+  assert.match(ctx, /this\._bzMarkThreadsRead\?\.\(null\)/);
+  assert.match(ctx, /this\._bzHasMarks\?\.\(code\)/);
+  assert.match(ctx, /forums\.forEach\(code => this\.socket\.emit\('mark-forum-read'/);
+  assert.match(read('public/js/modules/app-forum.js'), /this\._bzMarkThreadsRead\?\.\(code\)/);
+  const index = read('src/socketHandlers/index.js');
+  assert.match(index, /require\('\.\/bazaarMarkRead'\)/);
+  assert.match(index, /registerBazaarMarkRead\(socket, ctx\)/);
 });

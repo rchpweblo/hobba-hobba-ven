@@ -124,3 +124,62 @@ test('the list made on connect carries the marks', () => {
   const msgs = fs.readFileSync(path.join(__dirname, '..', 'src', 'socketHandlers', 'messages.js'), 'utf8');
   assert.match(msgs, /mentionsMeCondition\(socket\.user\.id, me\.username, require\('\.\.\/bazaarUnreadMarks'\)\.extraMentionNames\(db, socket\.user\.id\)\)/);
 });
+
+// Mark as Read / Mark everything as read on threads (markThreadsRead).
+function readDb() {
+  const d = new Database(':memory:');
+  d.exec(`
+    CREATE TABLE channels (id INTEGER PRIMARY KEY, code TEXT, is_dm INTEGER DEFAULT 0, is_forum INTEGER DEFAULT 0);
+    CREATE TABLE channel_members (channel_id INTEGER, user_id INTEGER);
+    CREATE TABLE messages (id INTEGER PRIMARY KEY, channel_id INTEGER, user_id INTEGER, content TEXT,
+      reply_to INTEGER, thread_id INTEGER, type TEXT);
+    CREATE TABLE thread_reads (user_id INTEGER, thread_id INTEGER, last_read_reply_id INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, thread_id));
+    CREATE TABLE forum_topic_mutes (user_id INTEGER, topic_id INTEGER, PRIMARY KEY (user_id, topic_id));
+    INSERT INTO channels (id, code, is_dm, is_forum) VALUES (1, 'aaaaaaaa', 0, 0), (2, 'bbbbbbbb', 0, 1), (3, 'cccccccc', 0, 0), (4, 'dddddddd', 1, 0);
+    INSERT INTO channel_members VALUES (1, 1), (2, 1), (4, 1), (1, 2), (2, 2), (3, 2);
+    INSERT INTO messages (id, channel_id, user_id, thread_id) VALUES
+      (20, 1, 1, NULL), (21, 1, 2, 20),
+      (30, 1, 2, NULL), (31, 1, 2, 30), (32, 1, 2, 30),
+      (40, 1, 2, NULL), (41, 1, 2, 40),
+      (50, 2, 2, NULL), (51, 2, 2, 50),
+      (60, 3, 2, NULL), (61, 3, 2, 60);
+    INSERT INTO thread_reads VALUES (1, 30, 0), (1, 50, 0), (1, 60, 0);
+  `);
+  return d;
+}
+const rowFor = (d, id) => d.prepare('SELECT last_read_reply_id AS n FROM thread_reads WHERE user_id = 1 AND thread_id = ?').get(id);
+const newsCodes = (d) => [...marks.newsByChannel(d, 1).keys()].sort().join(',');
+
+test('Mark as Read on a channel reads the threads you follow there, and only those', () => {
+  const d = readDb();
+  assert.equal(newsCodes(d), '1,2,3');
+  assert.equal(marks.markThreadsRead(d, 1, { code: 'aaaaaaaa' }).join(','), 'aaaaaaaa');
+  assert.equal(newsCodes(d), '2,3', 'nothing new in channel 1 after a reconnect');
+  assert.equal(rowFor(d, 30).n, 32);
+  assert.equal(rowFor(d, 20).n, 21, 'a thread you started');
+  assert.equal(rowFor(d, 40), undefined, 'a thread you never followed is not followed now');
+  assert.equal(rowFor(d, 50).n, 0, 'other channels are left alone');
+  // A read position never moves back.
+  d.prepare('UPDATE thread_reads SET last_read_reply_id = 99 WHERE thread_id = 30').run();
+  marks.markThreadsRead(d, 1, { code: 'aaaaaaaa' });
+  assert.equal(rowFor(d, 30).n, 99);
+});
+
+test('Mark everything as read covers every channel you are in, and nothing else', () => {
+  const d = readDb();
+  assert.equal(marks.markThreadsRead(d, 1, { code: null }).sort().join(','), 'aaaaaaaa,bbbbbbbb', 'no DMs, no channels you are not in');
+  assert.equal(newsCodes(d), '3');
+  assert.equal(rowFor(d, 50).n, 51);
+  assert.equal(rowFor(d, 60).n, 0);
+  assert.equal(rowFor(d, 40), undefined);
+});
+
+test('marking threads read checks the channel', () => {
+  const d = readDb();
+  assert.equal(marks.markThreadsRead(d, 1, { code: 'not-a-code' }).length, 0);
+  assert.equal(marks.markThreadsRead(d, 1, { code: 'cccccccc' }).length, 0, 'not a member');
+  assert.equal(rowFor(d, 60).n, 0);
+  assert.equal(marks.markThreadsRead(d, 1, { code: 'cccccccc', isAdmin: true }).join(','), 'cccccccc', 'admins may');
+  assert.equal(rowFor(d, 60).n, 61);
+  assert.equal(marks.markThreadsRead(d, 0, { code: null }).length, 0);
+});

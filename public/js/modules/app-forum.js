@@ -316,6 +316,7 @@ _forumToolbarEl(code) {
   bar.querySelector('#forum-mark-read')?.addEventListener('click', () => {
     this.socket.emit('mark-forum-read', { code });
     this._forumMarkAllRead(code);
+    this._bzMarkThreadsRead?.(code); // Bizarre Bazaar fork: the 💬 and mentions too
   });
   bar.querySelector('#forum-set-default')?.addEventListener('click', () => {
     const cur = this._forumPrefs(code);
