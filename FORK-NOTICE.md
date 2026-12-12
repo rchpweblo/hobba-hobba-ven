@@ -687,3 +687,11 @@ pin sync next to upstream's new reaction sync.)
   screens) and dragging is off; turning Braid off brings the arrangement back.
   Files: `public/js/modules/app-bazaar-section-drag.js`, `public/js/app.js`.
   Test: `test/bazaarSectionDrag.test.js`.
+- **Braid Layout gets its own draggable arrangement.** Instead of keeping every section on its own
+  side, Braid now has a separate arrangement (`haven_bz_sidebar_sections_braid`) that starts that
+  way and can be dragged like the classic one. Braid hides the right sidebar until its People panel
+  is opened; with it open, Voice Channels or Members can be dragged into Braid's sidebar so they
+  stay in view. Turning Braid on or off swaps between the two arrangements, and Haven's layout
+  reset clears both.
+  Files: `public/js/modules/app-bazaar-section-drag.js`, `public/js/app.js`.
+  Test: `test/bazaarSectionDrag.test.js`.
