@@ -85,7 +85,8 @@ import BazaarComposerSideMethods from './modules/app-bazaar-composer-side.js?v=b
 import BazaarDiscordRefMethods from './modules/app-bazaar-discord-refs.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarVoiceBubbleMethods from './modules/app-bazaar-voice-bubble.js?v=bazaar-4'; // Bizarre Bazaar fork
 import BazaarSidebarMenuMethods from './modules/app-bazaar-sidebar-menus.js?v=bazaar-2'; // Bizarre Bazaar fork
-import BazaarVoiceChannelMethods from './modules/app-bazaar-voice-channels.js?v=bazaar-2'; // Bizarre Bazaar fork
+import BazaarSectionDragMethods from './modules/app-bazaar-section-drag.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarVoiceChannelMethods from './modules/app-bazaar-voice-channels.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarThreadPageMethods from './modules/app-bazaar-thread-pages.js?v=bazaar-4'; // Bizarre Bazaar fork
 import BazaarThreadPinMethods from './modules/app-bazaar-thread-pins.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarBannerMethods from './modules/app-bazaar-banners.js?v=bazaar-3'; // Bizarre Bazaar fork
@@ -519,6 +520,7 @@ class HavenApp {
     this._bzSetupVoiceChannels(); // Bizarre Bazaar fork: before the first channel list is drawn
     this._bazaarSetupVoiceBubble(); // Bizarre Bazaar fork
     this._bzSetupSidebarMenus(); // Bizarre Bazaar fork: sidebar menus on top
+    this._bzSetupSectionDrag(); // Bizarre Bazaar fork: drag a left sidebar section by its name
     this._bazaarSetupThreadPins(); // Bizarre Bazaar fork
     this._bazaarSetupBanners(); // Bizarre Bazaar fork
     this._bazaarSetupThreadMenu(); // Bizarre Bazaar fork
@@ -703,6 +705,7 @@ Object.assign(HavenApp.prototype,
   BazaarDiscordRefMethods,
   BazaarVoiceBubbleMethods,
   BazaarSidebarMenuMethods,
+  BazaarSectionDragMethods,
   BazaarThreadPageMethods,
   BazaarThreadPinMethods,
   BazaarBannerMethods,

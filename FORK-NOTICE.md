@@ -652,3 +652,19 @@ pin sync next to upstream's new reaction sync.)
   list reaches as close to the edge as the right sidebar's lists.
   Files: `public/js/modules/app-bazaar-sidebar-menus.js`, `public/js/app.js`.
   Test: `test/bazaarSidebarMenus.test.js`.
+- **Voice pictures on first load too.** The voice lists sent when the page loads (and to someone
+  joining a call) are built in `voice.js`, which still left the picture out, so people in a voice
+  channel showed a letter until a later update. Every voice list now carries it.
+  Files: `src/socketHandlers/voice.js`.
+- **Drag sidebar sections by their names.** Events, Game Servers, Join a Channel and Channels can be
+  rearranged by pressing on a section's name and dragging it up or down; an accent line shows the
+  border it will land on. A short press still folds the section, and the + / ⇅ / 📋 buttons are not
+  handles. The order is kept where Haven's layout mode keeps it (`haven-layout`), so it comes back
+  on every load and Haven's layout reset undoes it.
+  Files: `public/js/modules/app-bazaar-section-drag.js` (new), `public/js/app.js`.
+  Test: `test/bazaarSectionDrag.test.js`.
+- **Voice Channels fill the space when Members is folded.** Folding the member list pulled
+  everything up and left the space empty, because Voice Channels kept its half-height cap. With the
+  member list folded the cap is lifted and the voice channels reach down to the folded Members bar.
+  Files: `public/js/modules/app-bazaar-voice-channels.js`, `public/js/app.js`.
+  Test: `test/bazaarVoiceChannels.test.js`.

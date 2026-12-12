@@ -66,9 +66,17 @@ module.exports = function register(socket, ctx) {
     }
   }
 
+  // Bizarre Bazaar fork: the profile picture, so the sidebar shows it for
+  // people in a channel you are not viewing (see voiceAvatars in index.js).
+  const voiceAvatar = (id) => {
+    if (!Number.isInteger(id) || id <= 0) return null;
+    try { return db.prepare('SELECT avatar FROM users WHERE id = ?').get(id)?.avatar || null; }
+    catch { return null; }
+  };
   const serializeVoicePeer = user => ({
     id: user.id,
     username: user.username,
+    avatar: voiceAvatar(user.id), // Bizarre Bazaar fork
     isMuted: !!user.isMuted,
     isDeafened: !!user.isDeafened,
     isBot: !!user.isBot,
