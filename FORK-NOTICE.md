@@ -695,3 +695,10 @@ pin sync next to upstream's new reaction sync.)
   reset clears both.
   Files: `public/js/modules/app-bazaar-section-drag.js`, `public/js/app.js`.
   Test: `test/bazaarSectionDrag.test.js`.
+- **Braid shares the section arrangement.** Release 60 gave Braid its own arrangement starting
+  from the defaults, so sections moved to the left in the normal layout went back to Braid's
+  hidden right sidebar. Braid now uses the same arrangement: whatever is on the left (Voice
+  Channels, Members) stays in view in Braid, and dragging in either layout changes both. The
+  layout reset also clears release 60's separate Braid arrangement.
+  Files: `public/js/modules/app-bazaar-section-drag.js`, `public/js/app.js`.
+  Test: `test/bazaarSectionDrag.test.js`.

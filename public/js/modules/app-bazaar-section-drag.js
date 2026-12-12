@@ -17,11 +17,10 @@
 // so there every section shows on its own side, in the saved order, and
 // dragging is off. Haven's "reset layout" puts everything back.
 //
-// The Braid Layout plugin has its own arrangement
-// (haven_bz_sidebar_sections_braid), starting with every section on its own
-// side. Braid hides the right sidebar until its People panel is opened; with
-// it open, Voice Channels or Members can be dragged into Braid's sidebar to
-// keep them in view. Switching Braid on or off swaps the two arrangements.
+// The Braid Layout plugin shares the same arrangement. Braid hides the right
+// sidebar until its People panel is opened, so sections moved to the left
+// (Voice Channels, Members) stay in view there; with the panel open,
+// sections can be dragged either way as usual.
 //
 // Every section after the first draws a line on its top edge, over the one
 // above's bottom line: Channels has none, so without it whatever sits under
@@ -82,23 +81,10 @@ _bzSetupSectionDrag() {
     const mq = window.matchMedia(NARROW);
     mq.addEventListener?.('change', () => this._bzApplySectionLayout());
   } catch { /* no media queries: wide */ }
-  // Braid Layout turning on or off: its own arrangement.
-  if (typeof MutationObserver === 'function') {
-    let braid = this._bzBraid();
-    new MutationObserver(() => {
-      if (this._bzBraid() === braid) return;
-      braid = this._bzBraid();
-      this._bzApplySectionLayout({ switching: true });
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-braid-layout'] });
-  }
 },
 
 _bzDock(side) {
   return document.getElementById(side === 'left' ? 'sidebar-mod-container' : 'right-sidebar');
-},
-
-_bzBraid() {
-  return document.documentElement?.getAttribute?.('data-braid-layout') === '1';
 },
 
 // Each section kept on its own side, and no dragging: narrow screens.
@@ -126,35 +112,21 @@ _bzSectionToEnd(side, el) {
   else dock.appendChild(el);
 },
 
-_bzLayoutKey() {
-  return this._bzBraid() ? `${KEY}_braid` : KEY;
-},
-
 _bzStoredSections() {
   try {
-    const raw = JSON.parse(localStorage.getItem(this._bzLayoutKey()) || 'null');
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && Array.isArray(raw.left) && Array.isArray(raw.right)) return raw;
   } catch { /* unreadable: none */ }
   return null;
 },
 
 // Lay the sections out as saved. Narrow screens keep each on its own side.
-// Switching between Braid and the classic layout with nothing saved for the
-// new one: every section on its own side, the left in Haven's saved order.
-_bzApplySectionLayout({ switching = false } = {}) {
+_bzApplySectionLayout() {
   const saved = this._bzStoredSections();
-  if (!saved && !switching) return;
+  if (!saved) return;
   const byId = new Map();
   for (const side of ['left', 'right']) this._bzSectionsIn(this._bzDock(side)).forEach(el => byId.set(el.dataset.bzSec, el));
-  const plan = saved ? { left: saved.left, right: saved.right } : this._bzHomePlan(byId);
-  if (switching) {
-    // Anything the plan leaves out goes back to its own side.
-    const listed = new Set([...plan.left, ...plan.right]);
-    byId.forEach((el, id) => {
-      if (listed.has(id)) return;
-      if (el.parentElement !== this._bzDock(this._bzHomeSide(el))) this._bzSectionToEnd(this._bzHomeSide(el), el);
-    });
-  }
+  const plan = { left: saved.left, right: saved.right };
   if (this._bzNarrow()) {
     const all = [...saved.left, ...saved.right].filter(id => byId.has(id));
     plan.left = all.filter(id => this._bzHomeSide(byId.get(id)) === 'left');
@@ -166,26 +138,15 @@ _bzApplySectionLayout({ switching = false } = {}) {
   this._bzSectionsMoved();
 },
 
-// Every section on its own side: the left in Haven's saved order (then the
-// page's), the right as the page has it.
-_bzHomePlan(byId) {
-  const leftIds = [...byId.keys()].filter(id => this._bzHomeSide(byId.get(id)) === 'left');
-  const haven = Array.isArray(this.modMode?.savedLayout) ? this.modMode.savedLayout : [];
-  const page = ['events', 'game-servers', 'join', 'create', 'channels'];
-  const left = [...new Set([...haven, ...page, ...leftIds])].filter(id => leftIds.includes(id));
-  const right = ['voice', 'members'].filter(id => byId.has(id));
-  return { left, right };
-},
-
 _bzSaveSectionLayout() {
   const layout = {
     left: this._bzSectionsIn(this._bzDock('left')).map(el => el.dataset.bzSec),
     right: this._bzSectionsIn(this._bzDock('right')).map(el => el.dataset.bzSec),
   };
-  try { localStorage.setItem(this._bzLayoutKey(), JSON.stringify(layout)); } catch { /* not kept */ }
-  // Haven's layout mode keeps the classic left order too.
+  try { localStorage.setItem(KEY, JSON.stringify(layout)); } catch { /* not kept */ }
+  // Haven's layout mode keeps the left order too.
   const mm = this.modMode;
-  if (!this._bzBraid() && mm && typeof mm._cacheSections === 'function' && typeof mm._saveLayout === 'function') {
+  if (mm && typeof mm._cacheSections === 'function' && typeof mm._saveLayout === 'function') {
     mm._cacheSections();
     mm._saveLayout();
   }
@@ -203,7 +164,7 @@ _bzWrapLayoutReset() {
   if (!mm || typeof mm.resetLayout !== 'function' || mm._bzResetWrapped) return;
   const original = mm.resetLayout.bind(mm);
   mm.resetLayout = (...args) => {
-    try { localStorage.removeItem(KEY); localStorage.removeItem(`${KEY}_braid`); } catch { /* blocked */ }
+    try { localStorage.removeItem(KEY); localStorage.removeItem(`${KEY}_braid`); /* release 60's, no longer used */ } catch { /* blocked */ }
     for (const side of ['left', 'right']) {
       this._bzSectionsIn(this._bzDock(side)).forEach(el => {
         if (this._bzHomeSide(el) !== side) this._bzSectionToEnd(this._bzHomeSide(el), el);

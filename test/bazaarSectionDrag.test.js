@@ -246,40 +246,28 @@ test('the module is wired in after Haven\'s layout mode, and the moved sections 
   assert.match(menus, /#right-sidebar > \.sidebar-split \.channel-section \{ padding/);
 });
 
-test('Braid Layout has its own arrangement, and draggable sections', () => {
-  const classic = { left: ['members', 'channels'], right: ['events', 'voice'] };
+test('Braid Layout shares the arrangement: sections moved left stay in view there', () => {
+  const layout = { left: ['voice', 'members', 'channels'], right: ['events'] };
   const dom = page();
   const state = { braid: true };
-  const { app, fire, stored, saved } = load(dom, { stored: { [KEY]: JSON.stringify(classic) }, state });
-  assert.equal(order(dom), 'events,game-servers,join,create,channels | voice,members', 'nothing saved for Braid yet: each on its own side');
-  // People panel open: drag Voice Channels into Braid's sidebar.
-  dom.right.listeners.pointerdown({ button: 0, clientX: 1100, clientY: 10, target: dom.voice.title });
+  const { fire, stored, saved } = load(dom, { stored: { [KEY]: JSON.stringify(layout) }, state });
+  assert.equal(order(dom), 'game-servers,join,create,voice,members,channels | events');
+  // Braid's People panel open: drag Events back into Braid's sidebar.
+  dom.events.top = 10; dom.events.height = 30;
+  dom.right.listeners.pointerdown({ button: 0, clientX: 1100, clientY: 20, target: dom.events.name });
   fire('pointermove', { clientX: 100, clientY: 5 });
   fire('pointerup', { clientX: 100, clientY: 5 });
-  assert.equal(order(dom), 'voice,events,game-servers,join,create,channels | members');
-  assert.deepEqual(JSON.parse(stored[`${KEY}_braid`]), { left: ['voice', 'events', 'game-servers', 'join', 'create', 'channels'], right: ['members'] });
-  assert.deepEqual(JSON.parse(stored[KEY]), classic, 'the classic arrangement untouched');
-  assert.equal(saved.length, 0, "Haven's classic left order untouched");
-  // Braid off: the classic arrangement comes back; on again: Braid's.
-  state.braid = false;
-  app._bzApplySectionLayout({ switching: true });
-  assert.equal(order(dom), 'game-servers,join,create,members,channels | events,voice');
-  state.braid = true;
-  app._bzApplySectionLayout({ switching: true });
-  assert.equal(order(dom), 'voice,events,game-servers,join,create,channels | members');
+  assert.equal(order(dom), 'events,game-servers,join,create,voice,members,channels | ');
+  assert.deepEqual(JSON.parse(stored[KEY]), { left: ['events', 'game-servers', 'join', 'create', 'voice', 'members', 'channels'], right: [] });
+  assert.equal(saved.length, 1);
 });
 
-test('switching to Braid with nothing saved for it puts every section on its own side', () => {
+test("the layout reset also clears release 60's separate Braid arrangement", () => {
   const dom = page();
-  const state = { braid: false };
-  const { app, stored } = load(dom, { stored: { [KEY]: JSON.stringify({ left: ['channels', 'join'], right: ['events', 'voice', 'members'] }) }, state });
-  assert.equal(order(dom), 'game-servers,create,channels,join | events,voice,members');
-  state.braid = true;
-  app._bzApplySectionLayout({ switching: true });
-  assert.equal(order(dom), 'events,game-servers,join,create,channels | voice,members');
+  const { app, stored } = load(dom, { stored: { [KEY]: JSON.stringify({ left: ['voice'], right: [] }), [`${KEY}_braid`]: '{}' } });
   app.modMode.resetLayout();
   assert.equal(stored[KEY], undefined);
-  assert.equal(stored[`${KEY}_braid`], undefined, 'reset clears both');
+  assert.equal(stored[`${KEY}_braid`], undefined);
 });
 
 test('every section after the first has a top line, so the one under Channels gets one', () => {
