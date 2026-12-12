@@ -624,3 +624,10 @@ pin sync next to upstream's new reaction sync.)
   `public/js/modules/app-channel-menu.js`, `public/js/modules/app-channel-context.js`,
   `public/js/modules/app-forum.js`, `public/js/app.js`.
   Tests: `test/bazaarUnreadMarks.test.js`, `test/bazaarUnreadMarksClient.test.js`.
+- **Sidebars stay put.** The left sidebar (channels, Join a Channel, Game Servers, Events, your
+  status) could shift upward and stay there: it never scrolls itself, only the lists inside it do,
+  but a jump to a channel, a focused box or a text selection deep inside could still move it, and
+  nothing could move it back. Any box in either sidebar that may not scroll is now put straight
+  back when something moves it; the lists that do scroll keep their place.
+  Files: `public/js/modules/app-bazaar-voice-bubble.js`, `public/js/app.js`.
+  Test: `test/bazaarVoiceBubble.test.js`.

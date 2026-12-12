@@ -10,6 +10,7 @@ const MAX_AVATARS = 5;
 export default {
 
 _bazaarSetupVoiceBubble() {
+  this._bzGuardSidebarScroll();
   this._bazaarVoiceBubbleStyle();
   const make = (edge) => {
     const el = document.createElement('button');
@@ -32,6 +33,28 @@ _bazaarSetupVoiceBubble() {
   document.addEventListener('scroll', later, true);
   window.addEventListener('resize', later);
   later();
+},
+
+// The sidebars, and most boxes in them, never scroll themselves (overflow
+// hidden); only the lists inside do. A scrollIntoView or focus() deep inside
+// (this bubble's own jump to a channel, Join a Channel, a text selection)
+// could still shift such a box, and nothing can scroll it back: the whole
+// left sidebar sat moved up. Any box that may not scroll is put straight back.
+_bzGuardSidebarScroll() {
+  const locked = (v) => v === 'hidden' || v === 'clip';
+  const fix = (e) => {
+    const el = e.target;
+    if (!el || el.nodeType !== 1 || (!el.scrollTop && !el.scrollLeft)) return;
+    const cs = getComputedStyle(el);
+    if (el.scrollTop && locked(cs.overflowY)) el.scrollTop = 0;
+    if (el.scrollLeft && locked(cs.overflowX)) el.scrollLeft = 0;
+  };
+  for (const sel of ['aside.sidebar', '#right-sidebar']) {
+    const box = document.querySelector(sel);
+    if (!box) continue;
+    box.addEventListener('scroll', fix, true); // capture: scroll events do not bubble
+    fix({ target: box });
+  }
 },
 
 _bazaarUpdateVoiceBubble() {

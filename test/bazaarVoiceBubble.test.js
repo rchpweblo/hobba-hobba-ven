@@ -44,8 +44,10 @@ function page(items) {
   };
   const home = fakeElement('home-server');
   const body = { appended: [], appendChild(el) { this.appended.push(el); } };
+  const sidebar = { nodeType: 1, scrollTop: 0, scrollLeft: 0, cs: { overflowY: 'hidden', overflowX: 'hidden' }, listeners: [],
+    addEventListener(ev, fn, capture) { this.listeners.push([ev, fn, capture]); } };
   return {
-    list, home, body,
+    list, home, body, sidebar,
     document: {
       body, head: { appendChild() {} },
       getElementById: (id) => ({ 'channel-list': list, 'home-server': home })[id] || null,
@@ -53,6 +55,7 @@ function page(items) {
       addEventListener() {},
       documentElement: { lang: 'en' },
       querySelectorAll: () => [],
+      querySelector: (sel) => (sel === 'aside.sidebar' ? sidebar : null),
     },
   };
 }
@@ -68,6 +71,7 @@ function loadApp(dom) {
     t: (key, p) => (p && p.count != null ? `${p.count} voice channels` : key.split('.').pop()),
     Intl, Date, Math, JSON, String, Array, Object, Map, Set, RegExp, Error, Number, console,
     setInterval: () => 0, clearInterval: () => {},
+    getComputedStyle: (el) => el.cs || { overflowY: 'visible', overflowX: 'visible' },
   };
   const methods = {};
   for (const name of ['app-utilities.js', 'app-context.js', 'app-bazaar-voice-bubble.js']) {
@@ -142,4 +146,23 @@ test('a DM call alone lights nothing, and names are escaped', () => {
   inVoice(app, 'aaaa0001', [{ id: 9, username: '<img src=x onerror=alert(1)>' }]);
   app._bazaarUpdateVoiceBubble();
   assert.doesNotMatch(above.innerHTML, /<img src=x/);
+});
+
+test('a sidebar box that may not scroll is put back when something scrolls it', () => {
+  const dom = page({});
+  loadApp(dom);
+  const { sidebar } = dom;
+  const [ev, fix, capture] = sidebar.listeners.find(l => l[0] === 'scroll');
+  assert.equal(ev, 'scroll');
+  assert.equal(capture, true, 'caught for every box inside the sidebar');
+  sidebar.scrollTop = 120;
+  fix({ target: sidebar });
+  assert.equal(sidebar.scrollTop, 0, 'the whole sidebar moved up and is put back');
+  const pane = { nodeType: 1, scrollTop: 30, scrollLeft: 12, cs: { overflowY: 'clip', overflowX: 'hidden' } };
+  fix({ target: pane });
+  assert.equal(pane.scrollTop, 0);
+  assert.equal(pane.scrollLeft, 0);
+  const list = { nodeType: 1, scrollTop: 300, scrollLeft: 0, cs: { overflowY: 'auto', overflowX: 'hidden' } };
+  fix({ target: list });
+  assert.equal(list.scrollTop, 300, 'a list that scrolls keeps its place');
 });
