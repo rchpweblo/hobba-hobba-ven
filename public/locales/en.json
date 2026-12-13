@@ -1740,7 +1740,8 @@
     "soundboard_section": {
       "title": "Soundboard",
       "sidebar_mode": "Sidebar mode",
-      "sidebar_mode_hint": "Open the soundboard as a pinned sidebar panel instead of a popup."
+      "sidebar_mode_hint": "Open the soundboard as a pinned sidebar panel instead of a popup.",
+      "open_settings": "Soundboard settings"
     },
     "zoom": {
       "title": "Zoom",

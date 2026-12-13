@@ -40,6 +40,13 @@ _setupSoundManagement() {
 
   // Close soundboard sidebar panel (no longer needed, toggle btn handles this)
 
+  // Bizarre Bazaar fork: the gear in the soundboard sidebar opens the Sound
+  // Manager (hotkeys, list view, hidden sounds, sidebar mode), which the
+  // soundboard buttons no longer open while sidebar mode is on.
+  document.getElementById('sb-sidebar-settings-btn')?.addEventListener('click', () => {
+    this._openSoundModal('soundboard', { fromSidebar: true });
+  });
+
   // Soundboard sidebar toggle button
   document.getElementById('sb-sidebar-toggle-btn')?.addEventListener('click', () => {
     this._toggleSoundboardSidebar();
@@ -367,7 +374,7 @@ _buildHotkeyString(e) {
   return parts.join('+');
 },
 
-_openSoundModal(tab = 'soundboard') {
+_openSoundModal(tab = 'soundboard', { fromSidebar = false } = {}) {
   const modal = document.getElementById('sound-modal');
   if (!modal) return;
   // If the soundboard is already popped out AND the caller wants the soundboard
@@ -382,7 +389,7 @@ _openSoundModal(tab = 'soundboard') {
     return;
   }
   // In sidebar mode, open the sidebar panel instead of the modal (for the soundboard tab)
-  if (this._soundboardSidebarMode && tab === 'soundboard') {
+  if (this._soundboardSidebarMode && tab === 'soundboard' && !fromSidebar) {
     this._toggleSoundboardSidebar();
     return;
   }

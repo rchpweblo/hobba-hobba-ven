@@ -769,7 +769,27 @@ video:-webkit-full-screen {
   flex-shrink: 0;
   white-space: nowrap;
   overflow: hidden;
+  /* Bizarre Bazaar fork: the title on the left, the settings gear on the right. */
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
+.sb-sidebar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sb-sidebar-settings-btn {
+  flex-shrink: 0;
+  margin: -0.25rem -0.25rem -0.25rem 0;
+  padding: 0.125rem 0.25rem;
+  border: none;
+  border-radius: 0.25rem;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.sb-sidebar-settings-btn:hover,
+.sb-sidebar-settings-btn:focus-visible { opacity: 1; background: var(--bg-hover, rgba(255, 255, 255, 0.08)); }
 .sb-sidebar-body {
   flex: 1;
   overflow: hidden;

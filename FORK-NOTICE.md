@@ -716,3 +716,6 @@ pin sync next to upstream's new reaction sync.)
 - **Links in angle brackets get no preview (release 64).** As in Discord, a link written as `<https://…>` shows as a plain clickable link: the brackets go, and it gets no preview card, video player or inline picture. In standard Markdown the same brackets already mean "just a link". A bare link still gets its preview as before, and Discord messages relayed in with the brackets now look the way they did on Discord.
   Files: `public/js/modules/app-message-content.js`, `public/js/modules/app-link-previews.js`, `public/js/modules/app-search.js`, `public/js/app.js`.
   Test: `test/bazaarNoEmbedLinks.test.js`.
+- **Settings gear on the soundboard sidebar (release 65).** In sidebar mode the soundboard buttons only show and hide the sidebar, so the Sound Manager (hotkeys, list view, hidden sounds, and the sidebar mode switch itself) could not be opened. A ⚙️ at the right of the sidebar's "Soundboard" header now opens it.
+  Files: `public/app.html`, `public/css/style-streams-markdown.css`, `public/css/style.css`, `public/js/modules/app-sounds.js`, `public/locales/en.json`, `public/js/app.js`.
+  Test: `test/bazaarSoundboardGear.test.js`.
