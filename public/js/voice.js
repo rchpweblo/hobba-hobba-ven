@@ -81,7 +81,7 @@ class VoiceManager {
     this._noiseGateInterval = null;
     this._noiseGateGain = null;
     this._noiseGateAnalyser = null;
-    this._vcDest = null;             // MediaStreamDestination node for mixing soundboard audio into VC
+    this._vcDest = null;             // MediaStreamDestination node: the processed mic that peers hear
     this._botAudio = null;           // Current server-hosted bot audio playback
 
     // Voice audio bitrate cap (0 = auto, otherwise kbps from server)
@@ -2048,29 +2048,45 @@ class VoiceManager {
     // NOTE: leaves haven_voice_channel in localStorage so auto-rejoin on reconnect works
   }
 
-  // Play a soundboard audio file and mix it into the VC stream so other users hear it
-  // level (0 to 1) is the sound's soundboard volume (#5804): it scales what
-  // the call hears, not only the local preview.
-  playSoundToVC(url, localVolume = 0.5, level = 1) {
-    if (!this.inVoice || !this.audioCtx || !this._vcDest) return false;
-    // Use fetch + decodeAudioData for reliable mixing into VC destination
-    fetch(url).then(r => r.arrayBuffer()).then(buf => {
-      return this.audioCtx.decodeAudioData(buf);
-    }).then(audioBuffer => {
-      const bufferSource = this.audioCtx.createBufferSource();
-      bufferSource.buffer = audioBuffer;
-      // Mix into the VC destination so peers hear it
-      const vcGain = this.audioCtx.createGain();
-      vcGain.gain.value = 0.7 * Math.max(0, Math.min(1, level));
-      bufferSource.connect(vcGain);
-      vcGain.connect(this._vcDest);
-      // Also play locally for the user's own preview
-      const localGain = this.audioCtx.createGain();
-      localGain.gain.value = localVolume;
-      bufferSource.connect(localGain);
-      localGain.connect(this.audioCtx.destination);
-      bufferSource.start(0);
-    }).catch((err) => { console.warn('[Voice] soundboard clip could not be played into voice', err); });
+  // A soundboard sound, played here only (Bizarre Bazaar fork). Sounds are no
+  // longer mixed into the microphone: the server tells everyone in the call
+  // which sound was played and each person's Haven plays it at their own
+  // level (app-bazaar-sound-levels.js). Goes to the call's output device.
+  playSoundboardClip(url, gain = 1) {
+    return this._soundboardSend(url, gain, () => this.audioCtx.destination);
+  }
+
+  // The old way, for a call with someone whose Haven can't play sounds by
+  // name (the Android app, a page from before): into the microphone, so the
+  // whole call hears it through this person's voice.
+  mixSoundIntoCall(url, gain = 1) {
+    if (!this._vcDest) return false;
+    return this._soundboardSend(url, gain, () => this._vcDest);
+  }
+
+  // Decoded files are kept, so a sound played again starts at once.
+  _soundboardSend(url, gain, target) {
+    if (!this.inVoice || !this.audioCtx) return false;
+    const ctx = this.audioCtx;
+    if (!this._soundboardClips) this._soundboardClips = new Map();
+    let decoded = this._soundboardClips.get(url);
+    if (!decoded || decoded.ctx !== ctx) {
+      decoded = { ctx, buffer: fetch(url).then(r => r.arrayBuffer()).then(buf => ctx.decodeAudioData(buf)) };
+      decoded.buffer.catch(() => this._soundboardClips.delete(url));
+      this._soundboardClips.set(url, decoded);
+      if (this._soundboardClips.size > 60) this._soundboardClips.delete(this._soundboardClips.keys().next().value);
+    }
+    decoded.buffer.then(audioBuffer => {
+      const out = target();
+      if (ctx.state === 'closed' || !out) return;
+      const source = ctx.createBufferSource();
+      source.buffer = audioBuffer;
+      const level = ctx.createGain();
+      level.gain.value = Math.max(0, Math.min(1, gain));
+      source.connect(level);
+      level.connect(out);
+      source.start(0);
+    }).catch((err) => { console.warn('[Voice] soundboard clip could not be played', err); });
     return true;
   }
 
@@ -4090,8 +4106,7 @@ class VoiceManager {
     this._noiseGateAnalyser = gateAnalyser;
     this._noiseGateGain = gateGain;
 
-    // Bizarre Bazaar fork: the soundboard mixes into the new stream too. It
-    // kept playing into the old, stopped one after a mic switch.
+    // Bizarre Bazaar fork: keep _vcDest on the stream peers now hear.
     this._vcDest = dest;
 
     const oldLocalStream = this.localStream;

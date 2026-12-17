@@ -2181,7 +2181,7 @@
             <input type="range" id="notif-master-volume" min="0" max="100" value="100" class="slider-sm">
           </label>
           <label class="volume-row">
-            <span data-i18n="settings.sounds_section.master_soundboard">Soundboard volume (what you play)</span>
+            <span data-i18n="settings.sounds_section.master_soundboard">Soundboard volume (sounds you hear)</span>
             <input type="range" id="soundboard-master-volume" min="0" max="100" value="100" class="slider-sm" data-curve="linear">
           </label>
           <small class="settings-hint" style="display:block;margin-bottom:6px" data-i18n="settings.sounds_section.master_hint">Applied on top of each person's own volume and each sound's own volume below.</small>
@@ -4360,6 +4360,7 @@
       <div class="sound-modal-tabs">
         <button class="sound-tab active" data-tab="soundboard">🎵 <span data-i18n="modals.sound_manager.soundboard_tab">Soundboard</span></button>
         <button class="sound-tab" data-tab="assign">🔔 <span data-i18n="modals.sound_manager.assign_tab">Assign to Events</span></button>
+        <button class="sound-tab" data-tab="levels">🎚️ <span data-i18n="bazaar_sound_levels.tab">My Volumes</span></button>
         <button class="sound-tab sound-tab-admin" data-tab="manage" style="display:none">⚙️ <span data-i18n="modals.sound_manager.manage_tab">Manage</span></button>
       </div>
 
@@ -4405,6 +4406,13 @@
             <select id="assign-leave-sound" class="sound-assign-select"></select>
           </label>
         </div>
+      </div>
+
+      <!-- TAB: My Volumes (all users; Bizarre Bazaar fork, app-bazaar-sound-levels.js) -->
+      <div class="sound-tab-content" id="sound-tab-levels">
+        <small class="settings-hint" style="display:block;margin-bottom:8px" data-i18n="bazaar_sound_levels.hint">How loud each soundboard sound is for you, whoever plays it. Only you hear the difference; it's saved to your account.</small>
+        <label class="bz-sound-levels-mute"><input type="checkbox" id="bz-sound-mute-all"> <span data-i18n="bazaar_sound_levels.mute_all">Mute all soundboard sounds</span></label>
+        <div id="bz-sound-levels-list"></div>
       </div>
 
       <!-- TAB: Manage (admin only) -->

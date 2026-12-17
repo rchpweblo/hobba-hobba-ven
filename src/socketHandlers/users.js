@@ -13,6 +13,7 @@ const { MEDIA_GROUP_LAYOUTS } = require('../mediaGroup');
 const { cleanEmojiFavorites } = require('../builtinEmojis');
 const { nameRefusal } = require('../blockedNames');
 const { cleanPinnedDms } = require('../pinnedDms');
+const { cleanSoundLevels } = require('../bazaarSoundboard'); // Bizarre Bazaar fork
 const createEncryptionKeyReads = require('../db/encryptionKeys');
 
 const PUSH_SCOPES = ['all', 'mentions'];
@@ -795,13 +796,16 @@ module.exports = function register(socket, ctx) {
       // 'stacked'. No row follows the server's media_group_layout.
       'media_group_layout',
       'emoji_favorites',
+      // Bizarre Bazaar fork: your own soundboard levels, sound name -> percent
+      // (src/bazaarSoundboard.js), and '1' to hear no soundboard sounds at all.
+      'soundboard_levels', 'soundboard_mute_all',
       // DMs pinned to the top of your own DM list (src/pinnedDms.js).
       'pinned_dms',
     ];
     // 'effects' is a JSON array of effect ids, longer than the other values.
     // A theme is saved as file:<file name>, and a community theme's file name
     // can run long; at 50 it was dropped without a word and lost on reload.
-    const maxLen = key === 'effects' ? 400 : key === 'channel_order' ? 20000 : key === 'muted_users' ? 6000 : key === 'emoji_favorites' ? 1700 : key === 'pinned_dms' ? 4000 : key === 'theme' ? 200 : 50;
+    const maxLen = key === 'effects' ? 400 : key === 'channel_order' ? 20000 : key === 'muted_users' ? 6000 : key === 'emoji_favorites' ? 1700 : key === 'pinned_dms' ? 4000 : key === 'soundboard_levels' ? 20000 : key === 'theme' ? 200 : 50;
     if (!allowedKeys.includes(key) || !value || value.length > maxLen) return;
     let stored = value;
     if (key === 'channel_order') {
@@ -817,6 +821,11 @@ module.exports = function register(socket, ctx) {
       if (!stored) return;
     }
     if (key === 'server_mute' && value !== 'all' && value !== 'mentions') return;
+    if (key === 'soundboard_mute_all' && value !== '0' && value !== '1') return;
+    if (key === 'soundboard_levels') {
+      stored = cleanSoundLevels(value);
+      if (!stored) return;
+    }
     if (key === 'media_group_layout' && !MEDIA_GROUP_LAYOUTS.includes(value)) return;
     // Members pick from Haven's own themes and the published theme files. A
     // refusal is quiet: the picker only offers allowed themes, so this is a

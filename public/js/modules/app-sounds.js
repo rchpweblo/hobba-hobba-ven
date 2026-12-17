@@ -409,6 +409,7 @@ _openSoundModal(tab = 'soundboard', { fromSidebar = false } = {}) {
   if (popoutBtn) { popoutBtn.textContent = '\u29c9'; popoutBtn.title = t('media_runtime.sound.popout'); }
   this._renderSoundboard();
   this._renderAssignTab();
+  this._bazaarRenderSoundLevels?.(); // Bizarre Bazaar fork: My Volumes
 },
 
 _closeSoundboardForVoiceLeave() {
@@ -611,10 +612,12 @@ _popInSoundboard(reopen = false) {
   if (reopen) this._openSoundModal('soundboard');
 },
 
-// How loud a soundboard sound plays, 0 to 1 (#5804): the level an admin set
-// for that sound in the sound manager, times this person's own Soundboard
-// volume in Settings > Sounds. The person playing it sends it at this level,
-// so a sound turned down there is quieter for the whole call.
+// How loud a soundboard sound plays for you, 0 to 1. Bizarre Bazaar fork:
+// each person hears sounds at their own level, so this is the level an admin
+// set for the sound in the sound manager (#5804), times your own level for it
+// (Sound Manager > My Volumes, app-bazaar-sound-levels.js), times your
+// Soundboard volume in Settings > Sounds. 0.7 is the level sounds used to be
+// mixed into calls at, so at 100% a call sounds as it did.
 _soundboardLevel(url) {
   const sound = (this.customSounds || []).find(s => s.url === url);
   const own = Number.isFinite(sound && sound.volume) ? sound.volume / 100 : 1;
@@ -623,28 +626,56 @@ _soundboardLevel(url) {
     const saved = parseInt(localStorage.getItem('haven_soundboard_volume') || '', 10);
     if (Number.isFinite(saved)) mine = Math.max(0, Math.min(100, saved)) / 100;
   } catch { /* private mode: no saved level, play at full */ }
-  return own * mine;
+  const personal = sound && typeof this._bazaarMySoundLevel === 'function' ? this._bazaarMySoundLevel(sound.name) : 1;
+  return 0.7 * own * mine * personal;
 },
 
-_playSoundFile(url) {
+// What the call hears when a sound has to be mixed into the microphone.
+_soundboardSendLevel(url) {
+  const sound = (this.customSounds || []).find(s => s.url === url);
+  return 0.7 * (Number.isFinite(sound && sound.volume) ? sound.volume / 100 : 1);
+},
+
+// Play a soundboard sound. In a call, everyone in it hears it, each at their
+// own level: the server passes its name on and every Haven plays the file
+// itself. { local: true } plays it for you only (the ▶ buttons in the
+// Sound Manager), and so does a sound played outside a call.
+_playSoundFile(url, { local = false } = {}) {
   try {
     const level = this._soundboardLevel(url);
-    const vol = Math.max(0, Math.min(1, this.notifications.volume * this.notifications.volume)) * level;
-    // If in voice chat, route through VC so other users hear the sound too
-    if (this.voice && this.voice.inVoice) {
+    const voice = this.voice;
+    const inCall = !!(voice && voice.inVoice);
+    if (inCall && !local) {
       // Respect the per-channel soundboard toggle for the voice channel the
       // user is currently in. When an admin turns the soundboard off there,
       // sounds can't be played into that VC by anyone.
-      const vcCode = this.voice.currentChannel;
+      const vcCode = voice.currentChannel;
       const vcCh = vcCode && Array.isArray(this.channels) ? this.channels.find(c => c.code === vcCode) : null;
       if (vcCh && vcCh.soundboard_enabled === 0) {
         return this._showToast(t('media.soundboard_disabled'), 'error');
       }
-      if (this.voice.playSoundToVC(url, vol, level)) return;
+      const sound = (this.customSounds || []).find(s => s.url === url);
+      if (sound && this.socket) {
+        this.socket.emit('bazaar-soundboard-play', { code: vcCode, name: sound.name }, (res) => {
+          if (res && res.ok) {
+            // Someone in the call can't play sounds by name: mix it in, at
+            // the sound's own level (your levels are only for what you hear).
+            if (res.mix) voice.mixSoundIntoCall(res.url || url, this._soundboardSendLevel(url));
+            if (!this._bazaarSoundsMuted?.() && !voice.isDeafened) voice.playSoundboardClip(res.url || url, level);
+            return;
+          }
+          const err = res && res.error;
+          this._showToast(err === 'soundboard off' ? t('media.soundboard_disabled')
+            : err === 'too fast' ? t('bazaar_sound_levels.too_fast')
+            : t('bazaar_sound_levels.play_failed'), 'error');
+        });
+        return;
+      }
     }
-    // Fallback: play locally only
+    // Only you hear it.
+    if (inCall && voice.playSoundboardClip(url, level)) return;
     const audio = new Audio(url);
-    audio.volume = vol;
+    audio.volume = Math.max(0, Math.min(1, level));
     audio.play().catch(() => { /* autoplay blocked until the next click; nothing to recover */ });
   } catch { /* audio not available */ }
 },
@@ -683,6 +714,7 @@ async _loadCustomSounds() {
 
     // Render admin sound list
     this._renderSoundList(sounds);
+    this._bazaarRenderSoundLevels?.(); // Bizarre Bazaar fork: My Volumes
 
     // Render soundboard if modal is visible or PiP is open
     if (document.getElementById('sound-modal')?.style.display === 'flex' || this._soundboardPip) {
@@ -823,7 +855,7 @@ _renderSoundList(sounds) {
 
   // Preview buttons
   list.querySelectorAll('.sound-preview-btn').forEach(btn => {
-    btn.addEventListener('click', () => this._playSoundFile(btn.dataset.url));
+    btn.addEventListener('click', () => this._playSoundFile(btn.dataset.url, { local: true }));
   });
 
   // Each sound's volume (#5804). Saved when the slider is let go; the list

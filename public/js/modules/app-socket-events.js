@@ -596,8 +596,10 @@ _listenMessageChanges() {
 
   // ── Bot soundboard trigger ───────────────────────
   this.socket.on('play-sound', (data) => {
-    if (data.channelCode === this.currentChannel && data.soundUrl) {
-      this._playSoundFile(data.soundUrl);
+    // Bizarre Bazaar fork: everyone viewing the channel gets this, so each
+    // plays it for themselves only, at their own level (and not with Mute all).
+    if (data.channelCode === this.currentChannel && data.soundUrl && !this._bazaarSoundsMuted?.()) {
+      this._playSoundFile(data.soundUrl, { local: true });
     }
   });
 

@@ -20,8 +20,8 @@ _setupMasterVolume() {
     notif.addEventListener('input', () => this.notifications.setMasterVolume(notif.value / 100));
   }
 
-  // The soundboard, for what this person plays (#5804). It scales what the
-  // call hears too, so it is a "how loud am I" level, not a local one.
+  // The soundboard (#5804). Bizarre Bazaar fork: every soundboard sound you
+  // hear, whoever plays it; each person's Haven plays sounds at its own level.
   const board = document.getElementById('soundboard-master-volume');
   if (board) {
     let saved = 100;

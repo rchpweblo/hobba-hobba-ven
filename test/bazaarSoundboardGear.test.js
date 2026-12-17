@@ -56,5 +56,5 @@ test('the gear sits at the right of the header, after the title, and is wired an
   assert.equal(JSON.parse(read('public/locales/en.json')).settings.soundboard_section.open_settings, 'Soundboard settings');
   assert.match(read('public/css/style.css'), /style-streams-markdown\.css\?v=4\.27\.56-bazaar-1/);
   assert.match(html, /style\.css\?v=4\.29\.63-bazaar-2/);
-  assert.match(read('public/js/app.js'), /app-sounds\.js\?v=4\.25\.21-bazaar-1'/);
+  assert.match(read('public/js/app.js'), /app-sounds\.js\?v=4\.25\.21-bazaar-\d+'/);
 });

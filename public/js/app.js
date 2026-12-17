@@ -6,7 +6,7 @@
 
 import SocketMethods   from './modules/app-socket.js?v=4.29.55';
 import SocketChannelMethods from './modules/app-socket-channels.js?v=4.29.25-bazaar-1';
-import SocketEventMethods from './modules/app-socket-events.js?v=4.29.30-bazaar-2';
+import SocketEventMethods from './modules/app-socket-events.js?v=4.29.30-bazaar-3';
 import UIBindMethods   from './modules/app-ui.js?v=4.29.18';
 import ComposerMethods from './modules/app-composer.js?v=4.29.11';
 import ScheduleFileMethods from './modules/app-schedule-files.js?v=4.27.24';
@@ -33,7 +33,7 @@ import AttachmentMethods from './modules/app-attachments.js?v=4.26.17';
 import AvatarEditorMethods from './modules/app-avatar-editor.js?v=4.29.2';
 import AppearanceMethods from './modules/app-appearance.js?v=4.27.49';
 import AccessibilityMethods from './modules/app-accessibility.js?v=4.27.19';
-import SoundMethods from './modules/app-sounds.js?v=4.25.21-bazaar-1';
+import SoundMethods from './modules/app-sounds.js?v=4.25.21-bazaar-2';
 import EmojiStickerMethods from './modules/app-emoji-stickers.js?v=4.29.12';
 import EmojiSearchMethods from './modules/app-emoji-search.js?v=4.29.12';
 import BotMethods from './modules/app-bots.js?v=4.27.52';
@@ -85,6 +85,7 @@ import BazaarComposerSideMethods from './modules/app-bazaar-composer-side.js?v=b
 import BazaarDiscordRefMethods from './modules/app-bazaar-discord-refs.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarVoiceBubbleMethods from './modules/app-bazaar-voice-bubble.js?v=bazaar-4'; // Bizarre Bazaar fork
 import BazaarNoiseTestMethods from './modules/app-bazaar-noise-test.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarSoundLevelsMethods from './modules/app-bazaar-sound-levels.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarSidebarMenuMethods from './modules/app-bazaar-sidebar-menus.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarSectionDragMethods from './modules/app-bazaar-section-drag.js?v=bazaar-6'; // Bizarre Bazaar fork
 import BazaarVoiceChannelMethods from './modules/app-bazaar-voice-channels.js?v=bazaar-4'; // Bizarre Bazaar fork
@@ -521,6 +522,7 @@ class HavenApp {
     this._bzSetupVoiceChannels(); // Bizarre Bazaar fork: before the first channel list is drawn
     this._bazaarSetupVoiceBubble(); // Bizarre Bazaar fork
     this._bazaarSetupNoiseTest(); // Bizarre Bazaar fork
+    this._bazaarSetupSoundLevels(); // Bizarre Bazaar fork
     this._bzSetupSidebarMenus(); // Bizarre Bazaar fork: sidebar menus on top
     this._bzSetupSectionDrag(); // Bizarre Bazaar fork: drag a left sidebar section by its name
     this._bazaarSetupThreadPins(); // Bizarre Bazaar fork
@@ -707,6 +709,7 @@ Object.assign(HavenApp.prototype,
   BazaarDiscordRefMethods,
   BazaarVoiceBubbleMethods,
   BazaarNoiseTestMethods,
+  BazaarSoundLevelsMethods,
   BazaarSidebarMenuMethods,
   BazaarSectionDragMethods,
   BazaarThreadPageMethods,

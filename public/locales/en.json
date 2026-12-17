@@ -1972,7 +1972,7 @@
       "msg_sent": "Msg Sent",
       "master_voice": "Voice volume (everyone)",
       "master_notifications": "Notification volume (all sounds)",
-      "master_soundboard": "Soundboard volume (what you play)",
+      "master_soundboard": "Soundboard volume (sounds you hear)",
       "master_hint": "Applied on top of each person's own volume and each sound's own volume below.",
       "show_db": "Show volumes in dB",
       "volume_off": "Off",
@@ -3802,7 +3802,7 @@
       "group_custom": "Custom",
       "preview_btn": "Preview",
       "volume_label": "Volume for {{name}}",
-      "volume_hint": "How loud this sound plays on the soundboard, for everyone in the call.",
+      "volume_hint": "How loud this sound plays on the soundboard, for everyone. Each person can turn it down further for themselves in My Volumes.",
       "volume_failed": "Could not save the volume",
       "builtin_locked_title": "Built-in sound (cannot be removed)",
       "rename_btn": "Rename",
@@ -5250,6 +5250,14 @@
   "bazaar_voice": {
     "mic_not_connected": "{{name}} (not connected)",
     "saved_mic": "Your saved microphone"
+  },
+  "bazaar_sound_levels": {
+    "tab": "My Volumes",
+    "hint": "How loud each soundboard sound is for you, whoever plays it. Only you hear the difference; it's saved to your account.",
+    "mute_all": "Mute all soundboard sounds",
+    "volume_hint": "How loud this sound is for you only",
+    "too_fast": "Slow down: too many sounds at once",
+    "play_failed": "Could not play the sound"
   },
   "bazaar_noise_test": {
     "start": "Record 5 s and compare",

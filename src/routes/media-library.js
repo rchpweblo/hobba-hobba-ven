@@ -16,13 +16,9 @@ const ROOT = path.join(__dirname, '..', '..');
 module.exports = function registerMediaLibrary(deps) {
   const { uploadDiskGuard, app, verifyAdminFromDb, userHasPermission, uploadDir, uploadStorage, uploadLimiter } = deps;
   // ── Built-in sounds (bundled with Haven, always available) ────
-  const BUILTIN_SOUNDS = [
-    { name: 'AOL - Door Open',       url: '/sounds/aol_door_open.mp3',   builtin: true },
-    { name: 'AOL - Door Close',      url: '/sounds/aol_door_close.mp3',  builtin: true },
-    { name: "AOL - You've Got Mail", url: '/sounds/aol_got_mail.mp3',    builtin: true },
-    { name: 'AOL - Message',         url: '/sounds/aol_message.mp3',     builtin: true },
-    { name: 'AOL - Files Done',      url: '/sounds/aol_filesdone.mp3',   builtin: true },
-  ];
+  // Bizarre Bazaar fork: the list lives in src/bazaarSoundboard.js, which the
+  // soundboard play handler also reads.
+  const { BUILTIN_SOUNDS } = require('../bazaarSoundboard');
 
   // (#5426) Custom sounds, emojis and stickers are uploaded/deleted over HTTP,
   // so other connected clients never heard about the change and only saw it
@@ -143,9 +139,9 @@ module.exports = function registerMediaLibrary(deps) {
     } catch { res.status(500).json({ error: 'Failed to rename sound' }); }
   });
 
-  // How loud one sound plays on the soundboard, for everyone (#5804): the
-  // person playing it sends it at this level, so turning a loud sound down
-  // here quiets it in every call. 0 to 100 percent; 100 removes the row.
+  // How loud one sound plays on the soundboard, for everyone (#5804). Bizarre
+  // Bazaar fork: every listener's Haven applies it, on top of their own level
+  // for the sound. 0 to 100 percent; 100 removes the row.
   app.put('/api/sounds/:name/volume', (req, res) => {
     const token = req.headers.authorization?.split(' ')[1];
     const user = token ? verifyToken(token) : null;
