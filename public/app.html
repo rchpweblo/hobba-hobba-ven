@@ -871,15 +871,21 @@
           <div class="voice-settings-divider"></div>
           <div class="voice-settings-row">
             <label class="voice-settings-label">🤫 <span data-i18n="voice_settings.noise_reduction">Noise Reduction</span></label>
-            <select id="voice-noise-mode" class="voice-settings-select" data-i18n-title="voice_settings.noise_mode_hint" title="Off = no processing, Gate = silence below threshold, Suppress = AI noise removal (RNNoise)">
+            <select id="voice-noise-mode" class="voice-settings-select" data-i18n-title="voice_settings.noise_mode_hint" title="Off = no processing. Noise Gate = silence below a volume. Light = AI noise removal (RNNoise). Strong = better AI noise removal, good against typing; uses more of your computer and downloads about 12 MB the first time.">
               <option value="off" data-i18n="voice_settings.off">Off</option>
               <option value="gate" data-i18n="voice_settings.noise_gate">Noise Gate</option>
-              <option value="suppress" data-i18n="voice_settings.suppression_ai">Suppression (AI)</option>
+              <option value="suppress" data-i18n="voice_settings.suppression_light">Light (AI)</option>
+              <option value="strong" data-i18n="voice_settings.suppression_strong">Strong (AI)</option>
             </select>
           </div>
           <div class="voice-settings-row" id="noise-gate-row">
             <label class="voice-settings-label" style="font-size:0.72rem;opacity:0.8" data-i18n="voice_settings.gate_sensitivity">Gate Sensitivity</label>
             <input type="range" id="voice-ns-slider" class="ns-slider" min="0" max="100" value="10" data-i18n-title="voice_settings.gate_slider_hint" title="Noise gate: 0 = off, 100 = aggressive">
+          </div>
+          <!-- Bizarre Bazaar fork: hear Off, Light and Strong on the same 5 seconds -->
+          <div class="bz-noise-test" id="bz-noise-test">
+            <button type="button" class="btn-sm" id="bz-noise-test-start" data-i18n="bazaar_noise_test.start" data-i18n-title="bazaar_noise_test.hint" title="Records your mic for 5 seconds so you can hear what each option sends. Only you hear it, and it works while you are muted.">Record 5 s and compare</button>
+            <span class="bz-noise-test-status" id="bz-noise-test-status" role="status"></span>
           </div>
           <div class="voice-settings-row mic-meter-row">
             <label class="voice-settings-label">🎙️ <span data-i18n="voice_settings.mic_level">Mic Level</span></label>
@@ -5606,7 +5612,8 @@
   <script src="/js/notifications.js?v=4.23.6"></script>
   <script src="/js/servers.js?v=4.23.9"></script>
   <script src="/js/voice-relay.js?v=4.27.5"></script>
-  <script src="/js/voice.js?v=4.29.11-bazaar-2"></script>
+  <script src="/js/bazaar-strong-noise.js?v=bazaar-1"></script>
+  <script src="/js/voice.js?v=4.29.11-bazaar-3"></script>
   <script src="/js/modmode.js?v=4.21.0-bazaar-1"></script>
   <script src="/js/e2e-group.js?v=4.21.0"></script>
   <script src="/js/e2e.js?v=4.21.0"></script>

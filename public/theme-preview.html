@@ -1116,10 +1116,11 @@ console.log(haven);</code></pre></div></div>
           <div class="voice-settings-divider"></div>
           <div class="voice-settings-row">
             <label class="voice-settings-label">🤫 <span data-i18n="voice_settings.noise_reduction">Noise Reduction</span></label>
-            <select id="voice-noise-mode" class="voice-settings-select" data-i18n-title="voice_settings.noise_mode_hint" title="Off = no processing, Gate = silence below threshold, Suppress = AI noise removal (RNNoise)">
+            <select id="voice-noise-mode" class="voice-settings-select" data-i18n-title="voice_settings.noise_mode_hint" title="Off = no processing. Noise Gate = silence below a volume. Light = AI noise removal (RNNoise). Strong = better AI noise removal, good against typing; uses more of your computer and downloads about 12 MB the first time.">
               <option value="off" data-i18n="voice_settings.off">Off</option>
               <option value="gate" data-i18n="voice_settings.noise_gate">Noise Gate</option>
-              <option value="suppress" data-i18n="voice_settings.suppression_ai">Suppression (AI)</option>
+              <option value="suppress" data-i18n="voice_settings.suppression_light">Light (AI)</option>
+              <option value="strong" data-i18n="voice_settings.suppression_strong">Strong (AI)</option>
             </select>
           </div>
           <div class="voice-settings-row" id="noise-gate-row">

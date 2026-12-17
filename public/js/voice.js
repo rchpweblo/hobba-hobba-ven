@@ -92,7 +92,13 @@ class VoiceManager {
     this._rnnoiseReady = false;      // true ONLY once the worklet posts {type:'ready'}
     this._rnnoiseWasmBytes = null;   // ArrayBuffer of rnnoise.wasm (posted into worklet)
     this._rnnoiseSource = null;      // MediaStreamSource feeding the chain
-    // Noise mode: 'off' | 'gate' | 'suppress'
+    // Bizarre Bazaar fork: "Strong (AI)" noise reduction (bazaar-strong-noise.js)
+    this._strongNoise = null;        // { ctx, node: Promise<AudioWorkletNode> }, one per AudioContext
+    this._strongNoiseLink = null;    // { source, node, on } while the mic feeds the node
+    this._strongNoiseRun = 0;
+    this._strongNoiseFailed = false; // it could not start: Light stands in until it is picked again
+    this.onStrongNoiseProblem = null; // callback('slow' | 'failed')
+    // Noise mode: 'off' | 'gate' | 'suppress' | 'strong'
     const savedMode = localStorage.getItem('haven_noise_mode');
     this.noiseMode = savedMode || 'gate';
 
@@ -1692,12 +1698,7 @@ class VoiceManager {
 
       // Use saved input device if the user picked one
       const savedInputId = localStorage.getItem('haven_input_device') || '';
-      const audioConstraints = {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true
-      };
-      if (savedInputId) audioConstraints.deviceId = { exact: savedInputId };
+      const audioConstraints = this._micConstraints(savedInputId);
 
       // #5380: listener-only mode flag; set if mic acquisition fails or
       // the user has explicitly opted out via "Join without microphone".
@@ -1782,15 +1783,7 @@ class VoiceManager {
         // Initialize RNNoise and apply saved noise mode
         await this._initRNNoise();
         if (abandoned()) return false;
-        if (this.noiseMode === 'suppress' && this._rnnoiseWasmBytes) {
-          this.setNoiseSensitivity(0);
-          this._enableRNNoise();
-        } else if (this.noiseMode === 'off') {
-          this.setNoiseSensitivity(0);
-        } else if (this.noiseMode === 'gate') {
-          const saved = parseInt(localStorage.getItem('haven_ns_value') || '10', 10);
-          this.setNoiseSensitivity(saved);
-        }
+        this._applyNoiseMode();
       }
 
       // Do not let Socket.IO buffer a stale voice-join if the connection
@@ -1839,6 +1832,7 @@ class VoiceManager {
   // A join that stopped before it finished lets go of the mic and the audio
   // processing it set up.
   _dropUnjoinedMic() {
+    this._closeStrongNoise();
     this._disableRNNoise();
     this._stopNoiseGate();
     this._stopLocalTalkDetection();
@@ -1883,6 +1877,7 @@ class VoiceManager {
 
     // Stop noise gate and talk detection
     this.stopBotAudio();
+    this._closeStrongNoise();
     this._disableRNNoise();
     this._stopNoiseGate();
     this._stopLocalTalkDetection();
@@ -1991,6 +1986,11 @@ class VoiceManager {
       this.isWebcamActive = false;
     }
 
+    // Bizarre Bazaar fork: the RNNoise node goes too. Left behind, it made the
+    // rejoin after a dropped connection think AI suppression was already
+    // running, so the mic went out without it until the next leave.
+    this._closeStrongNoise();
+    this._disableRNNoise();
     this._stopNoiseGate();
     this._stopLocalTalkDetection();
     for (const [id] of this.analysers) this._stopAnalyser(id);
@@ -4042,15 +4042,10 @@ class VoiceManager {
    * chain, and replaces the audio track on every peer connection.
    * @param {string} deviceId - MediaDeviceInfo.deviceId (empty = system default)
    */
-  async switchInputDevice(deviceId, remember = true) {
+  async switchInputDevice(deviceId, remember = true, exactNoise = false) {
     if (!this.inVoice) return false;
 
-    const audioConstraints = {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true
-    };
-    if (deviceId) audioConstraints.deviceId = { exact: deviceId };
+    const audioConstraints = this._micConstraints(deviceId, exactNoise);
 
     let newRawStream;
     try {
@@ -4074,6 +4069,7 @@ class VoiceManager {
     this._watchMic(newRawStream);
 
     // Rebuild noise gate chain
+    this._disableStrongNoise();
     this._disableRNNoise();
     this._stopNoiseGate();
     this._stopLocalTalkDetection();
@@ -4094,22 +4090,16 @@ class VoiceManager {
     this._noiseGateAnalyser = gateAnalyser;
     this._noiseGateGain = gateGain;
 
+    // Bizarre Bazaar fork: the soundboard mixes into the new stream too. It
+    // kept playing into the old, stopped one after a mic switch.
+    this._vcDest = dest;
+
     const oldLocalStream = this.localStream;
     this.localStream = dest.stream;
     this._startNoiseGate();
     this._startLocalTalkDetection();
 
-    // Re-enable RNNoise if it was active (bytes loaded is enough to re-arm;
-    // _rnnoiseReady flips true asynchronously when the worklet confirms).
-    if (this.noiseMode === 'suppress' && this._rnnoiseWasmBytes) {
-      this.setNoiseSensitivity(0);
-      this._enableRNNoise();
-    } else if (this.noiseMode === 'gate') {
-      const saved = parseInt(localStorage.getItem('haven_ns_value') || '10', 10);
-      this.setNoiseSensitivity(saved);
-    } else if (this.noiseMode === 'off') {
-      this.setNoiseSensitivity(0);
-    }
+    this._applyNoiseMode();
 
     // Replace the audio track on every peer connection, concurrently (see
     // switchCamera). (#5426)
@@ -4423,19 +4413,39 @@ class VoiceManager {
   // ── Noise Gate ───────────────────────────────────────────
 
   setNoiseMode(mode) {
-    // mode: 'off' | 'gate' | 'suppress'
+    // mode: 'off' | 'gate' | 'suppress' | 'strong'
     this.noiseMode = mode;
+    this._strongNoiseFailed = false; // picking Strong again tries it again
     localStorage.setItem('haven_noise_mode', mode);
+    this._applyNoiseMode();
+    this._matchMicToNoiseMode();
+  }
 
-    if (mode === 'suppress') {
+  // Bizarre Bazaar fork: the mode that really runs. Light (RNNoise) stands in
+  // for Strong when Strong could not start.
+  _activeNoiseMode() {
+    return this.noiseMode === 'strong' && this._strongNoiseFailed ? 'suppress' : this.noiseMode;
+  }
+
+  // Sets the mic chain up for the active noise mode. Called on every mode
+  // change and whenever the chain was rebuilt (join, mic switch).
+  _applyNoiseMode() {
+    const mode = this._activeNoiseMode();
+    if (mode !== 'strong') this._disableStrongNoise();
+
+    if (mode === 'suppress' || mode === 'strong') {
       // Disable noise gate, enable RNNoise
       if (this.noiseSensitivity !== 0) {
         this.setNoiseSensitivity(0);
       }
+      // Strong takes over from RNNoise once it is loaded and warmed up.
+      if (mode === 'strong') this._enableStrongNoise();
       // _rnnoiseWasmBytes = bytes loaded on main thread.
       // _rnnoiseReady = worklet confirmed init (set asynchronously in _enableRNNoise).
       if (!this._rnnoiseWasmBytes) {
         this._initRNNoise().then(() => {
+          const now = this._activeNoiseMode();
+          if (now !== 'suppress' && now !== 'strong') return;
           if (this._rnnoiseWasmBytes) this._enableRNNoise();
           else console.warn('[Voice] AI suppression unavailable (WASM failed to load)');
         });
@@ -4452,6 +4462,124 @@ class VoiceManager {
       this._disableRNNoise();
       this.setNoiseSensitivity(0);
     }
+  }
+
+  // ── Strong (AI) noise reduction (Bizarre Bazaar fork) ────
+
+  // Strong wants the mic without the browser's own noise suppression: that
+  // runs first and smears the voice the model works on. exactNoise: while a mic
+  // is open, Chromium gives a second opening of it the first one's setting
+  // unless the new one is asked for as exact. Echo cancellation has to be exact
+  // along with it, or Chromium quietly leaves it off.
+  _micConstraints(deviceId, exactNoise = false) {
+    const browserNoise = this._activeNoiseMode() !== 'strong';
+    const constraints = {
+      echoCancellation: exactNoise ? { exact: true } : true,
+      noiseSuppression: exactNoise ? { exact: browserNoise } : browserNoise,
+      autoGainControl: true
+    };
+    if (deviceId) constraints.deviceId = { exact: deviceId };
+    return constraints;
+  }
+
+  // A running mic keeps the browser setting it was opened with, so going to
+  // or from Strong in a call opens the same mic again. One at a time: a quick
+  // second change waits, then looks at the mode picked last.
+  _matchMicToNoiseMode() {
+    this._micMatch = (this._micMatch || Promise.resolve()).then(async () => {
+      if (!this.inVoice || this.isListenerOnly) return;
+      const settings = this.rawStream?.getAudioTracks?.()[0]?.getSettings?.();
+      if (typeof settings?.noiseSuppression !== 'boolean') return;
+      if (settings.noiseSuppression === this._micConstraints().noiseSuppression) return;
+      const saved = localStorage.getItem('haven_input_device') || '';
+      // While the saved mic is unplugged the default one stands in for it.
+      // If it can't be had, the call keeps the mic it has.
+      await this.switchInputDevice(settings.deviceId === saved ? saved : '', false, true);
+    }).catch((err) => console.warn('[Voice] could not reopen the mic for the noise mode', err));
+    return this._micMatch;
+  }
+
+  async _enableStrongNoise() {
+    const ctx = this.audioCtx;
+    const source = this._rnnoiseSource;
+    if (!ctx || !source || this._strongNoiseLink?.source === source) return;
+    const run = ++this._strongNoiseRun;
+    const stale = () => run !== this._strongNoiseRun || this.audioCtx !== ctx || this._rnnoiseSource !== source;
+    try {
+      const engine = typeof window !== 'undefined' ? window.BazaarStrongNoise : null;
+      if (!engine) throw new Error('not loaded');
+      // One node per context, rewired as needed: its memory is only given
+      // back when the context closes.
+      const first = this._strongNoise?.ctx !== ctx;
+      if (first) {
+        const made = { ctx, node: null };
+        made.node = engine.createNode(ctx, {
+          onProblem: (kind) => { if (this._strongNoise === made) this._strongNoiseProblem(kind); },
+        });
+        this._strongNoise = made;
+      }
+      const made = this._strongNoise;
+      const node = await made.node;
+      if (stale()) return;
+      const link = { source, node, on: false };
+      this._strongNoiseLink = link;
+      source.connect(node);
+      if (!made.warm) {
+        await new Promise((resolve) => setTimeout(resolve, engine.WARM_UP_MS));
+        if (stale()) return;
+        made.warm = true;
+      }
+      this._disableRNNoise();
+      source.disconnect(this._noiseGateGain);
+      node.connect(this._noiseGateGain);
+      link.on = true;
+      console.log('[Voice] Strong noise reduction is on');
+    } catch (err) {
+      if (stale()) return;
+      console.warn('[Voice] Strong noise reduction could not start:', err);
+      this._strongNoiseProblem('failed');
+    }
+  }
+
+  _disableStrongNoise() {
+    this._strongNoiseRun = (this._strongNoiseRun || 0) + 1; // a start still loading stops there
+    const link = this._strongNoiseLink;
+    if (!link) return;
+    this._strongNoiseLink = null;
+    try {
+      link.source.disconnect(link.node);
+      if (link.on) {
+        link.node.disconnect();
+        // Re-wire: source → gateGain directly
+        if (this._noiseGateGain) link.source.connect(this._noiseGateGain);
+      }
+    } catch (err) {
+      console.warn('[Voice] Failed to disable Strong noise reduction:', err);
+    }
+  }
+
+  // Leaving voice: the node goes with its AudioContext, and a start that
+  // failed is tried again in the next call.
+  _closeStrongNoise() {
+    this._disableStrongNoise();
+    this._strongNoise = null;
+    this._strongNoiseFailed = false;
+  }
+
+  // Strong can't be used here: Light takes over. A computer that is too slow
+  // stays on Light; after a failed start Strong is tried again in the next call.
+  _strongNoiseProblem(kind) {
+    this._disableStrongNoise();
+    this._strongNoise = null;
+    if (this.noiseMode !== 'strong') return;
+    if (kind === 'slow') {
+      this.setNoiseMode('suppress');
+    } else {
+      this._strongNoiseFailed = true;
+      this._applyNoiseMode();
+      this._matchMicToNoiseMode();
+    }
+    if (this.onStrongNoiseProblem) this.onStrongNoiseProblem(kind);
   }
 
   async _initRNNoise() {
@@ -4496,6 +4624,7 @@ class VoiceManager {
 
   _enableRNNoise() {
     if (!this._rnnoiseWasmBytes || !this._rnnoiseSource || this._rnnoiseNode) return;
+    if (this._strongNoiseLink?.on) return; // Bizarre Bazaar fork: Strong is doing the work
     try {
       // RNNoise is locked to 48 kHz frames. Warn (don't hard-fail) if the
       // AudioContext landed on a different rate. Suppression still runs

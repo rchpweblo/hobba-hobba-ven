@@ -1479,10 +1479,12 @@
     "off": "Off",
     "noise_gate": "Noise Gate",
     "suppression_ai": "Suppression (AI)",
+    "suppression_light": "Light (AI)",
+    "suppression_strong": "Strong (AI)",
     "gate_sensitivity": "Gate Sensitivity",
     "gate_threshold": "Gate threshold",
     "gate_slider_hint": "Noise gate: 0 = off, 100 = aggressive",
-    "noise_mode_hint": "Off = no processing, Gate = silence below threshold, Suppress = AI noise removal (RNNoise)",
+    "noise_mode_hint": "Off = no processing. Noise Gate = silence below a volume. Light = AI noise removal (RNNoise). Strong = better AI noise removal, good against typing; uses more of your computer and downloads about 12 MB the first time.",
     "mic_level": "Mic Level",
     "screen_share_quality": "Screen Share Quality",
     "resolution": "Resolution",
@@ -5248,6 +5250,17 @@
   "bazaar_voice": {
     "mic_not_connected": "{{name}} (not connected)",
     "saved_mic": "Your saved microphone"
+  },
+  "bazaar_noise_test": {
+    "start": "Record 5 s and compare",
+    "hint": "Records your mic for 5 seconds so you can hear what each option sends. Only you hear it, and it works while you are muted.",
+    "loading": "Getting ready…",
+    "recording": "Recording… {{seconds}}. Talk and type at the same time.",
+    "done": "Play each one to compare.",
+    "unavailable": "This option could not run on this device.",
+    "failed": "Could not record. Check that the mic is plugged in and allowed.",
+    "too_slow": "This device can't keep up with Strong noise reduction, so it was switched to Light.",
+    "not_started": "Strong noise reduction could not start, so this call uses Light."
   },
   "bazaar_voice_channels": {
     "title": "Voice Channels",
