@@ -8,7 +8,9 @@
 // here, times your Soundboard volume in Settings > Sounds. "Mute all" silences
 // every soundboard sound in calls, your own included; the others still hear
 // what you play. Saved to your account (preferences soundboard_levels and
-// soundboard_mute_all), so it follows you to every device. In a call with
+// soundboard_mute_all), so it follows you to every device. Right-clicking
+// someone in a call offers Mute sounds: none of their sounds, whatever the
+// levels here (soundboard_muted_users), while their voice still comes through. In a call with
 // someone on the Android app (its own voice client) or on a page from before
 // this, a sound is mixed into the player's microphone the old way instead.
 // ═══════════════════════════════════════════════════════════
@@ -54,6 +56,31 @@ _bazaarSoundLevels() {
   } catch { return {}; }
 },
 
+// People whose soundboard sounds you don't hear (right-click them in a call >
+// Mute sounds). Their voice still comes through.
+_bazaarSoundMutedUsers() {
+  try {
+    const ids = JSON.parse(this._userPrefs?.soundboard_muted_users || '[]');
+    return Array.isArray(ids) ? ids.map(Number) : [];
+  } catch { return []; }
+},
+
+_bazaarIsSoundMutedUser(userId) {
+  return this._bazaarSoundMutedUsers().includes(Number(userId));
+},
+
+// Turns Mute sounds on or off for one person; returns the new state.
+_bazaarToggleSoundMutedUser(userId) {
+  const id = Number(userId);
+  const ids = this._bazaarSoundMutedUsers();
+  const muted = !ids.includes(id);
+  const next = muted ? [...ids, id] : ids.filter(x => x !== id);
+  const value = JSON.stringify(next);
+  this._userPrefs = { ...(this._userPrefs || {}), soundboard_muted_users: value };
+  this.socket.emit('set-preference', { key: 'soundboard_muted_users', value });
+  return muted;
+},
+
 _bazaarSoundsMuted() {
   return this._userPrefs?.soundboard_mute_all === '1';
 },
@@ -80,6 +107,7 @@ _bazaarHearSound(data) {
   const voice = this.voice;
   if (!voice || !voice.inVoice || voice.currentChannel !== data.code) return;
   if (voice.isDeafened || this._bazaarSoundsMuted()) return;
+  if (data.userId != null && this._bazaarIsSoundMutedUser(data.userId)) return;
   // Someone you turned all the way down in the call isn't heard here either.
   if (data.userId != null && typeof voice._getSavedVolume === 'function' && voice._getSavedVolume(data.userId) === 0) return;
   const level = this._soundboardLevel(data.url);

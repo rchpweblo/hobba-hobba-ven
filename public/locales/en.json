@@ -5257,7 +5257,12 @@
     "mute_all": "Mute all soundboard sounds",
     "volume_hint": "How loud this sound is for you only",
     "too_fast": "Slow down: too many sounds at once",
-    "play_failed": "Could not play the sound"
+    "play_failed": "Could not play the sound",
+    "mute_sounds": "Mute sounds",
+    "unmute_sounds": "Unmute sounds",
+    "mute_sounds_hint": "Mute sounds: you won't hear soundboard sounds they play. Their voice still comes through.",
+    "sounds_muted": "You won't hear soundboard sounds from {{name}}",
+    "sounds_unmuted": "You'll hear soundboard sounds from {{name}} again"
   },
   "bazaar_noise_test": {
     "start": "Record 5 s and compare",

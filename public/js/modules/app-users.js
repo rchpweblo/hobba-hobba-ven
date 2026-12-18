@@ -1289,6 +1289,8 @@ _showVoiceUserMenu(anchorEl, userId, username) {
   const savedVol = this._getVoiceVolume(userId);
   const isMuted = savedVol === 0;
   const isDeafened = this.voice ? this.voice.isUserDeafened(userId) : false;
+  // Bizarre Bazaar fork: their soundboard sounds, for you (app-bazaar-sound-levels.js).
+  const soundsMuted = !!this._bazaarIsSoundMutedUser?.(userId);
   // Show voice kick for admins and mods with kick_user permission
   const canKick = this._hasPerm('kick_user');
   // Check if user is streaming and has a hidden tile we can restore
@@ -1314,11 +1316,13 @@ _showVoiceUserMenu(anchorEl, userId, username) {
       ${canWatchStream ? `<button class="voice-user-menu-action" data-action="watch-stream">🖥 ${t('users.voice_menu.watch_stream')}</button>` : ''}
       <button class="voice-user-menu-action" data-action="mute-user">${isMuted ? `🔊 ${t('users.voice_menu.unmute')}` : `🔇 ${t('users.voice_menu.mute')}`}</button>
       <button class="voice-user-menu-action ${isDeafened ? 'active' : ''}" data-action="deafen-user">${isDeafened ? `🔊 ${t('users.voice_menu.undeafen')}` : `🔇 ${t('users.voice_menu.deafen')}`}</button>
+      <button class="voice-user-menu-action ${soundsMuted ? 'active' : ''}" data-action="mute-sounds">${soundsMuted ? `🔔 ${t('bazaar_sound_levels.unmute_sounds')}` : `🔕 ${t('bazaar_sound_levels.mute_sounds')}`}</button>
       ${canKick ? `<button class="voice-user-menu-action danger" data-action="voice-kick" title="${t('users.voice_menu.voice_kick_title')}">🚪 ${t('users.voice_menu.voice_kick')}</button>` : ''}
     </div>
     <div class="voice-user-menu-hint">
       <small>${t('users.voice_menu.mute_hint')}</small><br>
-      <small>${t('users.voice_menu.deafen_hint')}</small>
+      <small>${t('users.voice_menu.deafen_hint')}</small><br>
+      <small>${t('bazaar_sound_levels.mute_sounds_hint')}</small>
     </div>
   `;
   document.body.appendChild(menu);
@@ -1375,6 +1379,12 @@ _showVoiceUserMenu(anchorEl, userId, username) {
             this._showToast(t('users.cannot_hear', { name: this._escapeHtml(username) }), 'info');
           }
         }
+      } else if (btn.dataset.action === 'mute-sounds') {
+        // Bizarre Bazaar fork: none of their soundboard sounds, for you only
+        const muted = this._bazaarToggleSoundMutedUser(userId);
+        btn.textContent = muted ? `🔔 ${t('bazaar_sound_levels.unmute_sounds')}` : `🔕 ${t('bazaar_sound_levels.mute_sounds')}`;
+        btn.classList.toggle('active', muted);
+        this._showToast(t(muted ? 'bazaar_sound_levels.sounds_muted' : 'bazaar_sound_levels.sounds_unmuted', { name: this._escapeHtml(this._getNickname(userId, username)) }), 'info');
       } else if (btn.dataset.action === 'voice-kick') {
         // Voice Kick: remove this user from voice (server enforces level check)
         if (this.voice && this.voice.inVoice) {

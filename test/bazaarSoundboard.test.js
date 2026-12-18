@@ -10,7 +10,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { pathToFileURL } = require('node:url');
-const { cleanSoundLevels, createPlayLimiter, resolveSound } = require('../src/bazaarSoundboard');
+const fs = require('node:fs');
+const { cleanSoundLevels, cleanSoundMutedUsers, createPlayLimiter, resolveSound } = require('../src/bazaarSoundboard');
 const { createHarness, wait } = require('./socketServerHarness');
 
 const ROOT = path.join(__dirname, '..');
@@ -21,6 +22,12 @@ test('levels: only whole percents below 100 for sensible names are kept', () => 
   assert.equal(cleanSoundLevels('not json'), null);
   const many = Object.fromEntries(Array.from({ length: 600 }, (_, i) => [`s${i}`, 10]));
   assert.equal(Object.keys(JSON.parse(cleanSoundLevels(JSON.stringify(many)))).length, 500);
+});
+
+test('muted-sound people: whole positive ids, once each, never yourself', () => {
+  assert.equal(cleanSoundMutedUsers('[3,"4",3,-1,2.5,7,"x"]', 7), '[3,4]');
+  assert.equal(cleanSoundMutedUsers('{"a":1}', 7), null);
+  assert.equal(cleanSoundMutedUsers('nope', 7), null);
 });
 
 test('the play limit allows a burst, then waits for the window', () => {
@@ -111,11 +118,15 @@ test('a sound played in a call reaches the others, by name, with refusals', { ti
   const muted = h.next(B, 'preference-saved', (d) => d && d.key === 'soundboard_mute_all');
   B.emit('set-preference', { key: 'soundboard_mute_all', value: '1' });
   assert.equal((await muted).value, '1');
+  const people = h.next(B, 'preference-saved', (d) => d && d.key === 'soundboard_muted_users');
+  B.emit('set-preference', { key: 'soundboard_muted_users', value: JSON.stringify([admin.id, bob.id, admin.id, 'x']) });
+  assert.equal((await people).value, JSON.stringify([admin.id]), 'yourself and repeats are dropped');
   const prefs = h.next(B, 'preferences');
   B.emit('get-preferences');
   const got = await prefs;
   assert.equal(got.soundboard_levels, '{"AOL - Message":25}');
   assert.equal(got.soundboard_mute_all, '1');
+  assert.equal(got.soundboard_muted_users, JSON.stringify([admin.id]));
 });
 
 // ── The client ─────────────────────────────────────────────
@@ -161,6 +172,26 @@ test('Mute all, deafen, another call, or a person turned to 0 stay silent', asyn
   const { app, played } = await client();
   app._bazaarHearSound({ ...sound, code: 'ffff0000' });
   assert.deepEqual(played, [], 'a different call');
+});
+
+test('Mute sounds on one person silences only their sounds, whatever your levels', async () => {
+  const { app, played } = await client({ prefs: { soundboard_muted_users: '[7]', soundboard_levels: '{}' } });
+  app._bazaarHearSound({ code: 'abcd1234', userId: 7, name: 'Boom', url: '/uploads/boom.mp3' });
+  assert.deepEqual(played, []);
+  app._bazaarHearSound({ code: 'abcd1234', userId: 8, name: 'Boom', url: '/uploads/boom.mp3' });
+  assert.equal(played.length, 1, 'someone else still is heard');
+  assert.equal(app._bazaarToggleSoundMutedUser(7), false);
+  assert.equal(app._bazaarToggleSoundMutedUser(9), true);
+  assert.equal(app._userPrefs.soundboard_muted_users, '[9]');
+});
+
+test('the right-click voice menu offers Mute sounds next to Mute and Deafen', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'public/js/modules/app-users.js'), 'utf8');
+  assert.match(src, /data-action="deafen-user">[^\n]*\n\s*<button class="voice-user-menu-action \$\{soundsMuted \? 'active' : ''\}" data-action="mute-sounds">/);
+  assert.match(src, /btn\.dataset\.action === 'mute-sounds'\) \{[\s\S]{0,120}this\._bazaarToggleSoundMutedUser\(userId\)/);
+  const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/locales/en.json'), 'utf8')).bazaar_sound_levels;
+  assert.equal(en.mute_sounds, 'Mute sounds');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8'), /app-users\.js\?v=4\.27\.52-bazaar-\d+'/);
 });
 
 test('in a call, playing sends the name; the ▶ preview stays local', async () => {

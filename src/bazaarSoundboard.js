@@ -48,6 +48,15 @@ function cleanSoundLevels(value) {
   return JSON.stringify(out);
 }
 
+// People whose soundboard sounds you don't hear (preference
+// soundboard_muted_users): a JSON list of user ids, never your own.
+function cleanSoundMutedUsers(value, selfId) {
+  let ids;
+  try { ids = JSON.parse(value); } catch { return null; }
+  if (!Array.isArray(ids)) return null;
+  return JSON.stringify([...new Set(ids.map(Number).filter(n => Number.isInteger(n) && n > 0 && n !== selfId))].slice(0, 500));
+}
+
 // How many sounds one person may start: every play starts audio on every
 // client in the call, so a held hotkey or a script can't flood it.
 const PLAY_BURST = 8;
@@ -65,4 +74,4 @@ function createPlayLimiter({ burst = PLAY_BURST, windowMs = PLAY_WINDOW_MS, now 
   };
 }
 
-module.exports = { BUILTIN_SOUNDS, resolveSound, cleanSoundLevels, createPlayLimiter, MAX_LEVELS };
+module.exports = { BUILTIN_SOUNDS, resolveSound, cleanSoundLevels, cleanSoundMutedUsers, createPlayLimiter, MAX_LEVELS };
