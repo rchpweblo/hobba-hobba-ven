@@ -250,6 +250,9 @@ async switchChannel(code) {
       console.warn('[Haven] DM partner key fetch failed, continuing unencrypted:', err);
     }
   }
+  // Members first: names in the messages need them, and when they came second
+  // the first channel after a page load was drawn twice.
+  this.socket.emit('get-channel-members', { code });
   this.socket.emit('get-messages', this._getMessagesParams ? this._getMessagesParams(code) : { code });
   // Belt-and-braces mark-read: if the server already told us the latest
   // message id for this channel (channels-list snapshot), fire a
@@ -280,7 +283,6 @@ async switchChannel(code) {
       try { this._updateDesktopBadge?.(); } catch (err) { console.warn('[Channels] _updateDesktopBadge failed', err); }
     }
   }
-  this.socket.emit('get-channel-members', { code });
   // VOICE panel shows who's in voice in the channel you just opened.
   this.socket.emit('request-voice-users', {
     code,

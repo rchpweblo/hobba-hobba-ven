@@ -843,6 +843,7 @@ _appendMessages(messages) {
   this._suppressCoupleCheck = true;
 
   const fragment = document.createDocumentFragment();
+  const addedEls = [];
   messages.forEach((msg, i) => {
     let prevMsg = null;
     if (i > 0) {
@@ -851,7 +852,9 @@ _appendMessages(messages) {
       // Link to existing last message for grouping
       prevMsg = this._groupInfoFromElement(container.lastElementChild);
     }
-    fragment.appendChild(this._createMessageEl(msg, prevMsg));
+    const el = this._createMessageEl(msg, prevMsg);
+    fragment.appendChild(el);
+    addedEls.push(el);
   });
   container.appendChild(fragment);
 
@@ -878,14 +881,18 @@ _appendMessages(messages) {
   // user can scroll up again to reload them.
   if (trimmed) this._noMoreHistory = false;
 
-  this._fetchLinkPreviews(container);
-  this._setupVideos(container);
-  this._decryptE2EImages(container);
-  this._decryptE2EFiles(container);
-  // DMs are ciphertext server-side, so their links can only be judged
-  // here, after decryption and before anyone can click. (#5483)
-  if (this._isDmContainer((container))) this._enforceDmLinkPolicy((container));
-  this._wireBurnMessages?.(container);
+  // Only the new messages: the ones above were done when they were drawn.
+  for (const el of addedEls) {
+    if (!container.contains(el)) continue;
+    this._fetchLinkPreviews(el);
+    this._setupVideos(el);
+    this._decryptE2EImages(el);
+    this._decryptE2EFiles(el);
+    // DMs are ciphertext server-side, so their links can only be judged
+    // here, after decryption and before anyone can click. (#5483)
+    if (this._isDmContainer((el))) this._enforceDmLinkPolicy((el));
+    this._wireBurnMessages?.(el);
+  }
 
   // Mark as read so the server-side read position advances
   if (messages.length > 0) {
@@ -1076,92 +1083,36 @@ _addWelcomeAvatar(el, url, msg = {}) {
   this._freezePfpImg(el.querySelector('.welcome-avatar'));
 },
 
-_createMessageEl(msg, prevMsg) {
-  // Persisted welcome message (new-member greeting). Rendered as a simple
-  // system line reusing the .welcome-message styling: no toolbar, reactions,
-  // or grouping. Covers history load and live append alike. Built from text
-  // nodes so the name/template can't inject HTML. The greeted name opens the
-  // member's profile card while the account exists, and the picture they
-  // picked at sign up sits above it when the admin attaches pictures.
-  if (msg && msg.type === 'welcome') {
-    const el = document.createElement('div');
-    el.className = 'welcome-message';
-    el.dataset.type = 'welcome';
-    if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
-    const name = msg.user_id && msg.welcomeName ? String(msg.welcomeName) : '';
-    const parts = name
-      ? String(msg.content).split(new RegExp(`(?<!\\w)(${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?!\\w)`))
-      : [String(msg.content)];
-    parts.forEach((part, i) => {
-      if (i % 2 === 0) { if (part) el.append(part); return; }
-      const link = document.createElement('span');
-      link.className = 'mention';
-      link.dataset.mentionUser = msg.user_id;
-      link.textContent = part;
-      el.append(link);
-    });
-    if (msg.persona_avatar) this._addWelcomeAvatar(el, msg.persona_avatar, msg);
-    return el;
+// A message's toolbar is drawn when someone first reaches for the message
+// (Bizarre Bazaar fork). Its buttons and icons are about 80 of the 94 elements
+// a message needs, and drawing them for every message made opening a channel
+// slow. Until then the message carries an empty bar, marked data-empty.
+_setupMessageToolbars() {
+  const fill = (e) => {
+    const msgEl = e.target?.closest?.('.message, .message-compact');
+    if (msgEl) this._fillToolbar(msgEl);
+  };
+  // On the way down, so the buttons exist before anything else looks for them.
+  for (const type of ['pointerover', 'mouseover', 'touchstart', 'focusin', 'click', 'contextmenu']) {
+    document.addEventListener(type, fill, { capture: true, passive: true });
   }
-  // A group DM's "invited" / "joined" / "left" line, drawn from ids.
-  if (msg && msg.type === 'notice') {
-    const el = document.createElement('div');
-    el.className = 'system-message group-notice';
-    el.dataset.type = 'notice';
-    if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
-    el.textContent = this._groupNoticeText?.(msg.content) || '';
-    return el;
-  }
-  if (msg && msg.type === 'missed_call') {
-    const el = document.createElement('div');
-    el.className = 'system-message missed-call-notice';
-    el.dataset.type = 'missed_call';
-    if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
-    const mine = msg.user_id === this.user?.id;
-    el.textContent = `${mine ? t('calls.missed_own') : t('calls.missed', { name: this._getNickname(msg.user_id, msg.real_username || msg.username) })} · ${this._formatTime(msg.created_at)}`;
-    return el;
-  }
-  const isImage = this._isImageUrl(msg.content);
-  // The channel this message is drawn in. The pop-out DM draws while another
-  // channel is open in the main pane, so it goes by the DM, not by the open
-  // channel: a forum open behind it stopped every DM message from grouping.
-  const viewCode = (msg && msg._isDmRender && this._activeDMPip) || this.currentChannel;
-  const curCh = this.channels && this.channels.find(c => c.code === viewCode);
-  const isAnnouncement = curCh && curCh.notification_type === 'announcement';
-  // Forum topics never fold into each other: every topic keeps its own header,
-  // which also keeps _bumpForumTopic's node move safe. (#144)
-  const isForum = !!(curCh && curCh.is_forum);
-  // Threads were intentionally removed from DMs entirely. The PiP appenders
-  // mark their messages with `_isDmRender`; main-pane DM views are caught by
-  // `curCh.is_dm`. Either signal suppresses the thread button + preview so
-  // there is no entry point left in any DM surface.
-  const isDmContext = !!(msg && msg._isDmRender) || !!(curCh && curCh.is_dm);
-  // Same author within five minutes folds under the message before it
-  // (message-grouping.js). Official messages group by the look the reader
-  // picked (_highlightGroups in app-message-highlights.js).
-  const isCompact = !!prevMsg && !isForum &&
-    this._highlightGroups(msg, prevMsg) &&
-    this._groupsWithPrevious(prevMsg, msg);
+},
 
-  // The role menu first: it decides which reactions and lines it stands in for.
-  const roleMenuHtml = msg.roleMenu ? this._renderRoleMenu(msg.id, msg.roleMenu) : '';
-  const botPartsHtml = this._botPartsHtml(msg);
-  const reactionsHtml = this._renderReactions(msg.id, msg.reactions || []);
-  const tagsHtml = this._renderAttachmentTags(msg.attachmentTags);
-  const pollHtml = msg.poll ? this._renderPollWidget(msg.id, msg.poll) : '';
-  const destructHtml = this._selfDestructHtml(msg.destruct_at);
-  const threadHtml = isDmContext ? ''
-    : (msg.thread ? this._renderThreadPreview(msg.id, msg.thread, { forum: isForum })
-      : (isForum ? this._renderThreadPreview(msg.id, { count: 0 }, { forum: true }) : ''));
-  const editedHtml = (msg.edited_at ? `<span class="edited-tag" title="${t('app.messages.edited_at', { date: this._fmtDateTime(msg.edited_at) })}">${t('app.messages.edited')}</span>` : '')
-    + this._silentTagHtml(msg);
-  const pinnedTag = msg.pinned ? `<span class="pinned-tag" title="${t('app.messages.pinned')}">📌</span>` : '';
-  const archivedTag = msg.is_archived ? `<span class="archived-tag" title="${t('app.messages.protected')}">🛡️</span>` : '';
-  const ephemeralTag = msg.ephemeral ? this._ephemeralTagHtml() : '';
-  const e2eTag = msg._e2e ? `<span class="e2e-tag" title="${t('app.messages.e2e_encrypted')}">🔒</span>` : '';
-  const needsStatusSlot = !!e2eTag || !!(msg.burn_seconds && msg.burn_seconds > 0);
-  const statusSlotHtml = needsStatusSlot ? `<span class="message-inline-status">${e2eTag}</span>` : '';
+// Draws the buttons into an empty bar and returns the bar. It goes by the
+// message as it is now, so a pin or a mark made since it was drawn counts.
+_fillToolbar(msgEl) {
+  const bar = msgEl?.querySelector('.msg-toolbar');
+  if (!bar || !bar.dataset.empty) return bar || null;
+  const d = msgEl.dataset;
+  const isDm = bar.dataset.empty === 'dm';
+  delete bar.dataset.empty;
+  bar.innerHTML = this._toolbarHtml({
+    user_id: Number(d.userId), pinned: d.pinned === '1', is_archived: d.archived === '1', nsfw: d.nsfw === '1',
+  }, isDm);
+  return bar;
+},
 
+_toolbarHtml(msg, isDmContext) {
   const iconPair = (emoji, monoSvg) => `<span class="tb-icon tb-icon-emoji" aria-hidden="true">${emoji}</span><span class="tb-icon tb-icon-mono" aria-hidden="true">${monoSvg}</span>`;
   const iReact = iconPair('😀', '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-width="1.8"></circle><path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8" stroke-width="1.8" stroke-linecap="round"></path><circle cx="9.2" cy="10.2" r="1" fill="currentColor" stroke="none"></circle><circle cx="14.8" cy="10.2" r="1" fill="currentColor" stroke="none"></circle></svg>');
   const iReply = iconPair('↩️', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8L4 12L10 16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><path d="M20 12H5" stroke-width="1.8" stroke-linecap="round"></path></svg>');
@@ -1260,7 +1211,96 @@ _createMessageEl(msg, prevMsg) {
   const moreMenuHtml = overflowActions.length
     ? `<div class="msg-toolbar-more"><button class="msg-toolbar-more-btn" type="button" aria-label="${t('users.more_actions')}">${iMore}</button><div class="msg-toolbar-overflow">${overflowToolbarBtns}</div></div>`
     : '';
-  const toolbarHtml = `<div class="msg-toolbar"><div class="msg-toolbar-group">${coreToolbarBtns}</div>${moreMenuHtml}</div>`;
+  return `<div class="msg-toolbar-group">${coreToolbarBtns}</div>${moreMenuHtml}`;
+},
+
+_createMessageEl(msg, prevMsg) {
+  // Persisted welcome message (new-member greeting). Rendered as a simple
+  // system line reusing the .welcome-message styling: no toolbar, reactions,
+  // or grouping. Covers history load and live append alike. Built from text
+  // nodes so the name/template can't inject HTML. The greeted name opens the
+  // member's profile card while the account exists, and the picture they
+  // picked at sign up sits above it when the admin attaches pictures.
+  if (msg && msg.type === 'welcome') {
+    const el = document.createElement('div');
+    el.className = 'welcome-message';
+    el.dataset.type = 'welcome';
+    if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
+    const name = msg.user_id && msg.welcomeName ? String(msg.welcomeName) : '';
+    const parts = name
+      ? String(msg.content).split(new RegExp(`(?<!\\w)(${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?!\\w)`))
+      : [String(msg.content)];
+    parts.forEach((part, i) => {
+      if (i % 2 === 0) { if (part) el.append(part); return; }
+      const link = document.createElement('span');
+      link.className = 'mention';
+      link.dataset.mentionUser = msg.user_id;
+      link.textContent = part;
+      el.append(link);
+    });
+    if (msg.persona_avatar) this._addWelcomeAvatar(el, msg.persona_avatar, msg);
+    return el;
+  }
+  // A group DM's "invited" / "joined" / "left" line, drawn from ids.
+  if (msg && msg.type === 'notice') {
+    const el = document.createElement('div');
+    el.className = 'system-message group-notice';
+    el.dataset.type = 'notice';
+    if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
+    el.textContent = this._groupNoticeText?.(msg.content) || '';
+    return el;
+  }
+  if (msg && msg.type === 'missed_call') {
+    const el = document.createElement('div');
+    el.className = 'system-message missed-call-notice';
+    el.dataset.type = 'missed_call';
+    if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
+    const mine = msg.user_id === this.user?.id;
+    el.textContent = `${mine ? t('calls.missed_own') : t('calls.missed', { name: this._getNickname(msg.user_id, msg.real_username || msg.username) })} · ${this._formatTime(msg.created_at)}`;
+    return el;
+  }
+  const isImage = this._isImageUrl(msg.content);
+  // The channel this message is drawn in. The pop-out DM draws while another
+  // channel is open in the main pane, so it goes by the DM, not by the open
+  // channel: a forum open behind it stopped every DM message from grouping.
+  const viewCode = (msg && msg._isDmRender && this._activeDMPip) || this.currentChannel;
+  const curCh = this.channels && this.channels.find(c => c.code === viewCode);
+  const isAnnouncement = curCh && curCh.notification_type === 'announcement';
+  // Forum topics never fold into each other: every topic keeps its own header,
+  // which also keeps _bumpForumTopic's node move safe. (#144)
+  const isForum = !!(curCh && curCh.is_forum);
+  // Threads were intentionally removed from DMs entirely. The PiP appenders
+  // mark their messages with `_isDmRender`; main-pane DM views are caught by
+  // `curCh.is_dm`. Either signal suppresses the thread button + preview so
+  // there is no entry point left in any DM surface.
+  const isDmContext = !!(msg && msg._isDmRender) || !!(curCh && curCh.is_dm);
+  // Same author within five minutes folds under the message before it
+  // (message-grouping.js). Official messages group by the look the reader
+  // picked (_highlightGroups in app-message-highlights.js).
+  const isCompact = !!prevMsg && !isForum &&
+    this._highlightGroups(msg, prevMsg) &&
+    this._groupsWithPrevious(prevMsg, msg);
+
+  // The role menu first: it decides which reactions and lines it stands in for.
+  const roleMenuHtml = msg.roleMenu ? this._renderRoleMenu(msg.id, msg.roleMenu) : '';
+  const botPartsHtml = this._botPartsHtml(msg);
+  const reactionsHtml = this._renderReactions(msg.id, msg.reactions || []);
+  const tagsHtml = this._renderAttachmentTags(msg.attachmentTags);
+  const pollHtml = msg.poll ? this._renderPollWidget(msg.id, msg.poll) : '';
+  const destructHtml = this._selfDestructHtml(msg.destruct_at);
+  const threadHtml = isDmContext ? ''
+    : (msg.thread ? this._renderThreadPreview(msg.id, msg.thread, { forum: isForum })
+      : (isForum ? this._renderThreadPreview(msg.id, { count: 0 }, { forum: true }) : ''));
+  const editedHtml = (msg.edited_at ? `<span class="edited-tag" title="${t('app.messages.edited_at', { date: this._fmtDateTime(msg.edited_at) })}">${t('app.messages.edited')}</span>` : '')
+    + this._silentTagHtml(msg);
+  const pinnedTag = msg.pinned ? `<span class="pinned-tag" title="${t('app.messages.pinned')}">📌</span>` : '';
+  const archivedTag = msg.is_archived ? `<span class="archived-tag" title="${t('app.messages.protected')}">🛡️</span>` : '';
+  const ephemeralTag = msg.ephemeral ? this._ephemeralTagHtml() : '';
+  const e2eTag = msg._e2e ? `<span class="e2e-tag" title="${t('app.messages.e2e_encrypted')}">🔒</span>` : '';
+  const needsStatusSlot = !!e2eTag || !!(msg.burn_seconds && msg.burn_seconds > 0);
+  const statusSlotHtml = needsStatusSlot ? `<span class="message-inline-status">${e2eTag}</span>` : '';
+
+  const toolbarHtml = `<div class="msg-toolbar" data-empty="${isDmContext ? 'dm' : '1'}"></div>`;
   const replyHtml = msg.replyContext ? this._renderReplyBanner(msg.replyContext) : '';
 
   if (isCompact) {

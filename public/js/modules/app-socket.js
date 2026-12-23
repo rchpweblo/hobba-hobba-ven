@@ -467,8 +467,8 @@ _listenSession() {
       this._noMoreFuture = true;
       this._loadingFuture = false;
       this._historyAfter = null;
-      this.socket.emit('get-messages', { code: this.currentChannel });
       this.socket.emit('get-channel-members', { code: this.currentChannel });
+      this.socket.emit('get-messages', { code: this.currentChannel });
       // Request fresh voice list for the channel currently in view.
       this.socket.emit('request-voice-users', {
         code: this.currentChannel,

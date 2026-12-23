@@ -149,7 +149,7 @@ test('the Voice section becomes Voice Channels, with its own list and a +', () =
   assert.match(css, /#bz-voice-channel-list \{[^}]*overflow-y: auto/, 'the list scrolls inside');
   assert.match(css, /#right-sidebar-voice\.bz-vc-on #voice-users \{ display: none; \}/);
   assert.match(css, /#right-sidebar-voice:not\(\.bz-vc-on\) #bz-voice-channel-list/, 'off: the list is not shown');
-  assert.match(css, /body:has\(#admin-controls\[style\*="block"\]\) #right-sidebar-voice\.bz-vc-on #bz-vc-new \{ display: inline-block; \}/, 'the + only for those who may create channels');
+  assert.match(css, /body\.bz-can-create #right-sidebar-voice\.bz-vc-on #bz-vc-new \{ display: inline-block; \}/, 'the + only for those who may create channels');
 
   // A channel's ... button opens its menu, as on the left.
   const menus = [];

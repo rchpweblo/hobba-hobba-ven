@@ -431,15 +431,15 @@ _pfpBorderMarker(border, transform, animate) {
 
 // Fold one marker: measure its box (= the avatar), then wrap the border image
 // once per saved op. Idempotent via data-pfp-done.
-_foldPfpBorder(el) {
+// `size` is the box when the caller has already measured it.
+_foldPfpBorder(el, size) {
   if (!el || el.dataset.pfpDone) return;
   el.dataset.pfpDone = '1';
   const border = el.dataset.border;
   if (!border) return;
   let ops = [];
   try { ops = JSON.parse(el.dataset.bt || '[]'); } catch { ops = []; }
-  const W = el.clientWidth || el.offsetWidth || 100;
-  const H = el.clientHeight || el.offsetHeight || W;
+  const { W, H } = size || this._pfpBorderSize(el);
   // Carry the owner's animation policy onto the border image so the freeze
   // observer treats it exactly like an avatar image.
   const animAttr = el.dataset.animate === 'disabled' ? ' data-animate="disabled"' : ' data-animate="trigger"';
@@ -452,14 +452,32 @@ _foldPfpBorder(el) {
   el.innerHTML = stack;
 },
 
+_pfpBorderSize(el) {
+  const W = el.clientWidth || el.offsetWidth || 100;
+  return { W, H: el.clientHeight || el.offsetHeight || W };
+},
+
+// Fold many markers at once. Every box is measured before any border is
+// drawn: measuring and drawing in turn made the browser lay the whole page out
+// again for each message (Bizarre Bazaar fork). Only a
+// border stretched out of shape needs its box at all.
+_foldPfpBorders(els) {
+  const todo = els.filter((el) => el && !el.dataset.pfpDone);
+  const sizes = todo.map((el) => ((el.dataset.bt || '').includes('distort') ? this._pfpBorderSize(el) : { W: 100, H: 100 }));
+  todo.forEach((el, i) => this._foldPfpBorder(el, sizes[i]));
+},
+
 // One observer folds every marker as it enters the DOM, decoupling rendering
 // from the many avatar render sites. Set up once.
 _setupPfpBorderObserver() {
   if (this._pfpBorderObserver) return;
-  const foldIn = (node) => {
+  const markersIn = (node) => {
+    if (!node || node.nodeType !== 1) return [];
+    const inside = node.querySelectorAll ? [...node.querySelectorAll('.pfp-border:not([data-pfp-done])')] : [];
+    return node.matches && node.matches('.pfp-border') ? [node, ...inside] : inside;
+  };
+  const freezeIn = (node) => {
     if (!node || node.nodeType !== 1) return;
-    if (node.matches && node.matches('.pfp-border')) this._foldPfpBorder(node);
-    if (node.querySelectorAll) node.querySelectorAll('.pfp-border:not([data-pfp-done])').forEach((el) => this._foldPfpBorder(el));
     // Freeze animated avatar / border images to their first frame per the owner's policy.
     if (node.matches && node.matches('img[data-animate]:not([data-anim-done])')) this._freezePfpImg(node);
     if (node.querySelectorAll) node.querySelectorAll('img[data-animate]:not([data-anim-done])').forEach((img) => this._freezePfpImg(img));
@@ -468,11 +486,13 @@ _setupPfpBorderObserver() {
     if (node.querySelectorAll) node.querySelectorAll('img:is(.chat-image, .custom-emoji, .sticker-img):not([data-chat-anim-done])').forEach((img) => this._freezeChatImg(img));
   };
   const obs = new MutationObserver((muts) => {
-    for (const m of muts) m.addedNodes.forEach(foldIn);
+    const added = muts.flatMap((m) => [...m.addedNodes]);
+    this._foldPfpBorders(added.flatMap(markersIn));
+    added.forEach(freezeIn);
   });
   obs.observe(document.body, { childList: true, subtree: true });
   this._pfpBorderObserver = obs;
-  document.querySelectorAll('.pfp-border:not([data-pfp-done])').forEach((el) => this._foldPfpBorder(el));
+  this._foldPfpBorders([...document.querySelectorAll('.pfp-border:not([data-pfp-done])')]);
   document.querySelectorAll('img[data-animate]:not([data-anim-done])').forEach((img) => this._freezePfpImg(img));
   this._setupChatAnimHover();
   document.querySelectorAll('img:is(.chat-image, .custom-emoji, .sticker-img):not([data-chat-anim-done])').forEach((img) => this._freezeChatImg(img));

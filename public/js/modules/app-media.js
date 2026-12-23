@@ -1076,6 +1076,10 @@ _lazySelector() {
 
 // The box an element scrolls in, or null when only the page scrolls.
 _lazyScrollerOf(el) {
+  // The message lists are known, which saves asking for the style of every
+  // parent of every picture (Bizarre Bazaar fork).
+  const list = el && el.closest?.('#messages, #thread-messages, #dm-pip-messages');
+  if (list) return list;
   let node = el && el.parentElement;
   while (node && node !== document.body) {
     const oy = getComputedStyle(node).overflowY;

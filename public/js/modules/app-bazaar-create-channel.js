@@ -27,7 +27,7 @@ const CSS = `
 #admin-controls { display: none !important; }
 #bz-create-channel-btn { display: none; font-size: 0.95rem; padding: 0 6px; opacity: 0.7; position: relative; z-index: 2; line-height: 1; }
 #bz-create-channel-btn:hover { opacity: 1; color: var(--accent); }
-body:has(#admin-controls[style*="block"]) #bz-create-channel-btn { display: inline-flex; align-items: center; }
+body.bz-can-create #bz-create-channel-btn { display: inline-flex; align-items: center; }
 html[data-chrome-layout="1"] #bz-create-channel-btn { display: none !important; }
 #bz-create-channel-modal .modal { width: min(24rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow-y: auto; }
 #bz-create-channel-modal .bz-cc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }

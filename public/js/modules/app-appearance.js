@@ -192,7 +192,9 @@ _frozenFrame(url) {
   if (!this._frozenFrames) this._frozenFrames = new Map();
   const cached = this._frozenFrames.get(url);
   if (cached) return cached;
-  const p = new Promise((resolve) => {
+  // Most PNG and WebP pictures do not move. Those are left as they are: drawing
+  // each one again and packing it as a PNG froze phones (Bizarre Bazaar fork).
+  const p = this._pictureIsStill(url).then((still) => still ? null : new Promise((resolve) => {
     const im = new Image();
     im.decoding = 'async';
     im.onload = () => {
@@ -206,9 +208,38 @@ _frozenFrame(url) {
     };
     im.onerror = () => resolve(null);
     im.src = url;
-  });
+  }));
   this._frozenFrames.set(url, p);
   return p;
+},
+
+// True when the start of a PNG or WebP file says it holds one picture only.
+// GIFs, other sites' pictures and anything unclear count as moving.
+async _pictureIsStill(url) {
+  try {
+    const at = new URL(url, window.location.href);
+    if (at.origin !== window.location.origin || /\.gif$/i.test(at.pathname)) return false;
+    const res = await fetch(at.href, { headers: { Range: 'bytes=0-4095' } });
+    if (!res.ok) return false;
+    return this._pictureBytesAreStill(new Uint8Array(await res.arrayBuffer()));
+  } catch {
+    return false;
+  }
+},
+
+_pictureBytesAreStill(b) {
+  const word = (i) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+  if (b.length < 21) return false;
+  if (word(0) === 'RIFF' && word(8) === 'WEBP') return word(12) !== 'VP8X' || !(b[20] & 2);
+  if (word(0) !== '\x89PNG') return false;
+  // An animated PNG says so (acTL) before its first picture data (IDAT).
+  for (let i = 8; i + 8 <= b.length;) {
+    const kind = word(i + 4);
+    if (kind === 'acTL') return false;
+    if (kind === 'IDAT') return true;
+    i += 12 + ((b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3]) >>> 0);
+  }
+  return false;
 },
 
 // Freeze one pfp <img> to its first frame (idempotent via data-anim-done). The

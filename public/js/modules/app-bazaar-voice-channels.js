@@ -47,7 +47,7 @@ body.bz-members-folded :has(> #right-sidebar-users) > #right-sidebar-voice.bz-vc
 #bz-vc-empty { font-size: 12px; color: var(--text-muted); padding: 2px 8px 6px; }
 /* The same size as the Events and Game Servers + buttons. */
 #bz-vc-new { display: none; padding: 3px 9px; line-height: 18px; }
-body:has(#admin-controls[style*="block"]) #right-sidebar-voice.bz-vc-on #bz-vc-new { display: inline-block; }
+body.bz-can-create #right-sidebar-voice.bz-vc-on #bz-vc-new { display: inline-block; }
 .channel-voice-user { font-size: 13.5px; gap: 6px; }
 .channel-voice-user .bz-cvu-name { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .channel-voice-user .bz-cvu-badge { font-size: 11px; flex-shrink: 0; }

@@ -3,6 +3,35 @@
 // reader's time zone, scrolling, toasts and warnings, media tokens and
 // sessions, and the prompt and confirm windows.
 
+// Dates as text. toLocaleTimeString and its relatives build a new formatter on
+// every call, which is slow enough that the times on 80 messages took a phone
+// over a second. The formatter is kept per set of options and used again
+// (Bizarre Bazaar fork). The text is exactly what those methods give: they add
+// numeric date or time parts when the options name none, so this does too.
+const DATE_PARTS = ['weekday', 'year', 'month', 'day'];
+const TIME_PARTS = ['dayPeriod', 'hour', 'minute', 'second', 'fractionalSecondDigits'];
+const NATIVE_FORMAT = { time: 'toLocaleTimeString', date: 'toLocaleDateString', both: 'toLocaleString' };
+const dateFormats = new Map();
+function formatDate(kind, value, opts, locale) {
+  const d = (value instanceof Date) ? value : new Date(value);
+  if (Number.isNaN(d.getTime()) || opts.dateStyle || opts.timeStyle) return d[NATIVE_FORMAT[kind]](locale, opts);
+  // With no time zone chosen the device's applies, and that can change while
+  // the page is open (a laptop that travels).
+  const key = JSON.stringify([kind, locale, opts.timeZone ? 0 : new Date().getTimezoneOffset(), opts]);
+  let format = dateFormats.get(key);
+  if (!format) {
+    const has = (parts) => parts.some((k) => opts[k] !== undefined);
+    const full = { ...opts };
+    const bare = kind === 'both' ? !has(DATE_PARTS) && !has(TIME_PARTS) : !has(kind === 'date' ? DATE_PARTS : TIME_PARTS);
+    if (bare && kind !== 'time') full.year = full.month = full.day = 'numeric';
+    if (bare && kind !== 'date') full.hour = full.minute = full.second = 'numeric';
+    format = new Intl.DateTimeFormat(locale, full);
+    if (dateFormats.size >= 100) dateFormats.clear();
+    dateFormats.set(key, format);
+  }
+  return format.format(d);
+}
+
 export default {
 
 // ── Utilities ─────────────────────────────────────────
@@ -671,16 +700,13 @@ _dtOpts(opts) {
  *  `locale` defaults to the browser default (what every call site used before);
  *  the <t:> token formatter passes _timeLocale() to keep its own behaviour. */
 _fmtTime(value, opts = { hour: '2-digit', minute: '2-digit' }, locale) {
-  const d = (value instanceof Date) ? value : new Date(value);
-  return d.toLocaleTimeString(locale, this._dtOpts(opts));
+  return formatDate('time', value, this._dtOpts(opts), locale);
 },
 _fmtDate(value, opts = {}, locale) {
-  const d = (value instanceof Date) ? value : new Date(value);
-  return d.toLocaleDateString(locale, this._dtOpts(opts));
+  return formatDate('date', value, this._dtOpts(opts), locale);
 },
 _fmtDateTime(value, opts = {}, locale) {
-  const d = (value instanceof Date) ? value : new Date(value);
-  return d.toLocaleString(locale, this._dtOpts(opts));
+  return formatDate('both', value, this._dtOpts(opts), locale);
 },
 
 // ── Wall-clock <-> instant in the reader's confirmed zone ───────────────

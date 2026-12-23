@@ -137,7 +137,7 @@ test('Temporary channel opens the popout with Temporary ticked; Escape closes it
 test('the sidebar section goes, and the + shows only to people who may create channels', () => {
   const src = read('public/js/modules/app-bazaar-create-channel.js');
   assert.match(src, /#admin-controls \{ display: none !important; \}/);
-  assert.match(src, /body:has\(#admin-controls\[style\*="block"\]\) #bz-create-channel-btn \{ display: inline-flex;/);
+  assert.match(src, /body\.bz-can-create #bz-create-channel-btn \{ display: inline-flex;/);
   assert.match(src, /html\[data-chrome-layout="1"\] #bz-create-channel-btn \{ display: none !important; \}/, 'Chrome Layout has its own +');
   const js = read('public/js/app.js');
   assert.match(js, /import BazaarCreateChannelMethods from '\.\/modules\/app-bazaar-create-channel\.js\?v=bazaar-\d+';/);

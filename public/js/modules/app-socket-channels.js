@@ -3,6 +3,11 @@
 // messages, members and who is online, voice rosters, typing, and channels
 // being deleted or emptied.
 
+// How many older or newer messages one step of scrolling loads. The list keeps
+// 100, half of them on each side of the reader, so more than 50 would be drawn
+// only to be thrown away (Bizarre Bazaar fork).
+const HISTORY_PAGE = 50;
+
 export default {
 
 _listenChannelsAndMessages() {
@@ -136,8 +141,8 @@ _listenChannelsAndMessages() {
         this._noMoreFuture = true;
         this._loadingFuture = false;
         this._historyAfter = null;
-        this.socket.emit('get-messages', { code: this.currentChannel });
         this.socket.emit('get-channel-members', { code: this.currentChannel });
+        this.socket.emit('get-messages', { code: this.currentChannel });
       }
     }
   });
@@ -250,7 +255,7 @@ _listenChannelsAndMessages() {
         this._loadingHistory = false;
         return;
       }
-      if (data.messages.length < 80) this._noMoreHistory = true;
+      if (data.messages.length < HISTORY_PAGE) this._noMoreHistory = true;
       this._oldestMsgId = data.messages[0].id;
       if (this._isForumFeed?.()) this._appendOlderForum(data.messages);
       else this._prependMessages(data.messages);
@@ -265,7 +270,7 @@ _listenChannelsAndMessages() {
         this._loadingFuture = false;
         return;
       }
-      if (data.messages.length < 80) this._noMoreFuture = true;
+      if (data.messages.length < HISTORY_PAGE) this._noMoreFuture = true;
       this._newestMsgId = data.messages[data.messages.length - 1].id;
       this._appendMessages(data.messages);
       this._loadingFuture = false;
@@ -363,14 +368,22 @@ _listenChannelsAndMessages() {
     }
 
     this._historyDebounce = 0; // timestamp of last history request
+    let pagedFrom = msgContainer.scrollTop;
     msgContainer.addEventListener('scroll', () => {
+      const went = msgContainer.scrollTop - pagedFrom;
+      pagedFrom = msgContainer.scrollTop;
       // A calendar has no message history to page through.
       if (this._suppressCoupleCheck || this._channelView) return;
       const now = Date.now();
       // A forum feed runs newest first, so its older topics load from the bottom.
       const forumFeed = !!this._isForumFeed?.();
       const distEnd = msgContainer.scrollHeight - msgContainer.clientHeight - msgContainer.scrollTop;
-      const atOlderEdge = forumFeed ? distEnd < 200 : msgContainer.scrollTop < 200;
+      // The next page is asked for ahead of time, in the direction the reader is
+      // going, so it is usually there before they reach the end (Bizarre Bazaar
+      // fork). At most a fifth of the list, or a page of short messages would
+      // set off the next one.
+      const ahead = Math.max(200, Math.min(msgContainer.clientHeight * 2.5, msgContainer.scrollHeight * 0.2));
+      const atOlderEdge = forumFeed ? distEnd < 200 : msgContainer.scrollTop < (went < 0 ? ahead : 200);
       if (atOlderEdge && !this._forumActive && !this._noMoreHistory && !this._loadingHistory && this._oldestMsgId && this.currentChannel && now - this._historyDebounce > 300) {
         this._loadingHistory = true;
         this._historyBefore = this._oldestMsgId;
@@ -380,19 +393,21 @@ _listenChannelsAndMessages() {
         this._coupledToBottom = false;
         this.socket.emit('get-messages', {
           code: this.currentChannel,
-          before: this._oldestMsgId
+          before: this._oldestMsgId,
+          limit: HISTORY_PAGE
         });
       }
       // Forward pagination: load newer messages when near the bottom and
       // the DOM window doesn't extend to the latest messages.
       const distBottom = msgContainer.scrollHeight - msgContainer.clientHeight - msgContainer.scrollTop;
-      if (!forumFeed && distBottom < 200 && !this._noMoreFuture && !this._loadingFuture && this._newestMsgId && this.currentChannel && now - this._historyDebounce > 300) {
+      if (!forumFeed && distBottom < (went > 0 ? ahead : 200) && !this._noMoreFuture && !this._loadingFuture && this._newestMsgId && this.currentChannel && now - this._historyDebounce > 300) {
         this._loadingFuture = true;
         this._historyAfter = this._newestMsgId;
         this._historyDebounce = now;
         this.socket.emit('get-messages', {
           code: this.currentChannel,
-          after: this._newestMsgId
+          after: this._newestMsgId,
+          limit: HISTORY_PAGE
         });
       }
     });
