@@ -45,6 +45,7 @@ const { IN_JSON, jsonList } = require('../bazaarSqlList');
 const { advanceThreadRead, openThreadRead, latestTopSql } = createReadPositions;
 const emitChannelRead = require('./channelReadEvents');
 const { mentionsMeCondition } = require('../mentionFilter');
+const bazaarMentionSearch = require('../bazaarMentionSearch'); // Bizarre Bazaar fork
 
 module.exports = function register(socket, ctx) {
   const { io, db, state, userHasPermission, getUserEffectiveLevel, getChannelRoleChain,
@@ -661,7 +662,9 @@ module.exports = function register(socket, ctx) {
     query = query.replace(/\bafter:(\S+)/gi, (_, v) => { filters.after = v; return ''; });
     query = query.replace(/\bduring:(\S+)/gi, (_, v) => { filters.during = v; return ''; });
     // mentions:me lists messages that @mention you or reply to you (the @ button).
-    query = query.replace(/\bmentions:me\b/gi, () => { filters.mentions = 'me'; return ''; });
+    query = query.replace(/\bmentions:me(?=\s|$)/gi, () => { filters.mentions = 'me'; return ''; });
+    // Bizarre Bazaar fork: mentions:<person> (src/bazaarMentionSearch.js).
+    ({ query, person: filters.mentionsPerson } = bazaarMentionSearch.parse(query));
     query = query.trim();
 
     // Only keep well-formed YYYY-MM-DD dates; drop anything else silently.
@@ -682,7 +685,7 @@ module.exports = function register(socket, ctx) {
 
     // Never dump the whole corpus: require free text or at least one filter.
     const anyFilter = filters.from || filters.has || filters.in || filters.pinned ||
-                      filters.before || filters.after || filters.during || filters.tag || filters.mentions;
+                      filters.before || filters.after || filters.during || filters.tag || filters.mentions || filters.mentionsPerson;
     if (!usesFts && !anyFilter) {
       return socket.emit('search-results', empty);
     }
@@ -759,6 +762,14 @@ module.exports = function register(socket, ctx) {
       const me = db.prepare('SELECT username FROM users WHERE id = ?').get(socket.user.id);
       // Bizarre Bazaar fork: @everyone, @here and your roles too (src/bazaarUnreadMarks.js).
       const cond = me && mentionsMeCondition(socket.user.id, me.username, require('../bazaarUnreadMarks').extraMentionNames(db, socket.user.id));
+      if (!cond) return socket.emit('search-results', empty);
+      conditions.push(cond.sql);
+      params.push(...cond.params);
+    }
+
+    // Bizarre Bazaar fork: mentions:<person>.
+    if (filters.mentionsPerson) {
+      const cond = bazaarMentionSearch.condition(db, filters.mentionsPerson);
       if (!cond) return socket.emit('search-results', empty);
       conditions.push(cond.sql);
       params.push(...cond.params);

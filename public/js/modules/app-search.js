@@ -499,7 +499,8 @@ _sfpRenderList(type, term) {
   const p = (term || '').toLowerCase();
   let entries = [];
 
-  if (type === 'from') {
+  if (type === 'from' || type === 'mentions') { // Bizarre Bazaar fork: mentions:<person>
+    const tokenFor = (key) => (type === 'mentions' ? `mentions:${/\s|^me$/i.test(key) ? `"${key.replace(/"/g, '')}"` : key}` : `from:${key}`);
     const seen = new Set(), members = this.channelMembers || [];
     const logins = new Map(members.map(u => [String(u.username).toLowerCase(), u.loginName]));
     const add = (name, id, login) => {
@@ -507,11 +508,14 @@ _sfpRenderList(type, term) {
       const key = String(login || logins.get(String(name).toLowerCase()) || name);
       if (seen.has(key.toLowerCase())) return;
       seen.add(key.toLowerCase());
-      entries.push({ label: this._getNickname(id, name), sub: '@' + key, token: `from:${key}`, key, name });
+      entries.push({ label: this._getNickname(id, name), sub: '@' + key, token: tokenFor(key), key, name });
     };
     const recents = [...document.querySelectorAll('#messages .message[data-username], #messages .message-compact[data-username]')].reverse();
     for (const el of recents) add(el.dataset.username, el.dataset.userId);
     for (const u of [...members, ...(this._lastOnlineUsers || [])]) add(u && u.username, u && u.id, u && u.loginName);
+    // Bizarre Bazaar fork: Discord people without a Haven account, by the name
+    // their mentions show (app-bazaar-discord-refs.js).
+    if (type === 'mentions') for (const u of Object.values(this._bazaarDiscordRefs?.users || {})) if (u && !u.userId) add(u.name);
     if (p) {
       entries = entries
         .map(e => {
@@ -640,6 +644,7 @@ _searchRenderPanel() {
     if (st.filters.during) tags.push(`<span class="search-filter-tag">during:${this._escapeHtml(st.filters.during)}</span>`);
     if (st.filters.tag)    tags.push(`<span class="search-filter-tag">tag:${this._escapeHtml(st.filters.tag)}</span>`);
     if (st.filters.mentions) tags.push('<span class="search-filter-tag">mentions:me</span>');
+    if (st.filters.mentionsPerson) tags.push(`<span class="search-filter-tag">mentions:${this._escapeHtml(st.filters.mentionsPerson)}</span>`); // Bizarre Bazaar fork
     if (tags.length) filterInfo = `<div class="search-filter-tags">${tags.join(' ')}</div>`;
   }
   const localTag = st.isDM ? ` <span class="search-filter-tag">${t('header.search_dm_local_tag')}</span>` : '';
@@ -647,7 +652,7 @@ _searchRenderPanel() {
 
   // Highlight the plain text (all filter tokens stripped).
   const highlightQuery = (st.query || '')
-    .replace(/\btag:"[^"]*"/gi, '')
+    .replace(/\b(?:tag|mentions):"[^"]*"/gi, '')
     .replace(/\b(?:from|in|has|pinned|before|after|during|tag|mentions):\S+/gi, '')
     .trim();
 

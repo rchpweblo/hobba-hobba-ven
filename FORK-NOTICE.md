@@ -748,3 +748,6 @@ upstream's `?v=` numbers.
 - **Dragging a category takes its channels along (release 70).** Dropping a category under another one moved only its heading; its channels stayed behind until the list was drawn again. Now the whole category moves at once, in the Channels and Voice Channels lists and in Arrange mode. It can also be dropped on another category's channels, which puts it below that whole category, where the marker shows.
   Files: `public/js/modules/app-bazaar-category-drag.js`, `public/js/modules/app-channel-unread.js`, `public/js/modules/app-channel-personal-order.js`, `public/js/app.js`.
   Test: `test/bazaarCategoryDrag.test.js`.
+- **Search for messages that mention someone (release 71).** `mentions:<person>` in the search box, or the new "mentions:" button under Filters, finds messages that @mention that person or reply to one of theirs, their own left out. It takes a Haven login, a display name or a Discord name (in quotes when it has a space), and a linked Discord account is the same person. @everyone, @here and roles are not counted. `mentions:me` is unchanged.
+  Files: `src/bazaarMentionSearch.js`, `src/socketHandlers/messages.js`, `public/js/modules/app-search.js`, `public/js/app.js`, `public/app.html`.
+  Test: `test/bazaarMentionSearch.test.js`.
