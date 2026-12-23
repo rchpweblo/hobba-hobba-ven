@@ -13,6 +13,8 @@
 // Arrange mode is turned on with the ⇅ button by the Channels heading; while
 // it is on, dragging changes only your order, never the server's.
 
+import { moveInOrder } from './app-bazaar-category-drag.js?v=bazaar-1'; // Bizarre Bazaar fork
+
 const UNTAGGED = '__untagged__';
 const catKey = (cat) => (cat ? String(cat).toLowerCase() : UNTAGGED);
 
@@ -109,6 +111,9 @@ _setupPersonalChannelOrder() {
   // While arranging, these run before the admins' own drag handling and stop
   // it, so a drag here never moves anything for everyone else.
   let drag = null;
+  let catDrop = null; // Bizarre Bazaar fork: where a dragged category would go
+  const marker = document.createElement('div');
+  marker.className = 'ch-drag-indicator';
   // Bizarre Bazaar fork: in every channel list, the Voice Channels list too.
   const lists = this._bzChannelLists ? this._bzChannelLists() : [list];
   const isParentChannel = (el) => el && el.classList.contains('channel-item') &&
@@ -121,7 +126,7 @@ _setupPersonalChannelOrder() {
     const el = target(e);
     if (!el || !(el.classList.contains('category-label') || isParentChannel(el))) { e.preventDefault(); return; }
     drag = el.classList.contains('category-label')
-      ? { type: 'cat', key: catKey(el.dataset.category) }
+      ? { type: 'cat', key: catKey(el.dataset.category), el }
       : { type: 'ch', key: el.dataset.code, cat: catKey(el.dataset.catGroup || '') };
     el.classList.add('ch-dragging');
     e.dataTransfer.effectAllowed = 'move';
@@ -135,6 +140,16 @@ _setupPersonalChannelOrder() {
   list.addEventListener('dragover', (e) => {
     if (!this._arranging) return;
     e.stopPropagation();
+    // Bizarre Bazaar fork: the same places and marker as the admins' dragging.
+    if (drag?.type === 'cat' && this._bzCategoryDropAt) {
+      if (e.target === marker) { e.preventDefault(); return; }
+      catDrop = this._bzCategoryDropAt(e, drag.el, list);
+      if (!catDrop) { marker.remove(); return; }
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      catDrop.holder.insertBefore(marker, catDrop.ref);
+      return;
+    }
     const el = target(e);
     if (okTarget(el)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
   }, true);
@@ -146,6 +161,15 @@ _setupPersonalChannelOrder() {
     const ok = okTarget(el);
     const d = drag;
     drag = null;
+    if (d?.type === 'cat' && this._bzCategoryDropAt) { // Bizarre Bazaar fork
+      const at = catDrop;
+      catDrop = null;
+      marker.remove();
+      if (!at) return;
+      const cats = moveInOrder(this._bzCategoryOrder().map((k) => k.toLowerCase()), d.key, at.target.toLowerCase(), at.after);
+      this._saveChannelOrder({ ...this._readSidebarOrder(), cats });
+      return;
+    }
     if (!d || !ok) return;
     const after = e.clientY > el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
     const order = this._readSidebarOrder();
@@ -171,6 +195,8 @@ _setupPersonalChannelOrder() {
     if (!this._arranging) return;
     e.stopPropagation();
     drag = null;
+    catDrop = null;
+    marker.remove();
     list.querySelectorAll('.ch-dragging').forEach(x => x.classList.remove('ch-dragging'));
   }, true);
   } // Bizarre Bazaar fork: end of the loop over the lists

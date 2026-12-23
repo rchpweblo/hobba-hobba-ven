@@ -61,6 +61,7 @@ _setupChannelDragDropOn(list) {
   list._dragSetupDone = true;
 
   let dragSrc = null;
+  let catDrop = null; // Bizarre Bazaar fork: where a dragged category would go
   const indicator = document.createElement('div');
   indicator.className = 'ch-drag-indicator';
 
@@ -99,6 +100,15 @@ _setupChannelDragDropOn(list) {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     edge.onDragOver(e.clientY);
+    // Bizarre Bazaar fork: a category moves with its channels
+    // (app-bazaar-category-drag.js).
+    if (dragSrc.classList.contains('category-label') && this._bzCategoryDropAt) {
+      if (e.target === indicator) return;
+      catDrop = this._bzCategoryDropAt(e, dragSrc, list);
+      if (catDrop) catDrop.holder.insertBefore(indicator, catDrop.ref);
+      else indicator.remove();
+      return;
+    }
     const tgt = e.target.closest('.channel-item:not(.temp-channel-create-btn), .category-label');
     if (!tgt || !isCompatible(dragSrc, tgt)) { indicator.remove(); return; }
     // With category tabs (#5756) the headers sit in their own grid: only a
@@ -121,6 +131,14 @@ _setupChannelDragDropOn(list) {
     e.preventDefault();
     edge.stop();
     if (!dragSrc || !indicator.parentNode) { cleanUp(); return; }
+    if (catDrop && dragSrc.classList.contains('category-label')) { // Bizarre Bazaar fork
+      const src = dragSrc;
+      const at = catDrop;
+      catDrop = null;
+      cleanUp();
+      this._bzDropCategory(src, at);
+      return;
+    }
     indicator.parentNode.insertBefore(dragSrc, indicator);
     indicator.remove();
     this._saveDragDropOrder(dragSrc);

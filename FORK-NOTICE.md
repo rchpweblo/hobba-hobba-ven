@@ -744,3 +744,7 @@ a forum link opens its post, and a reply jump still opens the thread it is in; u
 growing lists are bound as one JSON array like the fork's others (`src/bazaarSqlList.js`); a copied
 Discord picture whose bytes don't match its name is kept under its real type. Tests no longer pin
 upstream's `?v=` numbers.
+
+- **Dragging a category takes its channels along (release 70).** Dropping a category under another one moved only its heading; its channels stayed behind until the list was drawn again. Now the whole category moves at once, in the Channels and Voice Channels lists and in Arrange mode. It can also be dropped on another category's channels, which puts it below that whole category, where the marker shows.
+  Files: `public/js/modules/app-bazaar-category-drag.js`, `public/js/modules/app-channel-unread.js`, `public/js/modules/app-channel-personal-order.js`, `public/js/app.js`.
+  Test: `test/bazaarCategoryDrag.test.js`.

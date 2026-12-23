@@ -107,6 +107,7 @@ import BazaarUnreadMarkMethods from './modules/app-bazaar-unread-marks.js?v=baza
 import BazaarLinkEmbedMethods from './modules/app-bazaar-link-embeds.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarCreateChannelMethods from './modules/app-bazaar-create-channel.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarCategoryDragMethods from './modules/app-bazaar-category-drag.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';
 import ForumPictureVoteMethods from './modules/app-forum-picture-votes.js?v=4.24.3';
@@ -762,6 +763,7 @@ Object.assign(HavenApp.prototype,
   BazaarLinkEmbedMethods,
   BazaarCreateChannelMethods,
   BazaarBackgroundMethods,
+  BazaarCategoryDragMethods,
   SearchMethods,
   FerryMethods,
   ForumMethods,
