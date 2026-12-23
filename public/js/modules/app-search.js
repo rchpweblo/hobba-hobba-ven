@@ -362,7 +362,7 @@ _searchFilterInit() {
   document.getElementById('search-filter-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     const hidden = pop.style.display === 'none' || !pop.style.display;
-    if (hidden) { this._sfpShowRoot(); pop.style.display = 'block'; keepInColumn(pop); }
+    if (hidden) { this._sfpShowRoot(); pop.style.display = 'flex'; keepInColumn(pop); }
     else pop.style.display = 'none';
   });
   // Clicking into the text box reopens the popover too (parity with the filter
@@ -373,7 +373,7 @@ _searchFilterInit() {
     if (ch && ch.is_dm) return;
     if (pop.style.display === 'none' || !pop.style.display) {
       this._sfpShowRoot();
-      pop.style.display = 'block';
+      pop.style.display = 'flex';
       keepInColumn(pop);
     }
   });
@@ -396,7 +396,7 @@ _sfpSync() {
   const show = open && !(ch && ch.is_dm);
   const btn = document.getElementById('search-filter-btn');
   if (btn) btn.style.display = show ? '' : 'none';
-  if (show) { this._sfpShowRoot(); pop.style.display = 'block'; keepInColumn(pop); }
+  if (show) { this._sfpShowRoot(); pop.style.display = 'flex'; keepInColumn(pop); }
   else pop.style.display = 'none';
 },
 
@@ -500,11 +500,29 @@ _sfpRenderList(type, term) {
   let entries = [];
 
   if (type === 'from') {
-    const seen = new Set();
-    entries = (this._lastOnlineUsers || [])
-      .filter(u => u && u.username && !seen.has(u.username) && seen.add(u.username))
-      .map(u => ({ label: this._getNickname(u.id, u.username), sub: '@' + u.username, token: `from:${u.username}`, key: u.username }))
-      .filter(e => !p || e.key.toLowerCase().startsWith(p) || e.label.toLowerCase().startsWith(p));
+    const seen = new Set(), members = this.channelMembers || [];
+    const logins = new Map(members.map(u => [String(u.username).toLowerCase(), u.loginName]));
+    const add = (name, id, login) => {
+      if (!name) return;
+      const key = String(login || logins.get(String(name).toLowerCase()) || name);
+      if (seen.has(key.toLowerCase())) return;
+      seen.add(key.toLowerCase());
+      entries.push({ label: this._getNickname(id, name), sub: '@' + key, token: `from:${key}`, key, name });
+    };
+    const recents = [...document.querySelectorAll('#messages .message[data-username], #messages .message-compact[data-username]')].reverse();
+    for (const el of recents) add(el.dataset.username, el.dataset.userId);
+    for (const u of [...members, ...(this._lastOnlineUsers || [])]) add(u && u.username, u && u.id, u && u.loginName);
+    if (p) {
+      entries = entries
+        .map(e => {
+          const keys = [e.key, e.label || '', e.name].map(k => String(k).toLowerCase());
+          const rank = keys.some(k => k.startsWith(p)) ? 0 : (keys.some(k => k.includes(p)) ? 1 : -1);
+          return rank < 0 ? null : [rank, e];
+        })
+        .filter(Boolean)
+        .sort((a, b) => a[0] - b[0])
+        .map(x => x[1]);
+    }
   } else if (type === 'in') {
     entries = (this.channels || [])
       .filter(c => c && !c.is_dm)
@@ -740,7 +758,7 @@ _searchHighlightTextNodes(root, query) {
 // _fetchLinkPreviews: inline images and internal URLs never get a button.
 _searchDeferEmbeds(item) {
   const content = item.querySelector('.search-result-content');
-  if (!content) return;
+  if (!content || this._hideEmbedsOn?.()) return;
   const seen = new Set();
   content.querySelectorAll('a[href]').forEach(link => {
     const url = link.href;
@@ -815,7 +833,7 @@ _searchShowContextMenu(e, item) {
     if (action === 'copy-link') {
       this._copyChannelLink(code, msgId);
     } else if (action === 'delete') {
-      if (await this._showConfirmModal(t('confirm.delete_message'), '', { danger: true, confirmLabel: t('msg_toolbar.delete') })) {
+      if (await this._showConfirmModal(t('confirm.delete_message'), await this._retentionNotice('delete', this._inDmChannel(code)), { danger: true, confirmLabel: t('msg_toolbar.delete') })) {
         // Row removal is driven by the server's message-deleted broadcast, so
         // it only disappears on a confirmed delete. (search-overhaul phase 3)
         this.socket.emit('delete-message', { messageId: msgId, channelCode: code });

@@ -9,13 +9,14 @@
 // token goes to nobody, admins included: its settings screen only ever
 // shows a masked hint. The rest go to admins only, here and in every live
 // update below, and the audit log records that they changed, not the value.
-// import_authors_cleared is a marker the server keeps for itself (src/importAuthors.js).
-const NEVER_SENT_SETTINGS = new Set(['ferry_bot_token', 'import_authors_cleared']);
+// import_authors_cleared and fcm_hide_default_applied are markers the server
+// keeps for itself (src/importAuthors.js, src/database.js).
+const NEVER_SENT_SETTINGS = new Set(['ferry_bot_token', 'import_authors_cleared', 'fcm_hide_default_applied']);
 const ADMIN_ONLY_SETTINGS = new Set([
   'giphy_api_key', 'klipy_api_key', 'tenor_api_key', 'server_code', 'registration_token',
   'turn_password', 'turnstile_secret_key',
   // A channel code, and usually a private staff channel's.
-  'automod_log_channel',
+  'audit_events_channel',
   // Words blocked from names (src/blockedNames.js): the admin's list only.
   'blocked_name_words',
   // Voice relay setup: only the admin screen needs these.

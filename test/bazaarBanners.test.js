@@ -40,7 +40,8 @@ test('banners hang on channels and forum posts, set only by those who may', asyn
   await wait(200);
 
   const getBanner = (S, code, topicId) => {
-    const got = h.next(S, 'bazaar:banner', (d) => d && d.code === code && (d.topicId == null ? null : d.topicId) === (topicId == null ? null : topicId), 1500);
+    // Only an answer carries canSet; a late notice to the whole channel doesn't.
+    const got = h.next(S, 'bazaar:banner', (d) => d && 'canSet' in d && d.code === code && (d.topicId == null ? null : d.topicId) === (topicId == null ? null : topicId), 1500);
     S.emit('bazaar:get-banner', topicId == null ? { code } : { code, topicId });
     return got;
   };

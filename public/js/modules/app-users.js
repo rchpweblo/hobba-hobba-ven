@@ -128,12 +128,11 @@ _renderUserItem(u, scoreLookup) {
   //                 OR hideOwn is on and this is the current user.
   const showBadge = score > 0 && (!hideOthers || isOwnUser) && !(hideOwn && isOwnUser);
   const scoreBadge = showBadge
-    ? `<span class="user-score-badge" title="${t('users.flappy_score_title', { score })}">🚢${score}</span>`
+    ? `<span class="user-score-badge" title="${t('users.flappy_score_title', { score: Number(score) || 0 })}">🚢${Number(score) || 0}</span>`
     : '';
 
   // Status dot color
-  const statusClass = u.status === 'dnd' ? 'dnd' : u.status === 'away' ? 'away'
-    : u.status === 'invisible' ? 'invisible' : (u.online === false ? 'away' : '');
+  const statusClass = this._statusDotClass(u);
 
   const statusTextHtml = u.statusText
     ? `<span class="user-status-text" title="${this._escapeHtml(u.statusText)}">${this._escapeHtml(u.statusText)}</span>`
@@ -179,13 +178,13 @@ _renderUserItem(u, scoreLookup) {
 
   // Keep the old badge for message area (msg-role-badge) but hide in sidebar
   const roleBadge = u.role
-    ? `<span class="user-role-badge" style="color:${this._safeColor(u.role.color, 'var(--text-muted)')}" title="${this._escapeHtml(u.role.name)}">${this._roleNameHtml(u.role, u.role.name)}</span>`
+    ? `<span class="user-role-badge" style="color:${this._safeColor(this._roleOwn(u.role).color, 'var(--text-muted)')}" title="${this._escapeHtml(u.role.name)}">${this._roleNameHtml(this._roleOwn(u.role), u.role.name)}</span>`
     : '';
   // (#5381) Mark guest accounts with a small badge so people know not to
   // expect long-term presence.
   const guestBadge = u.isGuest
     ? `<span class="user-role-badge guest-badge" style="color:#888;border:1px solid #555" title="${t('users.guest_hint')}">${t('users.guest_badge')}</span>`
-    : '';
+    : u.bot ? '<span class="bot-badge">BOT</span>' : '';
 
   // Build tooltip
   const tooltipRole = u.role ? `<div class="tooltip-role" style="color:${roleColor}">● ${this._escapeHtml(u.role.name)}</div>` : '';
@@ -624,14 +623,18 @@ _activityProgressHtml(act) {
     </span>`;
 },
 
-/** Presence dot class (shared by the sidebar and the profile card). */
+/** Presence dot class (shared by the sidebar, the profile card and the
+ *  pop-out DM). Offline comes first: the status someone last chose (Away,
+ *  Do Not Disturb) is kept while they are gone, and showed them as idle. */
 _statusDotClass(u) {
+  if (u.online === false) return 'offline';
   return u.status === 'dnd' ? 'dnd' : u.status === 'away' ? 'away'
-    : u.status === 'invisible' ? 'invisible' : (u.online === false ? 'away' : '');
+    : u.status === 'invisible' ? 'invisible' : '';
 },
 
 /** Human label for the presence dot's tooltip. */
 _statusLabel(u) {
+  if (u.online === false) return t('app.profile.offline');
   return u.status === 'dnd' ? t('app.profile.dnd') : u.status === 'away' ? t('app.profile.away')
     : u.status === 'invisible' ? t('app.profile.invisible')
     : (u.online === false ? t('app.profile.offline') : t('app.profile.online'));
@@ -786,6 +789,40 @@ _openUserMenuFromButton(btn, userId, username) {
   }, userId, username);
 },
 
+// Tint a profile banner with a #rrggbb color. The card and the Edit Profile
+// preview both go through here so they always match. Themes read
+// --profile-banner rather than having the color forced on them.
+_paintProfileBanner(el, hex) {
+  if (!el) return;
+  const color = this._safeHexColor(hex);
+  if (color) el.style.setProperty('--profile-banner', color);
+  else el.style.removeProperty('--profile-banner');
+},
+
+// Put a banner picture in a profile banner, or take it out (url null). Only a
+// local /uploads/ path is used, and it goes in as an <img> src, never a CSS
+// url(), so nothing in it can be read as style. The owner's animation
+// setting rides on data-animate as on their avatar, so animated banners
+// freeze and play by the same rules.
+_setProfileBannerImage(el, url, animate) {
+  if (!el) return;
+  el.querySelector('.profile-banner-img')?.remove();
+  const ok = typeof url === 'string' && /^\/uploads\/[\w\-.]+$/.test(url);
+  el.classList.toggle('has-banner-image', ok);
+  if (!ok) return;
+  const img = document.createElement('img');
+  img.className = 'profile-banner-img';
+  img.alt = '';
+  img.decoding = 'async';
+  img.dataset.animate = animate === 'disabled' ? 'disabled' : 'trigger';
+  img.src = url;
+  el.prepend(img);
+},
+
+_profileLinksHtml(list) {
+  const links = this._cleanProfileLinks(list);
+  return links.length ? `<div class="profile-popup-links">${links.map((l) => `<a class="profile-link-btn" href="${this._escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" data-masked-link title="${this._escapeHtml(l.url)}"><span class="profile-link-label">${this._escapeHtml(l.label)}</span><span class="profile-link-host">${this._escapeHtml(new URL(l.url).host)}</span></a>`).join('')}</div>` : '';
+},
 _showProfilePopup(profile) {
   // If this was a hover-triggered popup but the mouse already left, abort
   if (this._isHoverPopup && !this._hoverTarget) return;
@@ -857,7 +894,7 @@ _showProfilePopup(profile) {
   popup.id = 'profile-popup';
   popup.className = 'profile-popup';
   popup.innerHTML = `
-    <div class="profile-popup-banner" style="background:linear-gradient(135deg, ${color}44, ${color}22)">
+    <div class="profile-popup-banner">
       <button class="profile-popup-close" title="${t('modals.common.close')}">&times;</button>
     </div>
     <div class="profile-popup-avatar-wrapper">
@@ -873,6 +910,7 @@ _showProfilePopup(profile) {
       </div>
       <div id="profile-popup-status-slot">${statusTextHtml}</div>
       ${bioHtml}
+      ${this._profileLinksHtml(profile.profileLinks)}
       <div class="profile-popup-divider"></div>
       <div id="profile-popup-activity-slot">${this._profileActivityHtml(profile.activity)}</div>
       ${rolesHtml ? `<div class="profile-popup-section-label">${t('users.profile_roles_label')}</div><div class="profile-popup-roles">${rolesHtml}</div>` : ''}
@@ -881,6 +919,13 @@ _showProfilePopup(profile) {
       <div class="profile-popup-actions">${actionsHtml}</div>
     </div>
   `;
+
+  // Banner: the color they picked or their avatar's, else their name color.
+  // Set through the CSSOM, never pasted into markup, and only as #rrggbb.
+  const bannerEl = popup.querySelector('.profile-popup-banner');
+  this._paintProfileBanner(bannerEl, this._safeHexColor(profile.bannerColor) || color);
+  this._setProfileBannerImage(bannerEl, profile.banner, profile.animateProfile);
+  this._applyProfileTheme(popup, profile.profileTheme);
 
   // Hover mode: translucent, non-interactive preview (pointer-events:none via CSS)
   if (this._isHoverPopup) popup.classList.add('profile-popup-hover');
@@ -953,6 +998,16 @@ _showProfilePopup(profile) {
       this._openLightbox(profile.avatar);
     });
   }
+  // The banner picture opens the same way. The <img> lets clicks through, so
+  // the banner takes them, apart from its close button.
+  if (bannerEl.classList.contains('has-banner-image')) {
+    bannerEl.style.cursor = 'zoom-in';
+    bannerEl.addEventListener('click', (e) => {
+      if (e.target.closest('.profile-popup-close')) return;
+      e.stopPropagation();
+      this._openLightbox(profile.banner);
+    });
+  }
 
   // Bio toggle
   const bioToggle = popup.querySelector('.profile-bio-toggle');
@@ -1006,6 +1061,7 @@ _bindProfilePopupOutsideClose(popup) {
     this._profilePopupOutsideHandler = (e) => {
       const lightbox = document.getElementById('image-lightbox');
       if (lightbox && lightbox.contains(e.target)) return;
+      if (e.target.closest?.('.risky-download-overlay')) return;
       if (!popup.contains(e.target)) this._closeProfilePopup();
     };
     document.addEventListener('click', this._profilePopupOutsideHandler);
@@ -1167,6 +1223,7 @@ _renderVoiceUsers(users, channelCode) {
     if (hasWebcam) {
       streamBadge += `<span class="voice-stream-badge webcam" title="${t('users.camera_on')}">📹</span>`;
     }
+    if (!isSelf && this.voice?.linkDown?.has(u.id)) streamBadge += `<button type="button" class="voice-link-badge" title="${this._escapeHtml(t('voice.link_down', { name: this._linkName(u.id) }))}">⚠️</button>`;
     if (isWatching) {
       const watchNames = watchingStreams.map(s => s.sharerName).join(', ');
       const watchCount = watchingStreams.length;
@@ -1235,6 +1292,11 @@ _renderVoiceUsers(users, channelCode) {
       this._showVoiceUserMenu(btn || item, userId, username);
     });
   });
+
+  el.querySelectorAll('.voice-link-badge').forEach(badge => badge.addEventListener('click', (e) => {
+    e.stopPropagation();
+    this._showVoiceLinkDetails(parseInt(badge.closest('.voice-user-item').dataset.userId));
+  }));
 
   // Bind LIVE badges: clicking restores a hidden stream tile
   el.querySelectorAll('.voice-stream-badge.live').forEach(badge => {

@@ -94,6 +94,13 @@ function verifyTotpChallengeToken(token) {
   } catch { return null; }
 }
 
+// The version of the terms the app says was accepted, or '' when it is not a
+// version number at all, which counts as not accepting them.
+function acceptedTerms(raw) {
+  const version = typeof raw === 'string' ? raw.trim() : '';
+  return /^\d{1,3}(\.\d{1,3}){0,2}$/.test(version) ? version : '';
+}
+
 // Wrong passwords, per account. Twenty in 15 minutes closes the account to
 // addresses it has never been used from, so guessing from many addresses gets
 // nowhere. An address the owner has signed in from before is only held to its
@@ -127,6 +134,15 @@ function _notePwFail(userId, ip) {
 function _clearPwFails(userId, ip) {
   const rest = _pwFailsRecent(userId).filter(f => f.ip !== ip);
   if (rest.length) _pwFails.set(userId, rest); else _pwFails.delete(userId);
+}
+// The password check for someone already signed in, under the same limit as
+// signing in. False when it failed, with the answer already sent.
+async function _passwordOk(req, res, user, password, wrong = 'Incorrect password') {
+  if (_pwBlocked(user.id, req.ip)) { res.status(429).json({ error: PW_BLOCKED_MSG }); return false; }
+  if (await bcrypt.compare(password, user.password_hash)) { _clearPwFails(user.id, req.ip); return true; }
+  _notePwFail(user.id, req.ip);
+  res.status(401).json({ error: wrong });
+  return false;
 }
 const PW_BLOCKED_MSG = 'Too many wrong passwords for this account. Wait a few minutes and try again.';
 // For code checks outside login (transfer-admin): the same per-account limit
@@ -310,7 +326,13 @@ router.get('/registration-info', async (req, res) => {
     const siteKeyRow = await db.prepare("SELECT value FROM server_settings WHERE key = 'turnstile_site_key'").get();
     const turnstileSiteKey = (siteKeyRow && typeof siteKeyRow.value === 'string') ? siteKeyRow.value.trim() : '';
     const captchaEnabled = !!(capEnabledRow && capEnabledRow.value === 'true' && turnstileSiteKey);
-    res.json({ requiresToken, invitesBypassToken, captchaEnabled, turnstileSiteKey: captchaEnabled ? turnstileSiteKey : '' });
+    // The profile picture limit (1 to 10 MB, 2 by default), for the optional
+    // picture on the form. The Postgres preview cannot take uploads yet, so
+    // it offers no picture.
+    const avatarRow = await db.prepare("SELECT value FROM server_settings WHERE key = 'max_avatar_mb'").get();
+    const avatarMb = parseInt(avatarRow?.value, 10);
+    const maxAvatarMb = db.kind === 'postgres' ? null : (avatarMb >= 1 && avatarMb <= 10 ? avatarMb : 2);
+    res.json({ requiresToken, invitesBypassToken, captchaEnabled, turnstileSiteKey: captchaEnabled ? turnstileSiteKey : '', maxAvatarMb });
   } catch (err) {
     res.json({ requiresToken: false, captchaEnabled: false, turnstileSiteKey: '' });
   }
@@ -347,7 +369,7 @@ router.post('/guest-login', authLimiter, async (req, res) => {
     }
 
     const username = sanitizeString(req.body.username, 20);
-    const eulaVersion = typeof req.body.eulaVersion === 'string' ? req.body.eulaVersion.trim() : '';
+    const eulaVersion = acceptedTerms(req.body.eulaVersion);
     const ageVerified = req.body.ageVerified === true;
     if (!username) return res.status(400).json({ error: 'Username required' });
     if (username.length < 3 || username.length > 20) {
@@ -449,7 +471,16 @@ router.post('/guest-login', authLimiter, async (req, res) => {
  * lands in exactly the same state as someone who signed up with a password.
  * Every step is best-effort; none of it is worth failing a signup over.
  */
-function provisionNewUser(db, userId, username, io) {
+// A member signing up, on the audit log, named by id and username as a
+// deleted account is. Only the two sign-up routes call this: a bot has its
+// own bot_create entry, and a guest is gone when they disconnect.
+function auditSignup(userId, username, extra = {}) {
+  const id = Number(userId);
+  require('./httpAudit').auditHttp({ id, username, displayName: username }, 'user_register',
+    { target_type: 'user', target_id: id, details: { userId: id, username, ...extra } });
+}
+
+function provisionNewUser(db, userId, username, io, { welcome = true } = {}) {
   // Auto-assign roles flagged as auto_assign to new users
   try {
     const autoRoles = db.prepare("SELECT id FROM roles WHERE auto_assign = 1 AND scope = 'server'").all();
@@ -481,20 +512,30 @@ function provisionNewUser(db, userId, username, io) {
   // everyone (replacing the old live-only flash that vanished on reload and
   // only showed to whoever happened to be watching that channel). Gated on
   // the admin welcome_message template; an empty template turns it off.
-  try {
+  // A new bot is not greeted.
+  if (welcome) try {
     const wmRow = db.prepare("SELECT value FROM server_settings WHERE key = 'welcome_message'").get();
     const template = wmRow && typeof wmRow.value === 'string' ? wmRow.value.trim() : '';
     if (template) {
-      const welcomeText = template.replace(/\{user\}/gi, username).slice(0, 500);
+      // {total} counts the members with the newcomer, leaving out bots and guests.
+      const total = /\{total\}/i.test(template)
+        ? db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_bot = 0 AND COALESCE(is_guest, 0) = 0').get().n : 0;
+      const welcomeText = template.replace(/\{user\}/gi, username).replace(/\{total\}/gi, String(total)).slice(0, 500);
+      // When the admin asks for it, a picture the member already has (one
+      // brought over from another Haven server) goes on the message. One
+      // picked on the sign up form arrives just after (src/routes/profile.js).
+      const attachRow = db.prepare("SELECT value FROM server_settings WHERE key = 'welcome_attach_avatar'").get();
+      const picture = attachRow?.value === 'true'
+        ? db.prepare('SELECT avatar FROM users WHERE id = ?').get(userId)?.avatar || null : null;
       const welcomeChannels = db.prepare(
         'SELECT id, code FROM channels WHERE is_dm = 0 AND show_welcome = 1'
       ).all();
       if (welcomeChannels.length) {
         const insertWelcome = db.prepare(
-          "INSERT INTO messages (channel_id, user_id, content, type) VALUES (?, ?, ?, 'welcome')"
+          "INSERT INTO messages (channel_id, user_id, content, type, persona_avatar) VALUES (?, ?, ?, 'welcome', ?)"
         );
         for (const ch of welcomeChannels) {
-          const info = insertWelcome.run(ch.id, userId, welcomeText);
+          const info = insertWelcome.run(ch.id, userId, welcomeText, picture);
           if (io) {
             io.to(`channel:${ch.code}`).emit('welcome-message', {
               channelCode: ch.code,
@@ -503,6 +544,8 @@ function provisionNewUser(db, userId, username, io) {
                 user_id: userId,
                 content: welcomeText,
                 type: 'welcome',
+                persona_avatar: picture,
+                welcomeName: username,
                 created_at: new Date().toISOString()
               }
             });
@@ -525,7 +568,7 @@ router.post('/register', authLimiter, async (req, res) => {
   try {
     const username = sanitizeString(req.body.username, 20);
     const password = typeof req.body.password === 'string' ? req.body.password : '';
-    const eulaVersion = typeof req.body.eulaVersion === 'string' ? req.body.eulaVersion.trim() : '';
+    const eulaVersion = acceptedTerms(req.body.eulaVersion);
     const ageVerified = req.body.ageVerified === true;
 
     if (!username || !password) {
@@ -705,6 +748,7 @@ router.post('/register', authLimiter, async (req, res) => {
     }
 
     provisionNewUser(db, result.lastInsertRowid, username, req.app.get('io'));
+    auditSignup(result.lastInsertRowid, username);
 
     const token = jwt.sign(
       { id: result.lastInsertRowid, username, isAdmin: !!isAdmin, displayName: username, pwv: 1 },
@@ -738,7 +782,7 @@ router.post('/login', authLimiter, async (req, res) => {
   try {
     const username = sanitizeString(req.body.username, 20);
     const password = typeof req.body.password === 'string' ? req.body.password : '';
-    const eulaVersion = typeof req.body.eulaVersion === 'string' ? req.body.eulaVersion.trim() : '';
+    const eulaVersion = acceptedTerms(req.body.eulaVersion);
     const ageVerified = req.body.ageVerified === true;
 
     if (!username || !password) {
@@ -766,6 +810,8 @@ router.post('/login', authLimiter, async (req, res) => {
     // than failing as "invalid credentials"; otherwise someone who signed up
     // through SSO just sees their password rejected forever, with no hint that
     // they are meant to use the SSO button.
+    // A bot account has no password either: it connects with its token.
+    if (user.is_bot) return res.status(401).json({ error: 'Invalid credentials' });
     if (user.oidc_subject && !hasLocalPassword(user)) {
       return res.status(401).json({ error: 'This account signs in through SSO. Use the SSO button on the login page.' });
     }
@@ -841,6 +887,7 @@ router.post('/login', authLimiter, async (req, res) => {
     if (okWithOriginal && user.temp_password_hash) {
       user.password_version = _cancelTempReset(db, user);
       user.must_change_password = 0;
+      _dropSockets(req, user.id);
     }
 
     const token = jwt.sign(
@@ -923,14 +970,24 @@ router.post('/ban-appeal', authLimiter, async (req, res) => {
       'ON CONFLICT(user_id) DO UPDATE SET appeal = excluded.appeal, created_at = CURRENT_TIMESTAMP'
     ).run(user.id, appeal);
 
-    // Best-effort real-time nudge to any online admin (they check the Banned
-    // Users list to review). Non-fatal if io isn't reachable.
+    // On the audit log with its text, so a bot following the log has it at
+    // once. A row keeps 4000 characters of details: an appeal fits unless
+    // most of it needs escaping, and only then is the text cut to fit.
+    let logged = appeal;
+    while (JSON.stringify(logged).length > 3900) logged = logged.slice(0, -100);
+    const displayName = user.display_name || user.username;
+    require('./httpAudit').auditHttp({ id: user.id, username: user.username, displayName }, 'ban_appeal_submit',
+      { target_type: 'user', target_id: user.id, details: { appeal: logged } });
+
+    // Best-effort real-time nudge to anyone online who can review appeals
+    // (Ban Members, as get-bans checks), bots included. Non-fatal if io
+    // isn't reachable.
     try {
       const io = req.app.get('io');
       if (io) {
-        const displayName = user.display_name || user.username;
+        const { userHasPermission } = require('./socketHandlers/permissions')(db);
         for (const [, s] of io.sockets.sockets) {
-          if (s.user && s.user.isAdmin) {
+          if (s.user && (s.user.isAdmin || userHasPermission(s.user.id, 'ban_user'))) {
             s.emit('ban-appeal-received', { userId: user.id, username: displayName });
           }
         }
@@ -976,11 +1033,13 @@ router.post('/change-password-required', authLimiter, async (req, res) => {
 
     let preserved = false;
     if (oldPassword) {
+      if (_pwBlocked(user.id, req.ip)) return res.status(429).json({ error: PW_BLOCKED_MSG });
       let matchesOriginal = false;
       try { matchesOriginal = await bcrypt.compare(oldPassword, user.password_hash); } catch { /* unusable stored hash counts as no match, so this fails closed */ }
       if (matchesOriginal) {
         preserved = true;
       } else {
+        _notePwFail(user.id, req.ip);
         return res.status(401).json({ error: 'Old password did not match', code: 'old_password_invalid' });
       }
     }
@@ -999,6 +1058,7 @@ router.post('/change-password-required', authLimiter, async (req, res) => {
         .run(hash, newPwv, user.id);
     }
     _forgetPwv(user.id);
+    _dropSockets(req, user.id);
     const displayName = user.display_name || user.username;
     const freshToken = jwt.sign(
       { id: user.id, username: user.username, isAdmin: !!user.is_admin, displayName, pwv: newPwv },
@@ -1121,6 +1181,7 @@ router.post('/totp/validate', authLimiter, async (req, res) => {
     // client routes them to the forced change-password screen.
     if (challenge.cancelTempReset) {
       user.password_version = _cancelTempReset(db, user);
+      _dropSockets(req, user.id);
     }
 
     const displayName = user.display_name || user.username;
@@ -1212,7 +1273,7 @@ router.post('/totp/verify-setup', authLimiter, async (req, res) => {
     {
       const password = typeof req.body.password === 'string' ? req.body.password : '';
       if (!password) return res.status(400).json({ error: 'Enter your password to turn on 2FA' });
-      if (!(await bcrypt.compare(password, user.password_hash))) return res.status(401).json({ error: 'Incorrect password' });
+      if (!await _passwordOk(req, res, user, password)) return;
     }
     if (!user.totp_secret) {
       return res.status(400).json({ error: 'No 2FA setup in progress. Start setup first.' });
@@ -1293,8 +1354,7 @@ router.post('/totp/disable', authLimiter, async (req, res) => {
       return res.status(400).json({ error: '2FA is not enabled' });
     }
 
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Incorrect password' });
+    if (!await _passwordOk(req, res, user, password)) return;
 
     db.prepare('UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?').run(user.id);
     db.prepare('DELETE FROM totp_backup_codes WHERE user_id = ?').run(user.id);
@@ -1348,8 +1408,7 @@ router.post('/totp/regenerate-backup', authLimiter, async (req, res) => {
       return res.status(400).json({ error: '2FA is not enabled' });
     }
 
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Incorrect password' });
+    if (!await _passwordOk(req, res, user, password)) return;
 
     const backupCodes = generateBackupCodes(8);
     db.prepare('DELETE FROM totp_backup_codes WHERE user_id = ?').run(user.id);
@@ -1398,13 +1457,17 @@ router.post('/change-password', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Password must not contain your username' });
     }
 
-    const valid = await bcrypt.compare(currentPassword, user.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Current password is incorrect' });
+    if (!await _passwordOk(req, res, user, currentPassword, 'Current password is incorrect')) return;
 
     const hash = await bcrypt.hash(newPassword, 12);
     const newPwv = (user.password_version || 1) + 1;
     db.prepare('UPDATE users SET password_hash = ?, password_version = ? WHERE id = ?').run(hash, newPwv, user.id);
     _forgetPwv(user.id);
+    // The app locks the key backup with the new password next, over the
+    // connection it still has.
+    for (const [, s] of req.app.get('io')?.sockets.sockets || []) {
+      if (s.user && s.user.id === user.id) s.keyBackupUntil = Date.now() + 2000;
+    }
 
     // Issue a fresh token so the session stays alive
     const freshToken = jwt.sign(
@@ -1464,12 +1527,9 @@ router.post('/revoke-sessions', authLimiter, async (req, res) => {
     }
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     if (!password) return res.status(400).json({ error: 'Password required' });
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Password is incorrect' });
+    if (!await _passwordOk(req, res, user, password, 'Password is incorrect')) return;
 
-    const newPwv = (user.password_version || 1) + 1;
-    db.prepare('UPDATE users SET password_version = ? WHERE id = ?').run(newPwv, user.id);
-    _forgetPwv(user.id);
+    const newPwv = revokeSessions(user.id);
 
     const freshToken = jwt.sign(
       { id: user.id, username: user.username, isAdmin: !!user.is_admin, displayName: user.display_name || user.username, pwv: newPwv },
@@ -1545,9 +1605,13 @@ function _currentPwv(userId) {
   if (hit && now - hit.at < _PWV_CACHE_MS) return hit.pwv;
   let pwv = null;
   try {
-    const row = getDb().prepare('SELECT password_version FROM users WHERE id = ?').get(userId);
+    const row = getDb().prepare('SELECT password_version, bot_disabled, EXISTS (SELECT 1 FROM bans b WHERE b.user_id = users.id) AS banned FROM users WHERE id = ?').get(userId);
+    // Banned: no session, on any route. Not remembered, so lifting the ban
+    // counts at once.
+    if (row && row.banned) { _pwvCache.delete(userId); return 'gone'; }
     // No row means the account is gone: its tokens are no longer sessions.
-    pwv = row ? (row.password_version || 1) : 'gone';
+    // A disabled bot's token is refused the same way until it is enabled.
+    pwv = row && !row.bot_disabled ? (row.password_version || 1) : 'gone';
   } catch (err) {
     // Could not check whether the token was revoked: refuse it rather than
     // accept a possibly revoked session.
@@ -1590,12 +1654,13 @@ async function verifyTokenAsync(token, opts = {}) {
     if (decoded && decoded.id && !decoded.purpose) {
       let row;
       try {
-        row = await getAsyncDb().prepare('SELECT password_version FROM users WHERE id = ?').get(decoded.id);
+        row = await getAsyncDb().prepare('SELECT password_version, bot_disabled, EXISTS (SELECT 1 FROM bans b WHERE b.user_id = users.id) AS banned FROM users WHERE id = ?').get(decoded.id);
       } catch (err) {
         console.warn('[auth] could not check the session, refusing it:', err.message);
         return null;
       }
-      if (!row || (decoded.pwv || 1) !== (row.password_version || 1)) return null;
+      // The socket sign-in asks for banned accounts too, to tell them so.
+      if (!row || row.bot_disabled || (row.banned && !opts.allowBanned) || (decoded.pwv || 1) !== (row.password_version || 1)) return null;
     }
     return decoded;
   } catch {
@@ -1606,6 +1671,46 @@ async function verifyTokenAsync(token, opts = {}) {
 // Called right after password_version is written so the change takes effect
 // immediately instead of waiting out the cache.
 function _forgetPwv(userId) { _pwvCache.delete(userId); }
+
+// Whether the session a socket signed in with still stands: the password
+// version has not moved on since, and the account is neither gone nor banned.
+function sessionStands(user) {
+  return !!user && _currentPwv(user.id) === (user.pwv || 1);
+}
+
+// Close what the ended sessions still have open.
+function _dropSockets(req, userId) {
+  const io = req.app.get('io');
+  if (!io) return;
+  // After the answer, so this browser has its new token before its own old
+  // connection goes. Nothing sent on an ended session is acted on meanwhile.
+  setTimeout(() => {
+    for (const [, s] of io.sockets.sockets) {
+      if (s.user && s.user.id === userId && !sessionStands(s.user)) {
+        s.emit('force-logout', { reason: 'sessions_revoked' });
+        s.disconnect(true);
+      }
+    }
+  }, 500).unref();
+}
+function revokeSessions(userId) {
+  const db = getDb();
+  const next = (db.prepare('SELECT password_version FROM users WHERE id = ?').get(userId)?.password_version || 1) + 1;
+  db.prepare('UPDATE users SET password_version = ? WHERE id = ?').run(next, userId);
+  _forgetPwv(userId);
+  return next;
+}
+
+// A bot account's token (src/botAccounts.js). Making one moves the account's
+// password version on, so any token handed out before stops working. It
+// never expires: the bot runs unattended, and regenerating or disabling it
+// is how access is taken away.
+function issueBotToken(db, bot) {
+  const pwv = (db.prepare('SELECT password_version FROM users WHERE id = ?').get(bot.id)?.password_version || 1) + 1;
+  db.prepare('UPDATE users SET password_version = ? WHERE id = ?').run(pwv, bot.id);
+  _forgetPwv(bot.id);
+  return jwt.sign({ id: bot.id, username: bot.username, isAdmin: false, displayName: bot.username, pwv, bot: true }, JWT_SECRET);
+}
 
 // ── Account Recovery Codes ─────────────────────────────
 // Users generate these in advance. Each is a one-time token that can reset
@@ -1644,8 +1749,7 @@ router.post('/recovery-codes/generate', authLimiter, async (req, res) => {
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(decoded.id);
     if (!user) return res.status(401).json({ error: 'User not found' });
 
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Incorrect password' });
+    if (!await _passwordOk(req, res, user, password)) return;
 
     // Generate 8 new codes, replacing any existing unused ones
     const codes = generateBackupCodes(8);
@@ -1672,13 +1776,14 @@ router.post('/recover-account', authLimiter, async (req, res) => {
     if (!username || !code || !newPassword) {
       return res.status(400).json({ error: 'Username, recovery code, and new password required' });
     }
-    if (newPassword.length < 8) {
-      return res.status(400).json({ error: 'New password must be at least 8 characters' });
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password must be 8-128 characters' });
     }
 
     const db = getDb();
     const user = db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)').get(username);
     if (!user) return res.status(401).json({ error: 'Invalid username or recovery code' });
+    if (_pwBlocked(user.id, req.ip)) return res.status(429).json({ error: PW_BLOCKED_MSG });
 
     // Find a matching unused code
     const storedCodes = db.prepare(
@@ -1692,7 +1797,10 @@ router.post('/recover-account', authLimiter, async (req, res) => {
         break;
       }
     }
-    if (!matchedId) return res.status(401).json({ error: 'Invalid username or recovery code' });
+    if (!matchedId) {
+      _notePwFail(user.id, req.ip);
+      return res.status(401).json({ error: 'Invalid username or recovery code' });
+    }
 
     // Mark code used
     db.prepare('UPDATE account_recovery_codes SET used = 1 WHERE id = ?').run(matchedId);
@@ -1764,8 +1872,13 @@ router.post('/admin-recover', authLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
+    // The same per-account limit on wrong passwords as the login page.
+    // Without it this route was a second door to guess the admin's password
+    // at, held back only by a limit per address.
+    if (_pwBlocked(user.id, req.ip)) return res.status(429).json({ error: PW_BLOCKED_MSG });
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
+      _notePwFail(user.id, req.ip);
       return res.status(401).json({ error: 'Invalid credentials' });
     }
     // The password alone is not enough when the account has two-factor on:
@@ -1838,6 +1951,11 @@ function generateToken(payload) {
     if (typeof pwv === 'number') payload = { ...payload, pwv };
   }
   return jwt.sign(payload, JWT_SECRET, _sessionSignOptions());
+}
+
+async function generateTokenAsync(payload) {
+  // Callers refreshing an existing session supply its verified password version.
+  return jwt.sign(payload, JWT_SECRET, await _sessionSignOptionsAsync());
 }
 
 /**
@@ -2194,14 +2312,14 @@ router.get('/SSO', (req, res) => {
 });
 
 // POST /api/auth/SSO/approve: User clicks Approve on consent page
-router.post('/SSO/approve', (req, res) => {
+router.post('/SSO/approve', authLimiter, (req, res) => {
   const token = req.headers.authorization?.split(' ')[1];
   const decoded = token ? verifyToken(token) : null;
   if (!decoded) return res.status(401).json({ error: 'Unauthorized' });
 
   const authCode = typeof req.body.authCode === 'string' ? req.body.authCode.trim() : '';
   const origin = typeof req.body.origin === 'string' ? req.body.origin.trim().slice(0, 200) : '';
-  if (!authCode || authCode.length < 32) {
+  if (!authCode || authCode.length < 32 || authCode.length > 128) {
     return res.status(400).json({ error: 'Invalid auth code' });
   }
 
@@ -2319,6 +2437,8 @@ function _usernameFromClaims(db, claims) {
     const cleaned = c.trim().replace(/[^a-zA-Z0-9_]/g, '');
     if (cleaned.length >= 3) { base = cleaned.slice(0, 20); break; }
   }
+  // A name the admin blocked is no more use than none.
+  if (base && nameRefusal(db, base)) base = '';
   // Nothing usable in the claims: fall back to the subject, which always exists.
   if (!base) base = `sso_${String(claims.sub).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`;
   if (base.length < 3) base = `${base}_sso`;
@@ -2425,6 +2545,7 @@ router.get('/oidc/callback', authLimiter, async (req, res) => {
         'INSERT INTO users (username, password_hash, is_admin, oidc_issuer, oidc_subject) VALUES (?, ?, 0, ?, ?)'
       ).run(username, OIDC_NO_PASSWORD, cfg.issuerKey, subject);
       provisionNewUser(db, result.lastInsertRowid, username, req.app.get('io'));
+      auditSignup(result.lastInsertRowid, username, { via: 'sso' });
       user = db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid);
       console.log(`🔐 OIDC: created account "${username}" for ${cfg.issuerKey} subject ${subject.slice(0, 8)}…`);
     }
@@ -2494,4 +2615,4 @@ router.get('/oidc/callback', authLimiter, async (req, res) => {
   }
 });
 
-module.exports = { router, verifyToken, verifyTokenAsync, generateChannelCode, generateToken, generateConnectToken, authLimiter, acceptTotpCode, totpLimited, noteTotpFail };
+module.exports = { sessionStands, router, verifyToken, verifyTokenAsync, issueBotToken, forgetSession: _forgetPwv, revokeSessions, provisionNewUser, generateChannelCode, generateToken, generateTokenAsync, generateConnectToken, authLimiter, acceptTotpCode, totpLimited, noteTotpFail, passwordLimited: _pwBlocked, notePasswordFail: _notePwFail, acceptedTerms };

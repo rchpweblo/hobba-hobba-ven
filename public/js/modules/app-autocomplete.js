@@ -40,7 +40,7 @@ _handleMarkdownShortcuts(inputEl, event) {
   const modifier = event.ctrlKey || event.metaKey;
   // AltGr reports as Ctrl+Alt on Windows, and those combos type characters.
   if (!modifier || event.altKey) return false;
-  const key = (event.key || '').toLowerCase();
+  const key = this._shortcutKey(event);
 
   // Italic (Ctrl/Cmd + I). Shift+I is left to the browser (DevTools).
   if (key === 'i' && !event.shiftKey) {
@@ -103,16 +103,35 @@ _checkMentionTrigger(inputEl) {
   const cursor = input.selectionStart;
   const text = input.value.substring(0, cursor);
 
-  // Look backwards from cursor for an '@' that starts a word.
+  // Look backwards from cursor for an '@' that starts a word: at the start
+  // of the text or after a space or an opening bracket or quote. An '@' in
+  // the middle of a word (an email address, "n@me") is just a character.
   // Allow spaces in the query so we can match names like "John Doe". (#5273)
-  const match = text.match(/@([^@\n]{0,30})$/);
-  if (match) {
-    this.mentionStart = cursor - match[0].length;
-    this.mentionQuery = match[1].toLowerCase();
-    this._showMentionDropdown();
-  } else {
+  const match = text.match(/(?:^|[\s([{"'])@([^@\n]{0,30})$/);
+  // Closed with Escape or a click elsewhere: that '@' stays plain text, so
+  // Enter sends the message instead of picking a name. A new '@' asks again,
+  // and so does this one once it has been deleted and typed again.
+  let off = this._mentionDismissed;
+  if (off && off.input !== input) off = null;
+  if (off) off.starts = off.starts.filter(at => input.value[at] === '@');
+  this._mentionDismissed = off && off.starts.length ? off : null;
+  const start = match ? cursor - match[1].length - 1 : -1;
+  if (!match || (off && off.starts.includes(start))) {
     this._hideMentionDropdown();
+    return;
   }
+  this.mentionStart = start;
+  this.mentionQuery = match[1].toLowerCase();
+  this._showMentionDropdown();
+},
+
+// Closes the list and leaves the '@' being typed as plain text.
+_dismissMention() {
+  if (this.mentionStart >= 0) {
+    const kept = this._mentionDismissed && this._mentionDismissed.input === this._mentionInput ? this._mentionDismissed.starts : [];
+    this._mentionDismissed = { input: this._mentionInput, starts: [...kept, this.mentionStart] };
+  }
+  this._hideMentionDropdown();
 },
 
 _showMentionDropdown() {
@@ -141,7 +160,8 @@ _showMentionDropdown() {
 
   // Any part of a name matches, so "dan" finds TheDannister and "tanee"
   // finds LADY TANEE. Names that start with the letters come first, then
-  // names where a word starts with them, then the rest. (#5674)
+  // names where a word starts with them, then the rest. A name typed in full
+  // comes before all of those, so Enter never swaps it for a longer name.
   const mentionRank = (m) => {
     const names = [
       (m.username || '').toLowerCase(),
@@ -152,7 +172,7 @@ _showMentionDropdown() {
     for (const n of names) {
       const at = n.indexOf(query);
       if (at < 0) continue;
-      const rank = at === 0 ? 0 : (/[\s._-]/.test(n[at - 1]) ? 1 : 2);
+      const rank = at === 0 ? (n.length === query.length ? 0 : 1) : (/[\s._-]/.test(n[at - 1]) ? 2 : 3);
       if (best < 0 || rank < best) best = rank;
     }
     return best;
@@ -211,6 +231,16 @@ _showMentionDropdown() {
   dropdown.innerHTML = everyoneItems + roleItems + memberItems;
 
   dropdown.style.display = 'block';
+
+  // A click anywhere but the list or the box being typed in closes it.
+  if (!this._mentionOutsideClick) {
+    this._mentionOutsideClick = (e) => {
+      if (dropdown.style.display === 'none') return;
+      if (dropdown.contains(e.target) || e.target === this._mentionInput) return;
+      this._dismissMention();
+    };
+    document.addEventListener('mousedown', this._mentionOutsideClick, true);
+  }
 
   dropdown.querySelectorAll('.mention-item').forEach(item => {
     item.addEventListener('click', () => {

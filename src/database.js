@@ -1,14 +1,18 @@
 const { fromEnv } = require('./db');
 const { ensureSearchIndex } = require('./searchIndex');
-const { seedDefaultRoles, createAdminRole, grantAdminRole } = require('./roleDefaults');
+const { seedDefaultRoles, createAdminRole, grantAdminRole, trimAdminRolePerms } = require('./roleDefaults');
 const { migrateGroupDmTrust } = require('./groupDmSchema');
 const { migrateSelfDms } = require('./selfDmSchema');
 const { applyDefaultUpdates } = require('./settingDefaults');
 const messageHighlights = require('./messageHighlights');
 const messageQuotes = require('./messageQuotes');
+const botComponents = require('./botComponents');
+const botAccounts = require('./botAccounts');
 const modCases = require('./modCases');
+const messageLogStore = require('./messageLogStore');
 const { migrateImportedAuthors } = require('./importAuthors');
 const forumUnread = require('./forumUnread');
+const calendarEvents = require('./calendarEvents');
 const { migrateForumVotes } = require('./forumVotes');
 const { migrateForumBlog } = require('./forumBlog');
 const { migrateBazaarForum } = require('./bazaarForum');
@@ -400,6 +404,7 @@ function initDatabase() {
     'INSERT OR IGNORE INTO server_settings (key, value) VALUES (?, ?)'
   );
   insertSetting.run('member_visibility', 'online');  // 'all', 'online', 'none'
+  insertSetting.run('member_list_needs_permission', 'false'); // src/memberView.js
   insertSetting.run('cleanup_enabled', 'false');       // auto-cleanup toggle
   insertSetting.run('cleanup_max_age_days', '0');      // delete messages older than N days (0 = disabled)
   insertSetting.run('cleanup_max_size_mb', '0');       // delete oldest messages when DB exceeds N MB (0 = disabled)
@@ -433,6 +438,7 @@ function initDatabase() {
   insertSetting.run('max_poll_options', '10');            // max poll answer options (2-25)
   insertSetting.run('max_message_chars', '2000');         // max characters per message (200-100000)
   insertSetting.run('max_avatar_mb', '2');               // max profile picture / border / persona avatar size in MB (1-10)
+  insertSetting.run('max_banner_mb', '5');               // max profile banner size in MB (1-20)
   insertSetting.run('max_sound_kb', '1024');              // max soundboard file size in KB (256-10240)
   insertSetting.run('max_emoji_kb', '256');               // max emoji file size in KB (64-1024)
   insertSetting.run('max_sticker_kb', '1024');            // max sticker file size in KB (256-10240), #5392
@@ -486,7 +492,10 @@ function initDatabase() {
   insertSetting.run('automod_preview_allowlist_only', 'true'); // closes the passive IP leak via og:image
   insertSetting.run('automod_escalation', '{"windowHours":24,"warnAt":1,"muteAt":3,"muteMinutes":60,"banAt":0}'); // bans are left to people
   insertSetting.run('automod_ban_ip', 'false');               // escalated bans also ban recent IPs
-  insertSetting.run('automod_log_channel', '');               // channel code to mirror automod actions into
+  // The Events channel posts every audit log entry, automod's included, so
+  // the old automod log channel setting is gone (src/auditEvents.js).
+  insertSetting.run('audit_events_channel', '');
+  db.prepare("DELETE FROM server_settings WHERE key = 'automod_log_channel'").run();
   insertSetting.run('automod_seeded', 'false');               // starter allowlist planted once, see below
 
   // (v3.43.0) Server-side media proxy. Remote images are fetched by the server
@@ -500,6 +509,19 @@ function initDatabase() {
   // ntfy) can turn it off under Settings → Security → FCM Privacy. Off skips FCM
   // sends only, so web-push to browsers is unaffected.
   insertSetting.run('fcm_enabled', 'true');
+  // Message text stays out of pushes to apps that cannot take the encrypted
+  // kind, unless the admin allows it: that text passes through the push
+  // relay and Google or Apple. Servers set up before 4.30 were seeded with it
+  // shown, which nobody chose, so that is switched once; what the admin sets
+  // afterwards is kept.
+  // Deleted and edited messages kept for moderators, in days; 0 is off
+  // (src/messageLogStore.js).
+  insertSetting.run('message_log_days', '0');
+  insertSetting.run('fcm_hide_content', 'true');
+  if (!db.prepare("SELECT 1 FROM server_settings WHERE key = 'fcm_hide_default_applied'").get()) {
+    db.prepare("UPDATE server_settings SET value = 'true' WHERE key = 'fcm_hide_content'").run();
+    insertSetting.run('fcm_hide_default_applied', 'true');
+  }
 
   // Unique server fingerprint: used by the multi-server sidebar to detect "self"
   const crypto = require('crypto');
@@ -645,6 +667,19 @@ function initDatabase() {
 
   // ── Migration: bio column ─────────────────────────────────
   addColumn('users', 'bio', "TEXT DEFAULT ''");
+
+  // ── Migration: banner color the member picked, and the one their avatar
+  // gives (worked out by the client when it uploads the avatar). Both NULL
+  // means the card falls back to the color of their name.
+  addColumn('users', 'banner_color', "TEXT DEFAULT NULL");
+  addColumn('users', 'avatar_color', "TEXT DEFAULT NULL");
+  // ── Migration: banner picture (an /uploads/ path), shown over the color.
+  addColumn('users', 'banner', "TEXT DEFAULT NULL");
+  // ── Migration: profile theme, two colors the card fades between from top
+  // to bottom. Both set, or both NULL for no theme.
+  addColumn('users', 'profile_theme_top', "TEXT DEFAULT NULL");
+  addColumn('users', 'profile_theme_bottom', "TEXT DEFAULT NULL");
+  addColumn('users', 'profile_links', "TEXT DEFAULT NULL");
 
   // ── Migration: birthday (YYYY-MM-DD) and when it was set (ISO UTC).
   // A birthday is set once and never changes; birthday_hidden keeps it off
@@ -1067,6 +1102,8 @@ function initDatabase() {
   // sounds and pop-ups. The device reports it when it registers.
   addColumn('push_subscriptions', 'scope', "TEXT NOT NULL DEFAULT 'all'");
   addColumn('fcm_tokens', 'scope', "TEXT NOT NULL DEFAULT 'all'");
+  addColumn('fcm_tokens', 'push_p256dh', 'TEXT DEFAULT NULL');
+  addColumn('fcm_tokens', 'push_auth', 'TEXT DEFAULT NULL');
 
   // ── Migration: per-user channel notification prefs ──────
   // Before 3.20.2 these lived only in localStorage, which meant the server
@@ -1110,6 +1147,9 @@ function initDatabase() {
     // topics pick from, and an NSFW flag users can hide behind a preference.
     { name: 'forum_tags',        sql: "ALTER TABLE channels ADD COLUMN forum_tags TEXT DEFAULT NULL" },
     { name: 'is_nsfw',           sql: "ALTER TABLE channels ADD COLUMN is_nsfw INTEGER DEFAULT 0" },
+    // Calendar mode: the channel shows a month of events (src/calendarEvents.js)
+    // instead of its messages. A channel is a forum or a calendar, not both.
+    { name: 'is_calendar',       sql: "ALTER TABLE channels ADD COLUMN is_calendar INTEGER DEFAULT 0" },
     // #5390: extend the self-destruct timer with a "clear messages only"
     // mode. `auto_delete_mode` is 'delete' (existing behaviour: drop the
     // whole channel) or 'clear' (wipe messages but keep channel, perms,
@@ -1428,9 +1468,18 @@ function initDatabase() {
 
   // ── Migration: former channel names, so a #old-name link keeps resolving (#5602) ──
   addColumn('channels', 'former_names', "TEXT DEFAULT NULL");
+  addColumn('channels', 'default_notify', "TEXT DEFAULT 'all'");
 
   // ── Migration: encrypted server list for cross-device sync ──────────
   addColumn('users', 'encrypted_servers', "TEXT DEFAULT NULL");
+
+  // Bot accounts (src/botAccounts.js): a member account a program signs in
+  // to with a token, never a password.
+  addColumn('users', 'is_bot', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('users', 'bot_disabled', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('users', 'bot_created_by', 'INTEGER DEFAULT NULL');
+  // A bot hears audit log entries and message changes only with this on.
+  addColumn('users', 'bot_audit_stream', 'INTEGER NOT NULL DEFAULT 0');
 
   // ── Migration: send_self_destruct (#5725) ──
   // Self-destructing messages came out open to everyone. The permission that
@@ -1538,6 +1587,7 @@ function initDatabase() {
       })();
     }
   } catch (err) { console.error('Admin role conversion failed:', err); }
+  try { trimAdminRolePerms(db); } catch (err) { console.error('Admin role permission trim failed:', err); }
 
   // ── Role menus: a message people react to, or click, to give themselves a role ──
   db.exec(`
@@ -1655,6 +1705,28 @@ function initDatabase() {
   // it a GROUP BY over a few large channels scans every row: 15.7 s -> 0.5 s on
   // ~1M messages.
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_channel_top ON messages(channel_id, id) WHERE thread_id IS NULL");
+  // A channel's messages in the order they are shown (time, then id), so a
+  // page is read straight off the index instead of sorting the whole channel.
+  // Built once; on a server with millions of messages that takes a moment.
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_messages_channel_feed'").get()) {
+    const started = Date.now();
+    db.exec("CREATE INDEX IF NOT EXISTS idx_messages_channel_feed ON messages(channel_id, created_at, id) WHERE thread_id IS NULL");
+    if (Date.now() - started > 2000) console.log(`[db] Built the message order index in ${Math.round((Date.now() - started) / 1000)}s (one time)`);
+  }
+  // A first build reads every message once, before the server answers
+  // anyone. On a large server that is long enough to look like a hang, so it
+  // is announced before it starts.
+  const buildMessageIndex = (name, sql) => {
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get(name)) return;
+    const large = (db.prepare('SELECT MAX(id) AS top FROM messages').get().top || 0) > 250000;
+    if (large) console.log(`[db] Building a message index (${name}), one time. A large server can take a minute...`);
+    const started = Date.now();
+    db.exec(sql);
+    if (large) console.log(`[db] Built ${name} in ${Math.round((Date.now() - started) / 1000)}s`);
+  };
+  // One member's messages: counting them (src/messageStats.js) and removing
+  // or unlinking them when an account goes read this instead of every row.
+  buildMessageIndex('idx_messages_user', "CREATE INDEX IF NOT EXISTS idx_messages_user ON messages(user_id) WHERE user_id IS NOT NULL");
   // ── Migration: forum topics carry a title and tags ──────
   for (const col of [
     { name: 'title', sql: "ALTER TABLE messages ADD COLUMN title TEXT DEFAULT NULL" },
@@ -1675,6 +1747,7 @@ function initDatabase() {
   }
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages(reply_to) WHERE reply_to IS NOT NULL");
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_destruct_at ON messages(destruct_at) WHERE destruct_at IS NOT NULL");
+  buildMessageIndex('idx_messages_burning', "CREATE INDEX IF NOT EXISTS idx_messages_burning ON messages(burning_started_at) WHERE burning_started_at IS NOT NULL");
   // Silent messages: no sound, pop-up or push for anyone (src/silentMessages.js).
   addColumn('messages', 'silent', 'INTEGER NOT NULL DEFAULT 0');
   // Upload tags limited to a role (src/uploadTagRoles.js, #5751). No foreign
@@ -1707,11 +1780,14 @@ function initDatabase() {
   // ── Audit log ───────────────────────────────────────────
   // Tracks admin/moderator actions: channel CRUD, role changes,
   // bans/kicks/mutes, server settings updates, member renames, etc.
+  // actor_id and actor_username are the account's id and real username,
+  // kept after the account is deleted (ids are never reused), so the log
+  // still says who it was. A user target keeps its username in target_name.
   db.exec(`
     CREATE TABLE IF NOT EXISTS audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      actor_id INTEGER,
       actor_username TEXT,
       action TEXT NOT NULL,
       target_type TEXT,
@@ -1719,6 +1795,37 @@ function initDatabase() {
       target_name TEXT,
       details TEXT DEFAULT NULL
     );
+  `);
+  // Older logs cleared actor_id when the account went and held a display
+  // name. Rebuilt once without the foreign key, with usernames filled in
+  // for the accounts that are still here.
+  if (db.prepare("SELECT 1 FROM pragma_foreign_key_list('audit_log')").get()) {
+    db.transaction(() => {
+      const seq = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'audit_log'").get();
+      db.exec(`
+        CREATE TABLE audit_log_rebuild (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          actor_id INTEGER,
+          actor_username TEXT,
+          action TEXT NOT NULL,
+          target_type TEXT,
+          target_id INTEGER,
+          target_name TEXT,
+          details TEXT DEFAULT NULL
+        );
+        INSERT INTO audit_log_rebuild SELECT id, created_at, actor_id, actor_username, action, target_type, target_id, target_name, details FROM audit_log;
+        DROP TABLE audit_log;
+        ALTER TABLE audit_log_rebuild RENAME TO audit_log;
+        UPDATE audit_log SET actor_username = (SELECT username FROM users WHERE users.id = audit_log.actor_id)
+          WHERE actor_id IN (SELECT id FROM users);
+        UPDATE audit_log SET target_name = (SELECT username FROM users WHERE users.id = audit_log.target_id)
+          WHERE target_type = 'user' AND target_id IN (SELECT id FROM users);
+      `);
+      if (seq) db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'audit_log'").run(seq.seq);
+    })();
+  }
+  db.exec(`
     CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_log_actor ON audit_log(actor_id);
     CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action);
@@ -1726,9 +1833,13 @@ function initDatabase() {
   applyDefaultUpdates(db);
   messageHighlights.ensureTable(db);
   messageQuotes.ensureTable(db);
+  botComponents.ensureTable(db);
+  botAccounts.ensureTable(db);
   modCases.ensureTable(db);
+  messageLogStore.ensureTables(db);
   migrateImportedAuthors(db);
   forumUnread.ensureTable(db);
+  calendarEvents.ensureTables(db);
   // Profile badges (#5632); needs forum_votes, made above.
   migrateBadges(db);
 

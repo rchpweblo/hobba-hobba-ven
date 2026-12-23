@@ -87,6 +87,6 @@ test('previews and search skip links marked no-embed', () => {
   assert.match(read('app-link-previews.js'), /if \(link\.dataset\.embedDeferred\) return;[\s\S]{0,120}if \(link\.dataset\.noEmbed\) return;/);
   assert.match(read('app-search.js'), /if \(link\.dataset\.noEmbed\) return;/);
   const app = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
-  assert.match(app, /app-message-content\.js\?v=[^']*bazaar-4'/);
-  assert.match(app, /app-link-previews\.js\?v=[^']*bazaar-5'/);
+  assert.match(app, /app-message-content\.js\?v=[^']*bazaar-\d+'/);
+  assert.match(app, /app-link-previews\.js\?v=[^']*bazaar-\d+'/);
 });

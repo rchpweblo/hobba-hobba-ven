@@ -17,6 +17,8 @@
   'use strict';
 
   const REQUEST_TIMEOUT_MS = 12000;
+  const CONSUME_RETRIES = 3;        // after the first try: waits of 1, 2 and 4 seconds
+  const RESYNC_EVERY_MS = 30000;
   let loading = null;
 
   function loadClientLibrary() {
@@ -54,6 +56,8 @@
       this.consumers = new Map();   // producerId -> { consumer, userId, source }
       this.closed = false;
       this._listeners = [];
+      this._inflight = new Map();   // producerId -> promise of a consume in progress
+      this._watchdog = null;
     }
 
     _request(event, data) {
@@ -102,25 +106,82 @@
           .then(res => done({ id: res.producerId }), fail);
       });
 
-      this._on('relay:new-producer', (p) => { this._consume(p).catch(err => console.warn('[Relay] Could not receive a track:', err.message)); });
+      this._on('relay:new-producer', (p) => { this._consumeWithRetry(p); });
       this._on('relay:producer-closed', (p) => this._dropConsumer(p.producerId));
       this._on('relay:lost', () => this.opts.onLost?.('relay restarted'));
 
       const { producers } = await this._request('relay:producers', {});
-      await Promise.all(producers.map(p => this._consume(p).catch(err => console.warn('[Relay] Could not receive a track:', err.message))));
+      await Promise.all(producers.map(p => this._consumeWithRetry(p)));
+
+      // A track that still failed after its retries would stay silent for
+      // the rest of the call (#5908), so compare against the relay's list now
+      // and then and pick up anything missing.
+      this._watchdog = setInterval(() => {
+        if (this.closed || !this.isLive()) return;
+        this.resync().catch(err => console.warn('[Relay] Track check failed:', err.message));
+      }, RESYNC_EVERY_MS);
     }
 
-    async _consume({ producerId }) {
-      if (this.closed || this.consumers.has(producerId)) return;
-      const { consumer: c } = await this._request('relay:consume', { producerId, rtpCapabilities: this.device.rtpCapabilities });
+    /**
+     * Receives a track, trying again a few times when it fails (the receiving
+     * connection may still be coming up right after a reconnect). Calls for
+     * a track that is already on its way are not doubled.
+     */
+    _consumeWithRetry(p) {
+      const id = p.producerId;
+      if (this._inflight.has(id)) return this._inflight.get(id);
+      const run = (async () => {
+        for (let attempt = 0; ; attempt++) {
+          try { return await this._consume(p); } catch (err) {
+            if (this.closed || attempt >= CONSUME_RETRIES) {
+              if (!this.closed) console.warn('[Relay] Could not receive a track:', err.message);
+              return;
+            }
+            await new Promise(r => setTimeout(r, 1000 * 2 ** attempt));
+          }
+        }
+      })().finally(() => this._inflight.delete(id));
+      this._inflight.set(id, run);
+      return run;
+    }
+
+    async _consume({ producerId }, fresh = false) {
+      if (this.closed || (!fresh && this.consumers.has(producerId))) return;
+      const { consumer: c } = await this._request('relay:consume', { producerId, rtpCapabilities: this.device.rtpCapabilities, ...(fresh && { fresh: true }) });
       if (this.closed) return;
+      const previous = this.consumers.get(producerId);
+      previous && (this.consumers.delete(producerId), (() => { try { previous.consumer.close(); } catch { /* already closed */ } })());
       const consumer = await this.recvTransport.consume({ id: c.id, producerId: c.producerId, kind: c.kind, rtpParameters: c.rtpParameters });
       const entry = { consumer, userId: c.userId, source: c.source };
       this.consumers.set(producerId, entry);
-      consumer.on('trackended', () => this._dropConsumer(producerId));
-      consumer.on('transportclose', () => this._dropConsumer(producerId));
+      const gone = () => this.consumers.get(producerId) === entry && this._dropConsumer(producerId);
+      consumer.on('trackended', gone);
+      consumer.on('transportclose', gone);
       this.opts.onTrack?.({ userId: c.userId, source: c.source, track: consumer.track, producerId });
-      await this._request('relay:resume', { consumerId: c.id });
+      try {
+        await this._request('relay:resume', { consumerId: c.id });
+      } catch (err) {
+        // A consumer left paused is silent, and being in the list would stop
+        // the retry from making a new one, so let go of it.
+        this._dropConsumer(producerId);
+        throw err;
+      }
+    }
+
+    stallTargets() {
+      return [...this.consumers].filter(([, e]) => e.consumer.kind === 'video' && !e.consumer.closed).map(([producerId, e]) => ({
+        key: `relay:${e.source}:${e.userId}`, track: e.consumer.track, stats: () => e.consumer.getStats(), producerId, userId: e.userId, source: e.source,
+      }));
+    }
+
+    async requestKeyFrame(producerId) {
+      const entry = this.consumers.get(producerId);
+      const res = entry && await this._request('relay:keyframe', { consumerId: entry.consumer.id });
+      return res && res.paused ? 'hold' : null;
+    }
+
+    async resubscribe(producerId) {
+      return this.consumers.has(producerId) ? this._consume({ producerId }, true) : null;
     }
 
     _dropConsumer(producerId) {
@@ -141,7 +202,7 @@
       for (const producerId of [...this.consumers.keys()]) {
         if (!live.has(producerId)) this._dropConsumer(producerId);
       }
-      await Promise.all(producers.map(p => this._consume(p).catch(err => console.warn('[Relay] Could not receive a track:', err.message))));
+      await Promise.all(producers.map(p => this._consumeWithRetry(p)));
     }
 
     /**
@@ -222,6 +283,7 @@
     close() {
       if (this.closed) return;
       this.closed = true;
+      clearInterval(this._watchdog);
       for (const [event, h] of this._listeners) this.socket.off(event, h);
       this._listeners = [];
       for (const [producerId] of this.consumers) this._dropConsumer(producerId);

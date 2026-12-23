@@ -735,3 +735,12 @@ pin sync next to upstream's new reaction sync.)
 - **Top bar banner, bigger Mute and Deafen, folded sub-channels, a way out of fullscreen (release 69).** The server banner is now the right side of the top bar and fades out to the left before the buttons and the update notice, instead of a strip above the messages; its height and header style settings are hidden, as they no longer apply. Your own Mute and Deafen are two wide labelled buttons in a row of their own, amber while on, in the voice controls and in the sidebar option. Sub-channels start folded until you unfold them; the one you have open stays visible. An embedded player in fullscreen (YouTube Shorts have no exit of their own) gets an Exit fullscreen button at the top. Banner messages use the normal background.
   Files: `public/js/modules/app-bazaar-top-bar.js`, `public/js/modules/app-bazaar-fullscreen-exit.js`, `public/js/modules/app-bazaar-banners.js`, `public/js/modules/app-bazaar-unread-marks.js`, `public/js/modules/app-admin.js`, `public/js/modules/app-channels.js`, `public/js/modules/app-channel-unread.js`, `public/js/modules/app-voice.js`, `public/js/app.js`, `public/app.html`, `public/css/voice.css`, `public/css/style-admin-panels.css`, `public/css/style-mobile.css`, `public/css/style.css`, `public/locales/en.json`.
   Test: `test/bazaarTopBarAndVoiceButtons.test.js` (and two older tests now accept any later `?v=`).
+
+**2026-12-22, based on Haven v4.32.1** (4.30.0 to 4.32.1 merged in; everything above carries over.)
+Where both sides had changed the same thing: the noise reduction choices sit in upstream's new
+"Voice & video" page as well as the sidebar panel, with the fork's Strong (AI) and the "Record 5 s
+and compare" row in both; muted channels are read from upstream's per-channel notification levels;
+a forum link opens its post, and a reply jump still opens the thread it is in; upstream's new
+growing lists are bound as one JSON array like the fork's others (`src/bazaarSqlList.js`); a copied
+Discord picture whose bytes don't match its name is kept under its real type. Tests no longer pin
+upstream's `?v=` numbers.

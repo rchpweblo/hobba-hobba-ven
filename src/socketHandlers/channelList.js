@@ -10,8 +10,49 @@ const { unreadMentionsQuery: upstreamUnreadMentionsQuery } = require('../mention
 const bazaarLinkedMentions = require('../bazaarLinkedMentions'); // Bizarre Bazaar fork
 const bazaarUnreadMarks = require('../bazaarUnreadMarks'); // Bizarre Bazaar fork
 const automod = require('../automod');
+const { latestByChannelSql } = require('../db/readPositions');
 const createPermissions = require('./permissions');
 const createAsyncPermissions = require('./asyncPermissions');
+
+// A sub-channel is only open when the channel it sits under is. Left alone,
+// "not private" on the sub-channel itself would put people into the ordinary
+// sub-channels of a private channel they were never invited to.
+const OPEN_PARENT = `(parent_channel_id IS NULL OR parent_channel_id IN (
+  SELECT id FROM channels WHERE is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private')))`;
+
+// Puts an account into the channels a new member joins: the admin's default
+// join channels, or every open channel when none are set. Never a channel
+// whose code is hidden. Returns how many it joined. Also used for a new bot
+// account (socketHandlers/botAccounts.js).
+function joinDefaultChannels(db, userId) {
+  let targetRows = [];
+  try {
+    const djc = db.prepare("SELECT value FROM server_settings WHERE key = 'default_join_channels'").get();
+    const parsed = djc && djc.value ? JSON.parse(djc.value) : [];
+    const ids = Array.isArray(parsed)
+      ? parsed.map(n => parseInt(n, 10)).filter(n => Number.isInteger(n) && n > 0)
+      : [];
+
+    if (ids.length > 0) {
+      const ph = ids.map(() => '?').join(',');
+      targetRows = db.prepare(
+        `SELECT id FROM channels WHERE is_dm = 0 AND is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private') AND ${OPEN_PARENT} AND id IN (${ph})`
+      ).all(...ids);
+    }
+  } catch {
+    targetRows = []; // a malformed default_join_channels setting: join nothing extra
+  }
+
+  if (targetRows.length === 0) {
+    targetRows = db.prepare(
+      `SELECT id FROM channels WHERE is_dm = 0 AND is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private') AND ${OPEN_PARENT} ORDER BY position, name`
+    ).all();
+  }
+
+  const insertMember = db.prepare('INSERT OR IGNORE INTO channel_members (channel_id, user_id) VALUES (?, ?)');
+  for (const row of targetRows) insertMember.run(row.id, userId);
+  return targetRows.length;
+}
 
 module.exports = function createChannelLists({ db, userHasPermission, roleGateAllows, getUserEffectiveLevel = createPermissions(db).getUserEffectiveLevel }) {
   // Bizarre Bazaar fork: old Discord mentions rewritten for a linked person never count as unread mentions (src/bazaarLinkedMentions.js).
@@ -37,7 +78,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
                c.code_visibility, c.code_mode, c.code_rotation_type, c.code_rotation_interval,
                c.parent_channel_id, c.position, c.is_private, c.expires_at, c.is_temp_voice,
                c.streams_enabled, c.music_enabled, c.media_enabled, c.soundboard_enabled, c.reactions_enabled, c.slow_mode_interval, c.category, c.sort_alphabetical,
-               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.voice_enabled, c.text_enabled, c.voice_bitrate,
+               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.default_notify, c.is_calendar, c.voice_enabled, c.text_enabled, c.voice_bitrate,
                c.afk_sub_code, c.afk_timeout_minutes, c.read_only, c.auto_delete_mode, c.auto_delete_interval_hours, c.default_role_id, c.show_welcome, c.is_forum, c.forum_tags, c.is_nsfw, c.former_names, c.role_gate, c.forum_layout, c.forum_votes, c.forum_blog, c.forum_blog_pics_only, c.type_id, c.bazaar_staff_topics, c.bazaar_role_exclude
         FROM channels c WHERE c.is_dm = 0
         UNION
@@ -45,7 +86,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
                c.code_visibility, c.code_mode, c.code_rotation_type, c.code_rotation_interval,
                c.parent_channel_id, c.position, c.is_private, c.expires_at, c.is_temp_voice,
                c.streams_enabled, c.music_enabled, c.media_enabled, c.soundboard_enabled, c.reactions_enabled, c.slow_mode_interval, c.category, c.sort_alphabetical,
-               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.voice_enabled, c.text_enabled, c.voice_bitrate,
+               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.default_notify, c.is_calendar, c.voice_enabled, c.text_enabled, c.voice_bitrate,
                c.afk_sub_code, c.afk_timeout_minutes, c.read_only, c.auto_delete_mode, c.auto_delete_interval_hours, c.default_role_id, c.show_welcome, c.is_forum, c.forum_tags, c.is_nsfw, c.former_names, c.role_gate, c.forum_layout, c.forum_votes, c.forum_blog, c.forum_blog_pics_only, c.type_id, c.bazaar_staff_topics, c.bazaar_role_exclude
         FROM channels c
         JOIN channel_members cm ON c.id = cm.channel_id
@@ -62,7 +103,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
                c.code_visibility, c.code_mode, c.code_rotation_type, c.code_rotation_interval,
                c.parent_channel_id, c.position, c.is_private, c.expires_at, c.is_temp_voice,
                c.streams_enabled, c.music_enabled, c.media_enabled, c.soundboard_enabled, c.reactions_enabled, c.slow_mode_interval, c.category, c.sort_alphabetical,
-               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.voice_enabled, c.text_enabled, c.voice_bitrate,
+               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.default_notify, c.is_calendar, c.voice_enabled, c.text_enabled, c.voice_bitrate,
                c.afk_sub_code, c.afk_timeout_minutes, c.read_only, c.auto_delete_mode, c.auto_delete_interval_hours, c.default_role_id, c.show_welcome, c.is_forum, c.forum_tags, c.is_nsfw, c.former_names, c.role_gate, c.forum_layout, c.forum_votes, c.forum_blog, c.forum_blog_pics_only, c.type_id, c.bazaar_staff_topics, c.bazaar_role_exclude
         FROM channels c
         JOIN channel_members cm ON c.id = cm.channel_id
@@ -77,39 +118,13 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
       if (channels.length === 0) {
         const userRow = db.prepare('SELECT is_guest FROM users WHERE id = ?').get(userId);
         if (!userRow || !userRow.is_guest) {
-          let targetRows = [];
-          try {
-            const djc = db.prepare("SELECT value FROM server_settings WHERE key = 'default_join_channels'").get();
-            const parsed = djc && djc.value ? JSON.parse(djc.value) : [];
-            const ids = Array.isArray(parsed)
-              ? parsed.map(n => parseInt(n, 10)).filter(n => Number.isInteger(n) && n > 0)
-              : [];
-
-            if (ids.length > 0) {
-              const ph = ids.map(() => '?').join(',');
-              targetRows = db.prepare(
-                `SELECT id FROM channels WHERE is_dm = 0 AND is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private') AND id IN (${ph})`
-              ).all(...ids);
-            }
-          } catch {
-            targetRows = []; // a malformed default_join_channels setting: join nothing extra
-          }
-
-          if (targetRows.length === 0) {
-            targetRows = db.prepare(
-              "SELECT id FROM channels WHERE is_dm = 0 AND is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private') ORDER BY position, name"
-            ).all();
-          }
-
-          if (targetRows.length > 0) {
-            const insertMember = db.prepare('INSERT OR IGNORE INTO channel_members (channel_id, user_id) VALUES (?, ?)');
-            for (const row of targetRows) insertMember.run(row.id, userId);
+          if (joinDefaultChannels(db, userId)) {
             channels = db.prepare(`
               SELECT c.id, c.name, c.code, c.created_by, c.topic, c.is_dm, c.is_group,
                      c.code_visibility, c.code_mode, c.code_rotation_type, c.code_rotation_interval,
                      c.parent_channel_id, c.position, c.is_private, c.expires_at, c.is_temp_voice,
                      c.streams_enabled, c.music_enabled, c.media_enabled, c.soundboard_enabled, c.reactions_enabled, c.slow_mode_interval, c.category, c.sort_alphabetical,
-                     c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.voice_enabled, c.text_enabled, c.voice_bitrate,
+                     c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.default_notify, c.is_calendar, c.voice_enabled, c.text_enabled, c.voice_bitrate,
                      c.afk_sub_code, c.afk_timeout_minutes, c.read_only, c.auto_delete_mode, c.auto_delete_interval_hours, c.default_role_id, c.show_welcome, c.is_forum, c.forum_tags, c.is_nsfw, c.former_names, c.role_gate, c.forum_layout, c.forum_votes, c.forum_blog, c.forum_blog_pics_only, c.type_id, c.bazaar_staff_topics, c.bazaar_role_exclude
               FROM channels c
               JOIN channel_members cm ON c.id = cm.channel_id
@@ -148,7 +163,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
       const unknown = shared ? channelIds.filter(id => !shared.latest.has(id)) : channelIds;
       if (unknown.length) {
         const latestRows = db.prepare(
-          `SELECT channel_id, MAX(id) as latest_id FROM messages WHERE channel_id IN (${unknown.map(() => '?').join(',')}) AND thread_id IS NULL GROUP BY channel_id`
+          latestByChannelSql(unknown.length)
         ).all(...unknown);
         if (shared) unknown.forEach(id => shared.latest.set(id, 0));
         latestRows.forEach(r => { latestMap[r.channel_id] = r.latest_id; if (shared) shared.latest.set(r.channel_id, r.latest_id); });
@@ -319,7 +334,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
                c.code_visibility, c.code_mode, c.code_rotation_type, c.code_rotation_interval,
                c.parent_channel_id, c.position, c.is_private, c.expires_at, c.is_temp_voice,
                c.streams_enabled, c.music_enabled, c.media_enabled, c.soundboard_enabled, c.reactions_enabled, c.slow_mode_interval, c.category, c.sort_alphabetical,
-               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.voice_enabled, c.text_enabled, c.voice_bitrate,
+               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.default_notify, c.is_calendar, c.voice_enabled, c.text_enabled, c.voice_bitrate,
                c.afk_sub_code, c.afk_timeout_minutes, c.read_only, c.auto_delete_mode, c.auto_delete_interval_hours, c.default_role_id, c.show_welcome, c.is_forum, c.forum_tags, c.is_nsfw, c.former_names, c.role_gate, c.forum_layout, c.forum_votes, c.forum_blog, c.forum_blog_pics_only, c.type_id, c.bazaar_staff_topics, c.bazaar_role_exclude
         FROM channels c WHERE c.is_dm = 0
         UNION
@@ -327,7 +342,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
                c.code_visibility, c.code_mode, c.code_rotation_type, c.code_rotation_interval,
                c.parent_channel_id, c.position, c.is_private, c.expires_at, c.is_temp_voice,
                c.streams_enabled, c.music_enabled, c.media_enabled, c.soundboard_enabled, c.reactions_enabled, c.slow_mode_interval, c.category, c.sort_alphabetical,
-               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.voice_enabled, c.text_enabled, c.voice_bitrate,
+               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.default_notify, c.is_calendar, c.voice_enabled, c.text_enabled, c.voice_bitrate,
                c.afk_sub_code, c.afk_timeout_minutes, c.read_only, c.auto_delete_mode, c.auto_delete_interval_hours, c.default_role_id, c.show_welcome, c.is_forum, c.forum_tags, c.is_nsfw, c.former_names, c.role_gate, c.forum_layout, c.forum_votes, c.forum_blog, c.forum_blog_pics_only, c.type_id, c.bazaar_staff_topics, c.bazaar_role_exclude
         FROM channels c
         JOIN channel_members cm ON c.id = cm.channel_id
@@ -344,7 +359,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
                c.code_visibility, c.code_mode, c.code_rotation_type, c.code_rotation_interval,
                c.parent_channel_id, c.position, c.is_private, c.expires_at, c.is_temp_voice,
                c.streams_enabled, c.music_enabled, c.media_enabled, c.soundboard_enabled, c.reactions_enabled, c.slow_mode_interval, c.category, c.sort_alphabetical,
-               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.voice_enabled, c.text_enabled, c.voice_bitrate,
+               c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.default_notify, c.is_calendar, c.voice_enabled, c.text_enabled, c.voice_bitrate,
                c.afk_sub_code, c.afk_timeout_minutes, c.read_only, c.auto_delete_mode, c.auto_delete_interval_hours, c.default_role_id, c.show_welcome, c.is_forum, c.forum_tags, c.is_nsfw, c.former_names, c.role_gate, c.forum_layout, c.forum_votes, c.forum_blog, c.forum_blog_pics_only, c.type_id, c.bazaar_staff_topics, c.bazaar_role_exclude
         FROM channels c
         JOIN channel_members cm ON c.id = cm.channel_id
@@ -370,7 +385,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
             if (ids.length > 0) {
               const ph = ids.map(() => '?').join(',');
               targetRows = await driver.prepare(
-                `SELECT id FROM channels WHERE is_dm = 0 AND is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private') AND id IN (${ph})`
+                `SELECT id FROM channels WHERE is_dm = 0 AND is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private') AND ${OPEN_PARENT} AND id IN (${ph})`
               ).all(...ids);
             }
           } catch {
@@ -379,7 +394,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
 
           if (targetRows.length === 0) {
             targetRows = await driver.prepare(
-              "SELECT id FROM channels WHERE is_dm = 0 AND is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private') ORDER BY position, name"
+              `SELECT id FROM channels WHERE is_dm = 0 AND is_private = 0 AND (code_visibility IS NULL OR code_visibility != 'private') AND ${OPEN_PARENT} ORDER BY position, name`
             ).all();
           }
 
@@ -401,7 +416,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
                      c.code_visibility, c.code_mode, c.code_rotation_type, c.code_rotation_interval,
                      c.parent_channel_id, c.position, c.is_private, c.expires_at, c.is_temp_voice,
                      c.streams_enabled, c.music_enabled, c.media_enabled, c.soundboard_enabled, c.reactions_enabled, c.slow_mode_interval, c.category, c.sort_alphabetical,
-                     c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.voice_enabled, c.text_enabled, c.voice_bitrate,
+                     c.cleanup_exempt, c.channel_type, c.voice_user_limit, c.notification_type, c.default_notify, c.is_calendar, c.voice_enabled, c.text_enabled, c.voice_bitrate,
                      c.afk_sub_code, c.afk_timeout_minutes, c.read_only, c.auto_delete_mode, c.auto_delete_interval_hours, c.default_role_id, c.show_welcome, c.is_forum, c.forum_tags, c.is_nsfw, c.former_names, c.role_gate, c.forum_layout, c.forum_votes, c.forum_blog, c.forum_blog_pics_only, c.type_id, c.bazaar_staff_topics, c.bazaar_role_exclude
               FROM channels c
               JOIN channel_members cm ON c.id = cm.channel_id
@@ -449,7 +464,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
       const unknown = shared ? channelIds.filter(id => !shared.latest.has(id)) : channelIds;
       if (unknown.length) {
         const latestRows = await driver.prepare(
-          `SELECT channel_id, MAX(id) as latest_id FROM messages WHERE channel_id IN (${unknown.map(() => '?').join(',')}) AND thread_id IS NULL GROUP BY channel_id`
+          latestByChannelSql(unknown.length)
         ).all(...unknown);
         if (shared) unknown.forEach(id => shared.latest.set(id, 0));
         latestRows.forEach(r => { latestMap[r.channel_id] = r.latest_id; if (shared) shared.latest.set(r.channel_id, r.latest_id); });
@@ -475,7 +490,7 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
             // to no account, and NULL != ? is never true, so they never
             // counted (#5771). A group DM's "joined" / "left" lines are not
             // new messages.
-            "SELECT COUNT(*) as cnt FROM (SELECT 1 FROM messages WHERE channel_id = ? AND id > ? AND (user_id IS NULL OR user_id != ?) AND thread_id IS NULL AND COALESCE(type, 'user') != 'notice' LIMIT 1000)"
+            "SELECT COUNT(*) as cnt FROM (SELECT 1 FROM messages WHERE channel_id = ? AND id > ? AND (user_id IS NULL OR user_id != ?) AND thread_id IS NULL AND COALESCE(type, 'user') != 'notice' LIMIT 1000) AS unread_messages"
           ).get(ch.id, lastRead, userId);
           ch.unreadCount = countRow ? countRow.cnt : 0;
         } else {
@@ -604,3 +619,4 @@ module.exports = function createChannelLists({ db, userHasPermission, roleGateAl
 
   return { getEnrichedChannels, getEnrichedChannelsAsync };
 };
+module.exports.joinDefaultChannels = joinDefaultChannels;

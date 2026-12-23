@@ -1,8 +1,34 @@
 'use strict';
 
+const { threadHistoryVisible } = require('./messageThreads');
+
+function threadReadUpsert(driver) {
+  const maximum = driver.kind === 'postgres'
+    ? 'GREATEST(thread_reads.last_read_reply_id, excluded.last_read_reply_id)'
+    : 'MAX(last_read_reply_id, excluded.last_read_reply_id)';
+  return `ON CONFLICT(user_id, thread_id) DO UPDATE SET last_read_reply_id = ${maximum}`;
+}
+
+function advanceThreadRead(db, userId, parentId, replyId) {
+  return db.prepare(`
+    INSERT INTO thread_reads (user_id, thread_id, last_read_reply_id) VALUES (?, ?, ?)
+    ${threadReadUpsert(db)}
+  `).run(userId, parentId, replyId);
+}
+
+function openThreadRead(db, userId, parentId) {
+  return db.prepare(`
+    INSERT INTO thread_reads (user_id, thread_id, last_read_reply_id)
+    VALUES (?, ?, COALESCE((SELECT MAX(id) FROM messages WHERE thread_id = ?), 0))
+    ${threadReadUpsert(db)}
+  `).run(userId, parentId, parentId);
+}
+
 // Receipt writes keep their membership checks in the same SQL statement or
 // synchronous SQLite transaction. An await between a check and write would
 // let a removal slip between them.
+const latestTopSql = (channel) => `(SELECT MAX(latest.id) FROM messages latest WHERE latest.channel_id = ${channel} AND latest.thread_id IS NULL)`;
+const latestByChannelSql = (count) => `SELECT c.id AS channel_id, COALESCE(${latestTopSql('c.id')}, 0) AS latest_id FROM channels c WHERE c.id IN (${Array(count).fill('?').join(',')})`;
 module.exports = function createReadPositions(db) {
   function upsert(driver) {
     const maximum = driver.kind === 'postgres'
@@ -11,11 +37,9 @@ module.exports = function createReadPositions(db) {
     return `ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_message_id = ${maximum}`;
   }
   const latestForUser = `
-    SELECT cm.channel_id, MAX(m.id) AS latest
-    FROM channel_members cm
-    JOIN messages m ON m.channel_id = cm.channel_id AND m.thread_id IS NULL
-    WHERE cm.user_id = ?
-    GROUP BY cm.channel_id
+    SELECT channel_id, latest FROM (
+      SELECT cm.channel_id, ${latestTopSql('cm.channel_id')} AS latest FROM channel_members cm WHERE cm.user_id = ?
+    ) per_channel WHERE latest IS NOT NULL
   `;
   return {
     // Used after a send has already passed its checks and stored the message.
@@ -29,11 +53,14 @@ module.exports = function createReadPositions(db) {
     },
     async markRead(userId, code, messageId) {
       const driver = db.async || db;
+      // Never past the newest message: the position only moves up, so one
+      // from the future would mark everything still to come as read.
+      const least = driver.kind === 'postgres' ? 'LEAST' : 'MIN';
       return driver.prepare(`
         INSERT INTO read_positions (user_id, channel_id, last_read_message_id)
-        SELECT cm.user_id, c.id, ?
+        SELECT cm.user_id, c.id, ${least}(CAST(? AS BIGINT), ${latestTopSql('c.id')})
         FROM channels c JOIN channel_members cm ON cm.channel_id = c.id
-        WHERE c.code = ? AND cm.user_id = ?
+        WHERE c.code = ? AND cm.user_id = ? AND ${latestTopSql('c.id')} IS NOT NULL
         ${upsert(driver)}
       `).run(messageId, code, userId);
     },
@@ -76,10 +103,7 @@ module.exports = function createReadPositions(db) {
         INSERT INTO read_positions (user_id, channel_id, last_read_message_id)
         SELECT cm.user_id, c.id, m.id
         FROM channels c JOIN channel_members cm ON cm.channel_id = c.id
-        JOIN messages m ON m.id = (
-          SELECT MAX(latest.id) FROM messages latest
-          WHERE latest.channel_id = c.id AND latest.thread_id IS NULL
-        )
+        JOIN messages m ON m.id = ${latestTopSql('c.id')}
         WHERE c.code = ? AND cm.user_id = ? AND m.id != 0
         ${upsert(driver)}
       `).run(code, userId);
@@ -115,18 +139,16 @@ module.exports = function createReadPositions(db) {
     },
     async markThreadRead(userId, parentId, isAdmin) {
       const driver = db.async || db;
-      const maximum = driver.kind === 'postgres'
-        ? 'GREATEST(thread_reads.last_read_reply_id, excluded.last_read_reply_id)'
-        : 'MAX(thread_reads.last_read_reply_id, excluded.last_read_reply_id)';
+      const scope = driver.kind === 'postgres' ? `AND r.channel_id = m.channel_id AND ${threadHistoryVisible('r')}` : '';
       return driver.prepare(`
         INSERT INTO thread_reads (user_id, thread_id, last_read_reply_id)
-        SELECT ?, m.id, COALESCE((SELECT MAX(r.id) FROM messages r WHERE r.thread_id = m.id), 0)
+        SELECT ?, m.id, COALESCE((SELECT MAX(r.id) FROM messages r WHERE r.thread_id = m.id ${scope}), 0)
         FROM messages m JOIN channels c ON c.id = m.channel_id
         WHERE m.id = ? AND m.thread_id IS NULL
           AND (? = 1 OR EXISTS (
             SELECT 1 FROM channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = ?
           ))
-        ON CONFLICT(user_id, thread_id) DO UPDATE SET last_read_reply_id = ${maximum}
+        ${threadReadUpsert(driver)}
         RETURNING (
           SELECT c.code FROM messages m JOIN channels c ON c.id = m.channel_id WHERE m.id = ?
         ) AS channel_code
@@ -148,3 +170,8 @@ module.exports = function createReadPositions(db) {
     },
   };
 };
+
+module.exports.advanceThreadRead = advanceThreadRead;
+module.exports.openThreadRead = openThreadRead;
+module.exports.latestTopSql = latestTopSql;
+module.exports.latestByChannelSql = latestByChannelSql;

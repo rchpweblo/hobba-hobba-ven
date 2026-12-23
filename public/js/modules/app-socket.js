@@ -42,7 +42,7 @@ _migrateChannelCodeState(oldCode, newCode) {
       localStorage.setItem('haven_voice_channel', newCode);
     }
   } catch { /* storage blocked: the saved voice channel keeps the old code and simply will not auto-rejoin */ }
-  for (const key of ['haven_muted_channels', 'haven_hidden_channels']) {
+  for (const key of ['haven_muted_channels', 'haven_unmuted_channels', 'haven_hidden_channels']) {
     try {
       const values = JSON.parse(localStorage.getItem(key) || '[]');
       if (!Array.isArray(values) || !values.includes(oldCode)) continue;
@@ -159,7 +159,9 @@ _restoreRefusedDraft(msg, always = false) {
   // In a timeout nothing was posted, so the text goes back in the box
   // instead of being lost along with the notice.
   const inTimeout = typeof msg === 'string' && /^You are in a timeout/.test(msg);
-  if (!d || (!tooLong && !sdRefused && !inTimeout && !always)) return;
+  const slowRefused = typeof msg === 'string' && /^Slow mode: wait/.test(msg);
+  const channelRefused = typeof msg === 'string' && /^(Text messages are disabled in this channel|Media uploads are disabled in this channel|This channel is read-only)$/.test(msg);
+  if (!d || (!tooLong && !sdRefused && !inTimeout && !slowRefused && !channelRefused && !always)) return;
   this._lastSendDraft = null;
   const inputId = d.inputId || 'message-input';
   const open = inputId === 'dm-pip-input' ? this._activeDMPip
@@ -167,12 +169,41 @@ _restoreRefusedDraft(msg, always = false) {
     : this.currentChannel;
   if (Date.now() - d.at > 15000 || d.code !== open) return;
   const input = document.getElementById(inputId);
-  if (!input || input.value.trim()) return;
+  if (!input) return;
+  this._refusedBox = input;
+  d.requeue?.();
+  if (input.value.trim()) return;
   input.value = d.text;
   input.dispatchEvent(new Event('input', { bubbles: true }));
   // A too-long self-destructing message keeps its timer on for the resend.
   if (tooLong && d.selfDestruct && inputId === 'message-input') this._setSelfDestructArmed?.(true);
   input.focus();
+},
+_noticeRefusal(msg) {
+  const box = this._refusedBox;
+  this._refusedBox = null;
+  if (!box?.isConnected || !msg || (box.id === 'message-input' && /^You are in a timeout/.test(msg))) return;
+  document.querySelector('.composer-refusal')?.remove();
+  const note = Object.assign(document.createElement('div'), { className: 'timeout-notice composer-refusal', textContent: msg });
+  note.setAttribute('role', 'alert');
+  (box.closest('.message-input-area, .dm-pip-input-area, .thread-input-area') || box).before(note);
+  box.addEventListener('input', () => note.remove(), { once: true });
+  setTimeout(() => note.remove(), 10000);
+},
+_reopenRefusedEdit() {
+  const d = this._lastEditDraft;
+  this._lastEditDraft = null;
+  if (d && Date.now() - d.at <= 15000) this._refusedBox = d.reopen();
+},
+_showTimeoutNotice(msg) {
+  const bar = document.getElementById('timeout-notice');
+  const m = typeof msg === 'string' && /^You are in a timeout for (\d+) more minute/.exec(msg);
+  if (!bar || !m) return;
+  const n = Number(m[1]);
+  clearTimeout(this._timeoutNoticeTimer);
+  bar.textContent = t(n === 1 ? 'toasts.timeout_notice_one' : 'toasts.timeout_notice_other', { count: n });
+  bar.style.display = 'flex';
+  this._timeoutNoticeTimer = setTimeout(() => { bar.style.display = 'none'; }, n * 60000);
 },
 
 _setupSocketListeners() {
@@ -230,9 +261,15 @@ _listenSession() {
     if (data.animateProfile !== undefined) {
       this.user.animateProfile = data.animateProfile === 'disabled' ? 'disabled' : 'trigger';
     }
+    // The account bar shows the border too, so redraw it with what the server sent.
+    if (data.border !== undefined || data.borderTransform !== undefined) this._renderUserBarAvatar?.();
     // What Edit Profile opens with. Without these it opened with an empty bio
     // and birthday, and saving it wiped the bio.
     if (typeof data.bio === 'string') this.user.bio = data.bio;
+    if (data.bannerColor !== undefined) this.user.bannerColor = this._safeHexColor(data.bannerColor);
+    if (data.avatarColor !== undefined) this.user.avatarColor = this._safeHexColor(data.avatarColor);
+    if (data.profileTheme !== undefined) this.user.profileTheme = this._cleanProfileTheme(data.profileTheme);
+    if (Array.isArray(data.profileLinks)) this.user.profileLinks = this._cleanProfileLinks(data.profileLinks);
     if (data.birthdayHidden !== undefined) {
       this.user.birthday = data.birthday || null;
       this.user.birthdaySetAt = data.birthdaySetAt || null;
@@ -355,6 +392,7 @@ _listenSession() {
 
     // Re-join channel after reconnect (server lost our room membership)
     this.socket.emit('visibility-change', { visible: !document.hidden });
+    this.socket.emit('reply-ping', { on: this._replyPingOn?.() !== false });
     this.voice?.deferChannelGone?.(6000);
     this.socket.emit('get-channels');
     this.socket.emit('get-server-settings');

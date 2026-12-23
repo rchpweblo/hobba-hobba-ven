@@ -24,6 +24,7 @@ class VoiceManager {
     this.socket = socket;
     this.localStream = null;        // Processed stream (sent to peers)
     this.rawStream = null;          // Raw mic stream (for local talk detection)
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('pagehide', (e) => { if (!e.persisted) this._releaseMic(); });
     this.screenStream = null;       // Screen share MediaStream
     this.webcamStream = null;       // Webcam video MediaStream
     this._cameraSwitchGeneration = 0;
@@ -75,6 +76,9 @@ class VoiceManager {
     this.onScreenShareStarted = null; // callback(userId, username): someone started streaming
     this.onWebcamStatusChange = null; // callback(): webcam started/stopped, re-render user list
     this.onConnectivityWarning = null; // (#5399) callback(message): fired when no STUN server responds
+    this.onLinkChange = null;
+    this.linkDown = new Map();
+    this._linkTimers = new Map();
     this._connectivityWarned = false;  // only warn once per session to avoid toast spam
     this.deafenedUsers = new Set();   // userIds we've muted our audio towards
     this._localTalkInterval = null;
@@ -181,6 +185,7 @@ class VoiceManager {
     this._pendingConfiguredStun = null;
 
     this._setupSocketListeners();
+    this._stallWatch = typeof window !== 'undefined' && window.HavenVideoStall ? new window.HavenVideoStall({ targets: () => this._stallTargets(), onStall: (target, step) => this._recoverStalledVideo(target, step) }).start() : null;
   }
 
   // ── Fetch ICE servers from backend (STUN + optional TURN) ──
@@ -1012,6 +1017,10 @@ class VoiceManager {
       }
     });
 
+    this.socket.on('voice-link-state', (data) => {
+      if (this.inVoice && data?.from && data.channelCode === this.currentChannel) this._setLink(data.from.id, 'remote', !!data.down);
+    });
+
     // Server relays speaking state from any voice user (including self)
     this.socket.on('voice-speaking', (data) => {
       if (data && data.userId != null) {
@@ -1035,6 +1044,7 @@ class VoiceManager {
       }
       this._stopAnalyser(data.user.id);
       this._removePeer(data.user.id);
+      this._forgetLink(data.user.id);
       this._voiceUserInfo?.delete(data.user.id);
       this.screenStreamIds.delete(data.user.id);
       this.webcamStreamIds.delete(data.user.id);
@@ -1259,6 +1269,11 @@ class VoiceManager {
       tryRenegotiate(6);
     });
 
+    this.socket.on('video-keyframe-request', (data) => {
+      if (data?.channelCode !== this.currentChannel || data.targetUserId == null || this._isRelayedPeer(data.targetUserId)) return;
+      data.source === 'webcam' ? this.isWebcamActive && this._requestKeyframe(this.webcamStream, data.targetUserId) : this._requestScreenKeyframe(data.targetUserId);
+    });
+
     // Server asks us to renegotiate our webcam with a late joiner
     this.socket.on('renegotiate-webcam', async (data) => {
       if (!this.webcamStream || !this.isWebcamActive) return;
@@ -1368,8 +1383,12 @@ class VoiceManager {
   // generateKeyFrame exists on Chromium video senders; elsewhere it is a
   // guarded no-op.
   _requestScreenKeyframe(targetUserId = null) {
-    if (!this.isScreenSharing || !this.screenStream) return;
-    const videoTracks = new Set(this.screenStream.getVideoTracks());
+    this._requestKeyframe(this.isScreenSharing && this.screenStream, targetUserId);
+  }
+
+  _requestKeyframe(stream, targetUserId = null) {
+    if (!stream) return;
+    const videoTracks = new Set(stream.getVideoTracks());
     if (!videoTracks.size) return;
     const peers = targetUserId != null
       ? [[targetUserId, this.peers.get(targetUserId)]]
@@ -1386,6 +1405,33 @@ class VoiceManager {
         }
       } catch { /* sender gone mid-iteration, ignore */ }
     }
+  }
+
+  // Inbound video that stopped decoding while its track is still live: the
+  // audio keeps playing and only a rejoin used to bring the picture back.
+  _stallTargets() {
+    if (!this.inVoice) return [];
+    const targets = [];
+    for (const [userId, peer] of this.peers) {
+      const conn = peer?.connection;
+      if (!conn || conn.connectionState !== 'connected' || typeof conn.getReceivers !== 'function' || this._isRelayedPeer(userId)) continue;
+      const wanted = [['screen', this.screenSharers.has(userId) && (this._screenTileTrackId(userId) || peer._screenTrackId)], ['webcam', this.webcamUsers.has(userId) && peer._webcamTrackId]];
+      for (const [source, trackId] of wanted) {
+        const receiver = trackId && conn.getReceivers().find((r) => r.track && r.track.kind === 'video' && r.track.id === trackId);
+        if (receiver) targets.push({ key: `p2p:${source}:${userId}`, track: receiver.track, stats: () => receiver.getStats(), userId, source });
+      }
+    }
+    return targets.concat(this._relay?.stallTargets?.() || []);
+  }
+
+  async _recoverStalledVideo(target, step) {
+    console.warn('[Voice] Inbound video stalled, recovering', target.key, 'step', step);
+    if (target.producerId) {
+      const relay = this._relay;
+      return relay && (step === 1 ? relay.requestKeyFrame(target.producerId) : relay.resubscribe(target.producerId)).catch((err) => console.warn('[Relay] Stalled video recovery failed:', err.message));
+    }
+    this.socket.emit('request-video-keyframe', { code: this.currentChannel, sharerId: target.userId, source: target.source });
+    step > 1 && target.source === 'screen' && this.requestScreenStream(target.userId);
   }
 
   // ── Public API ──────────────────────────────────────────
@@ -1764,21 +1810,7 @@ class VoiceManager {
         // ── Noise Gate via Web Audio ──
         // Route mic through an analyser + gain node so we can silence
         // audio below a threshold before sending it to peers.
-        const source = this.audioCtx.createMediaStreamSource(this.rawStream);
-        this._rnnoiseSource = source;
-        const gateAnalyser = this.audioCtx.createAnalyser();
-        gateAnalyser.fftSize = 2048;
-        gateAnalyser.smoothingTimeConstant = 0.3;
-        source.connect(gateAnalyser);
-
-        const gateGain = this.audioCtx.createGain();
-        source.connect(gateGain);
-
-        const dest = this.audioCtx.createMediaStreamDestination();
-        gateGain.connect(dest);
-
-        this._noiseGateAnalyser = gateAnalyser;
-        this._noiseGateGain = gateGain;
+        const dest = this._buildMicChain(this.rawStream);
         this._vcDest = dest;
         this.localStream = dest.stream;   // processed stream → peers
         this._startNoiseGate();
@@ -1786,7 +1818,7 @@ class VoiceManager {
         // Initialize RNNoise and apply saved noise mode
         await this._initRNNoise();
         if (abandoned()) return false;
-        this._applyNoiseMode();
+        this._applyStartingNoiseMode();
       }
 
       // Do not let Socket.IO buffer a stale voice-join if the connection
@@ -1839,22 +1871,26 @@ class VoiceManager {
     this._disableRNNoise();
     this._stopNoiseGate();
     this._stopLocalTalkDetection();
-    if (this.rawStream) {
-      this.rawStream.getTracks().forEach(track => track.stop());
-      this.rawStream = null;
-    }
-    if (this.localStream) {
-      this.localStream.getTracks().forEach(track => track.stop());
-      this.localStream = null;
-    }
+    this._releaseMic();
     if (this.audioCtx) {
       this.audioCtx.close().catch(() => { /* already closed */ });
       this.audioCtx = null;
     }
   }
 
+  _releaseMic() {
+    [this.rawStream, this.localStream].forEach(stream => stream?.getTracks().forEach(track => { try { track.stop(); } catch (err) { console.warn('[Voice] a microphone track would not stop', err); } }));
+    this.rawStream = null;
+    this.localStream = null;
+  }
+
   leave() {
     this._leaveCount = (this._leaveCount || 0) + 1;
+    this._releaseMic();
+    try { this._leaveSession(); } finally { this._releaseMic(); }
+  }
+
+  _leaveSession() {
     // Breadcrumb for the maximize/resize "fake disconnect" bug: if leave()
     // runs when the user didn't click Disconnect, the stack tells us why.
     console.warn('[Voice] leave() invoked', {
@@ -1918,17 +1954,8 @@ class VoiceManager {
     for (const [id] of this.peers) {
       this._removePeer(id);
     }
+    this.linkDown?.clear();
     this.gainNodes.clear();
-
-    // Stop local tracks (both raw and processed)
-    if (this.rawStream) {
-      this.rawStream.getTracks().forEach(t => t.stop());
-      this.rawStream = null;
-    }
-    if (this.localStream) {
-      this.localStream.getTracks().forEach(t => t.stop());
-      this.localStream = null;
-    }
 
     this.currentChannel = null;
     this.inVoice = false;
@@ -1971,6 +1998,7 @@ class VoiceManager {
    */
   _softLeave() {
     if (!this.inVoice) return;
+    this._releaseMic();
     this.stopBotAudio();
 
     this._screenStartOperation = (this._screenStartOperation || 0) + 1;
@@ -2005,16 +2033,8 @@ class VoiceManager {
     for (const [id] of this.peers) {
       this._removePeer(id);
     }
+    this.linkDown?.clear();
     this.gainNodes.clear();
-
-    if (this.rawStream) {
-      this.rawStream.getTracks().forEach(t => t.stop());
-      this.rawStream = null;
-    }
-    if (this.localStream) {
-      this.localStream.getTracks().forEach(t => t.stop());
-      this.localStream = null;
-    }
 
     // Remember the channel we were in so the reconnect handler can use
     // voice-rejoin (which broadcasts voice-user-left to peers, forcing them
@@ -2188,12 +2208,7 @@ class VoiceManager {
     }
     // Also mute all audio elements as fallback
     document.querySelectorAll('#audio-container audio').forEach(el => {
-      if (this.isDeafened) {
-        el.dataset.prevVolume = el.volume;
-        el.volume = 0;
-      } else {
-        el.volume = parseFloat(el.dataset.prevVolume || 1);
-      }
+      this.isDeafened ? (el.dataset.prevVolume = el.volume, el.volume = 0) : (el.dataset.prevVolume !== undefined && (el.volume = parseFloat(el.dataset.prevVolume)), delete el.dataset.prevVolume);
     });
     if (this._botAudio) this._botAudio.audio.volume = this.isDeafened ? 0 : 1;
     return this.isDeafened;
@@ -2562,14 +2577,27 @@ class VoiceManager {
 
   async startWebcam() {
     if (!this.inVoice || this.isWebcamActive) return false;
+    this.webcamFellBack = false;
     try {
       const savedCamId = localStorage.getItem('haven_cam_device') || '';
       const videoConstraints = this._webcamConstraints(savedCamId);
 
-      this.webcamStream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
-        audio: false  // mic already captured separately
-      });
+      try {
+        this.webcamStream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: false  // mic already captured separately
+        });
+      } catch (err) {
+        // The saved camera is not plugged in: use the default one, as joining
+        // does for the microphone. The choice is kept for when it is back.
+        if (!savedCamId || !['OverconstrainedError', 'NotFoundError'].includes(err?.name)) throw err;
+        console.warn('[Voice] Saved camera not found, using the default one:', err.message);
+        this.webcamStream = await navigator.mediaDevices.getUserMedia({
+          video: this._webcamConstraints(''),
+          audio: false
+        });
+        this.webcamFellBack = true;
+      }
 
       this.isWebcamActive = true;
 
@@ -3379,6 +3407,7 @@ class VoiceManager {
       this._removePeer(userId);
     }
     const connection = new RTCPeerConnection(this.rtcConfig);
+    this._armLinkWatch(userId, connection);
 
     // Add our local audio tracks
     if (this.localStream) {
@@ -3583,9 +3612,11 @@ class VoiceManager {
     connection.onconnectionstatechange = () => {
       const state = connection.connectionState;
       if (state === 'failed') {
+        this._setLink(userId, 'local', true);
         // Try ICE restart before giving up
         this._restartIce(userId, connection);
       } else if (state === 'disconnected') {
+        this._armLinkWatch(userId, connection);
         // 'disconnected' is often transient during renegotiation (e.g. after
         // screen-share stops). Give the connection time to recover before
         // tearing it down, because Chrome frequently goes disconnected→connected.
@@ -3599,6 +3630,9 @@ class VoiceManager {
           delete this._disconnectTimers[userId];
         }, 8000);
       } else if (state === 'connected') {
+        this._disarmLinkWatch(userId);
+        this._setLink(userId, 'local', false);
+        this._setLink(userId, 'remote', false);
         // Clear any pending disconnect timer: connection recovered
         if (this._disconnectTimers?.[userId]) {
           clearTimeout(this._disconnectTimers[userId]);
@@ -3650,6 +3684,7 @@ class VoiceManager {
   }
 
   _removePeer(userId) {
+    this._disarmLinkWatch(userId);
     // Cancel any pending ICE-restart-recovery check so a departed peer can't
     // be re-restarted after removal (voice-user-left, leave, stale-peer
     // teardown all route through here). (#5444)
@@ -3768,7 +3803,15 @@ class VoiceManager {
     const relay = this._relay;
     if (!relay) return;
     const mic = this.localStream?.getAudioTracks()[0];
-    if (mic && !this.isListenerOnly) await relay.publish('mic', mic).catch(err => console.warn('[Relay] Mic not sent:', err.message));
+    // A failed send would leave this person unheard for the whole call
+    // (#5908), so try a few more times while this session is still current.
+    for (let attempt = 0; mic && !this.isListenerOnly && attempt < 3; attempt++) {
+      try { await relay.publish('mic', mic); break; } catch (err) {
+        console.warn('[Relay] Mic not sent:', err.message);
+        await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+        if (this._relay !== relay || relay.closed) return;
+      }
+    }
     if (this.isScreenSharing && this.screenStream) {
       // Same guarded, serialized, fresh-cap publish as a new share: a relay
       // (re)start can race a stop or a bitrate change exactly like shareScreen
@@ -3808,6 +3851,46 @@ class VoiceManager {
     } else if (source === 'webcam') {
       if (!this.webcamUsers.has(userId) && this.onWebcamStream) this.onWebcamStream(userId, null);
     }
+  }
+
+  _armLinkWatch(userId, connection) {
+    if ((this._linkTimers ||= new Map()).has(userId)) return;
+    this._linkTimers.set(userId, setTimeout(() => {
+      this._linkTimers.delete(userId);
+      if (this.peers.get(userId)?.connection === connection && connection.connectionState !== 'connected') this._setLink(userId, 'local', true);
+    }, 17000));
+  }
+  _disarmLinkWatch(userId) {
+    if (!this._linkTimers?.has(userId)) return;
+    clearTimeout(this._linkTimers.get(userId));
+    this._linkTimers.delete(userId);
+  }
+  _setLink(userId, side, down) {
+    const link = (this.linkDown ||= new Map()).get(userId) || { local: false, remote: false };
+    if (link[side] === down) return;
+    const was = link.local || link.remote;
+    link[side] = down;
+    const is = link.local || link.remote;
+    is ? this.linkDown.set(userId, link) : this.linkDown.delete(userId);
+    if (side === 'local' && this.currentChannel) this.socket.emit('voice-link-state', { code: this.currentChannel, targetUserId: userId, down });
+    if (was !== is) this.onLinkChange?.(userId, is);
+  }
+  _forgetLink(userId) {
+    this._disarmLinkWatch(userId);
+    if (this.linkDown?.delete(userId)) this.onLinkChange?.(userId, false);
+  }
+  linkDetails(userId) {
+    const connection = this.peers.get(userId)?.connection;
+    const routes = description => [...new Set([...(description?.sdp || '').matchAll(/ typ (\w+)/g)].map(match => match[1]))].join(', ') || '-';
+    return {
+      local: !!this.linkDown.get(userId)?.local,
+      connection: connection?.connectionState || 'closed',
+      ice: connection?.iceConnectionState || 'closed',
+      signaling: connection?.signalingState || 'closed',
+      mine: routes(connection?.localDescription),
+      theirs: routes(connection?.remoteDescription),
+      turn: (this.rtcConfig.iceServers || []).some(server => /(^|,)turns?:/i.test(String(server.urls)))
+    };
   }
 
   async _restartIce(userId, connection, attempt = 0) {
@@ -4088,23 +4171,9 @@ class VoiceManager {
     this._stopNoiseGate();
     this._stopLocalTalkDetection();
 
-    const source = this.audioCtx.createMediaStreamSource(this.rawStream);
-    this._rnnoiseSource = source;
-    const gateAnalyser = this.audioCtx.createAnalyser();
-    gateAnalyser.fftSize = 2048;
-    gateAnalyser.smoothingTimeConstant = 0.3;
-    source.connect(gateAnalyser);
-
-    const gateGain = this.audioCtx.createGain();
-    source.connect(gateGain);
-
-    const dest = this.audioCtx.createMediaStreamDestination();
-    gateGain.connect(dest);
-
-    this._noiseGateAnalyser = gateAnalyser;
-    this._noiseGateGain = gateGain;
-
-    // Bizarre Bazaar fork: keep _vcDest on the stream peers now hear.
+    const dest = this._buildMicChain(this.rawStream);
+    // The soundboard mixes into this destination: point it at the new chain,
+    // or clips played after a microphone switch go nowhere.
     this._vcDest = dest;
 
     const oldLocalStream = this.localStream;
@@ -4112,7 +4181,8 @@ class VoiceManager {
     this._startNoiseGate();
     this._startLocalTalkDetection();
 
-    this._applyNoiseMode();
+    // Re-enable RNNoise if it was active.
+    this._applyStartingNoiseMode();
 
     // Replace the audio track on every peer connection, concurrently (see
     // switchCamera). (#5426)
@@ -4426,12 +4496,41 @@ class VoiceManager {
 
   // ── Noise Gate ───────────────────────────────────────────
 
+  // The mic chain a call sends: raw mic → gate gain → destination, with an
+  // analyser on the raw mic for the gate and the level meter. RNNoise, when
+  // on, is wired in between by _enableRNNoise. Shared by joining, switching
+  // microphone, and the settings mic test (MicChain).
+  _buildMicChain(rawStream) {
+    const source = this.audioCtx.createMediaStreamSource(rawStream);
+    this._rnnoiseSource = source;
+    const gateAnalyser = this.audioCtx.createAnalyser();
+    gateAnalyser.fftSize = 2048;
+    gateAnalyser.smoothingTimeConstant = 0.3;
+    source.connect(gateAnalyser);
+
+    const gateGain = this.audioCtx.createGain();
+    source.connect(gateGain);
+
+    const dest = this.audioCtx.createMediaStreamDestination();
+    gateGain.connect(dest);
+
+    this._noiseGateAnalyser = gateAnalyser;
+    this._noiseGateGain = gateGain;
+    return dest;
+  }
+
+  // Puts the current noise mode on a freshly built chain (RNNoise already
+  // loaded, if it could be).
+  _applyStartingNoiseMode() {
+    this._applyNoiseMode(); // Bizarre Bazaar fork: Strong is a mode too
+  }
+
   setNoiseMode(mode) {
     // mode: 'off' | 'gate' | 'suppress' | 'strong'
     this.noiseMode = mode;
     this._strongNoiseFailed = false; // picking Strong again tries it again
     localStorage.setItem('haven_noise_mode', mode);
-    this._applyNoiseMode();
+    this._applyNoiseMode(mode);
     this._matchMicToNoiseMode();
   }
 
@@ -4442,9 +4541,9 @@ class VoiceManager {
   }
 
   // Sets the mic chain up for the active noise mode. Called on every mode
-  // change and whenever the chain was rebuilt (join, mic switch).
-  _applyNoiseMode() {
-    const mode = this._activeNoiseMode();
+  // change and whenever the chain was rebuilt (join, mic switch). The settings
+  // mic test uses this too, see MicChain.
+  _applyNoiseMode(mode = this._activeNoiseMode()) {
     if (mode !== 'strong') this._disableStrongNoise();
 
     if (mode === 'suppress' || mode === 'strong') {
@@ -4736,6 +4835,7 @@ class VoiceManager {
     const OPEN_CONFIRM = 1;  // Require signal above threshold for this many extra polls
                              // before opening (filters transient clicks/taps, ~20ms at 20ms poll)
     let gateOpen = false;
+    let shut = false;
     let holdTimeout = null;
     let aboveCount = 0;      // consecutive polls above threshold
 
@@ -4753,6 +4853,7 @@ class VoiceManager {
       if (this.noiseSensitivity === 0) {
         gain.gain.value = 1;
         gateOpen = false;
+        shut = false;
         aboveCount = 0;
         if (holdTimeout) { clearTimeout(holdTimeout); holdTimeout = null; }
         return;
@@ -4770,15 +4871,21 @@ class VoiceManager {
         if (!gateOpen && aboveCount > OPEN_CONFIRM) {
           gain.gain.setTargetAtTime(1, this.audioCtx.currentTime, ATTACK);
           gateOpen = true;
+          shut = false;
         }
       } else {
         aboveCount = 0;
+        if (!gateOpen && !shut) {
+          gain.gain.setTargetAtTime(0, this.audioCtx.currentTime, RELEASE);
+          shut = true;
+        }
         if (gateOpen && !holdTimeout) {
           // Signal dropped below threshold: start hold timer before closing
           holdTimeout = setTimeout(() => {
             if (!this.audioCtx) return;
             gain.gain.setTargetAtTime(0, this.audioCtx.currentTime, RELEASE);
             gateOpen = false;
+            shut = true;
             holdTimeout = null;
           }, HOLD_MS);
         }
@@ -4908,7 +5015,11 @@ class VoiceManager {
     try {
       this._ensureAudioCtx();
 
-      const source = this.audioCtx.createMediaStreamSource(this.rawStream);
+      // Listen after the noise gate and AI suppression, so the green ring
+      // only lights for sound peers actually hear. Listening to the raw mic
+      // lit it for noise the gate was blocking.
+      const gated = this._noiseGateGain;
+      const source = gated || this.audioCtx.createMediaStreamSource(this.rawStream);
       const analyser = this.audioCtx.createAnalyser();
       analyser.fftSize = 512;
       analyser.smoothingTimeConstant = 0.5;
@@ -4978,6 +5089,9 @@ class VoiceManager {
     if (this._localTalkInterval) {
       clearInterval(this._localTalkInterval);
       this._localTalkInterval = null;
+      const tap = this._localTalkAnalyser;
+      // The gate's gain node outlives this analyser, so unhook only our tap.
+      if (tap) tap.source.disconnect(tap.analyser);
       this._localTalkAnalyser = null;
       this.talkingState.delete('self');
       if (this.socket && this.inVoice) this.socket.emit('voice-speaking', { speaking: false });
@@ -5069,4 +5183,60 @@ class VoiceManager {
   }
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { VoiceManager };
+// The settings mic test (Settings, Voice & video) runs a microphone through
+// the same noise gate and AI suppression a call uses, so the user hears what
+// a call would send. MicChain borrows VoiceManager's own methods for this, so
+// there is one copy of that code, and gets its own AudioContext (48 kHz, as a
+// call's) so a test never touches a running call.
+class MicChain {
+  constructor(rawStream, { noiseMode = 'gate' } = {}) {
+    this.noiseMode = noiseMode;
+    this.noiseSensitivity = 10;
+    this.currentMicLevel = 0;
+    this._noiseGateInterval = null;
+    this._noiseGateAnalyser = null;
+    this._noiseGateGain = null;
+    this._rnnoiseSource = null;
+    this._rnnoiseNode = null;
+    this._rnnoiseReady = false;
+    this._rnnoiseWasmBytes = null;
+    this._rnnoiseModuleCtx = null;
+    this._strongNoiseRun = 0; // Bizarre Bazaar fork
+    this.audioCtx = new AudioContext({ sampleRate: 48000 });
+    this.stream = this._buildMicChain(rawStream).stream;
+    this._startNoiseGate();
+  }
+
+  // Loads AI suppression if it can, then puts the noise mode on.
+  async ready() {
+    await this._initRNNoise();
+    if (this.audioCtx) this._applyStartingNoiseMode();
+  }
+
+  setNoiseMode(mode) {
+    this.noiseMode = mode;
+    this._strongNoiseFailed = false; // Bizarre Bazaar fork
+    this._applyNoiseMode(mode);
+  }
+
+  // The settings page reopens the mic itself when the mode needs it.
+  _matchMicToNoiseMode() {}
+
+  destroy() {
+    if (!this.audioCtx) return;
+    this._closeStrongNoise();
+    this._disableRNNoise();
+    this._stopNoiseGate();
+    const ctx = this.audioCtx;
+    this.audioCtx = null;
+    try { ctx.close(); } catch { /* already closed */ }
+  }
+}
+for (const name of ['_buildMicChain', '_applyStartingNoiseMode', '_applyNoiseMode', 'setNoiseSensitivity',
+  '_initRNNoise', '_enableRNNoise', '_disableRNNoise', '_startNoiseGate', '_stopNoiseGate',
+  // Bizarre Bazaar fork: Strong (AI)
+  '_activeNoiseMode', '_enableStrongNoise', '_disableStrongNoise', '_closeStrongNoise', '_strongNoiseProblem']) {
+  MicChain.prototype[name] = VoiceManager.prototype[name];
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { VoiceManager, MicChain };

@@ -93,6 +93,6 @@ test('only a live reply goes through the rule; loading a thread lands at its end
   assert.match(ev, /this\._resetThreadJump\?\.\(\);/);
   assert.match(read('public/app.html'), /id="thread-jump-latest"/);
   const app = read('public/js/app.js');
-  assert.match(app, /import ThreadScrollMethods from '\.\/modules\/app-thread-scroll\.js\?v=[0-9.]+';/);
+  assert.match(app, /import ThreadScrollMethods from '\.\/modules\/app-thread-scroll\.js\?v=[0-9.a-z-]+';/);
   assert.match(app, /this\._setupThreadScroll\(\);/);
 });

@@ -5,11 +5,57 @@ export default {
 
 // ── Channel Management ────────────────────────────────
 
+_updateComposerVisibility(channel) {
+  // Show/hide message input; keep upload button visible for media-only channels
+  const msgInputArea = document.getElementById('message-input-area');
+  const _textOff = !!(channel && channel.text_enabled === 0);
+  const _mediaOff = !!(channel && channel.media_enabled === 0);
+  // Read-only: hide the composer unless this viewer may actually post here.
+  // canOverrideReadOnly is decided per channel by the server. _hasPerm reads a
+  // flat list that merges every channel-scoped grant together, so holding the
+  // override in one channel used to reveal the composer in all of them, and the
+  // send was then refused. (#5468)
+  const _isReadOnly = channel && channel.read_only === 1 && !this.user?.isAdmin && !channel.canOverrideReadOnly;
+  // A calendar is added to through its own dialog, not the composer.
+  const _isCalendar = !!(channel && channel.is_calendar && !channel.is_dm);
+  if (msgInputArea) msgInputArea.style.display = (_isReadOnly || _isCalendar || (_textOff && _mediaOff)) ? 'none' : '';
+  // A media-only channel has no text box to press Enter in, so the send
+  // button is the only way to post an attachment: it stays, even for
+  // someone who chose to hide it (#5880).
+  if (msgInputArea) msgInputArea.classList.toggle('media-only', _textOff && !_mediaOff);
+  this._updateReadOnlyNote?.(channel);
+  // Text-only elements
+  const _msgInput = document.getElementById('message-input');
+  const _sendBtn = document.getElementById('send-btn');
+  const _emojiBtn = document.getElementById('emoji-btn');
+  const _gifBtn = document.getElementById('gif-btn');
+  const _pollBtn = document.getElementById('poll-btn');
+  if (_msgInput) _msgInput.style.display = _textOff ? 'none' : '';
+  if (_sendBtn) _sendBtn.style.display = (_textOff && _mediaOff) ? 'none' : '';
+  if (_emojiBtn) _emojiBtn.style.display = _textOff ? 'none' : '';
+  if (_gifBtn) _gifBtn.style.display = _textOff ? 'none' : '';
+  if (_pollBtn) _pollBtn.style.display = _textOff ? 'none' : '';
+  const _timeBtn = document.getElementById('time-btn');
+  const _timeDivider = document.getElementById('time-divider');
+  if (_timeBtn) _timeBtn.style.display = _textOff ? 'none' : '';
+  if (_timeDivider) _timeDivider.style.display = _textOff ? 'none' : '';
+  // Upload button tied to media toggle
+  const _uploadBtn = document.getElementById('upload-btn');
+  if (_uploadBtn) _uploadBtn.style.display = _mediaOff ? 'none' : '';
+  this._applyReactionLock?.();
+  // Dividers: first one only if both upload and text buttons visible, rest if text is on
+  const _dividers = document.querySelectorAll('.input-actions-box .input-actions-divider');
+  if (_dividers[0]) _dividers[0].style.display = (!_textOff && !_mediaOff) ? '' : 'none';
+  if (_dividers[1]) _dividers[1].style.display = _textOff ? 'none' : '';
+  if (_dividers[2]) _dividers[2].style.display = _textOff ? 'none' : '';
+},
+
 async switchChannel(code) {
   if (this.currentChannel === code) return;
 
   // Clear any pending image queue from previous channel
   this._clearImageQueue();
+  document.querySelector('.composer-refusal')?.remove();
 
   // Voice persists across channel switches, no auto-disconnect
 
@@ -34,6 +80,7 @@ async switchChannel(code) {
     : channel ? `# ${channel.name}` : code;
 
   document.getElementById('channel-header-name').textContent = displayName;
+  this._markDmView(!!isDm);
   // Clear scramble cache so the effect picks up the new channel name
   const headerEl = document.getElementById('channel-header-name');
   if (headerEl) { delete headerEl.dataset.originalText; headerEl._scrambling = false; }
@@ -58,6 +105,7 @@ async switchChannel(code) {
   if (_sdDiv) _sdDiv.style.display = _sdHidden ? 'none' : '';
   this._setSelfDestructArmed(false);
   this._updateHighlightButton?.(isDm);
+  this._applyComposerButtons?.();
   const displayCode = channel ? (channel.display_code || code) : code;
   const isMaskedCode = (displayCode === '••••••••');
   document.getElementById('channel-code-display').textContent = isDm ? '' : displayCode;
@@ -144,53 +192,20 @@ async switchChannel(code) {
   // surprised when history disappears.
   this._updateDmCleanupNotice(channel);
 
-  // Show/hide message input; keep upload button visible for media-only channels
-  const msgInputArea = document.getElementById('message-input-area');
-  const _textOff = channel && channel.text_enabled === 0;
-  const _mediaOff = channel && channel.media_enabled === 0;
-  // Read-only: hide the composer unless this viewer may actually post here.
-  // canOverrideReadOnly is decided per channel by the server. _hasPerm reads a
-  // flat list that merges every channel-scoped grant together, so holding the
-  // override in one channel used to reveal the composer in all of them, and the
-  // send was then refused. (#5468)
-  const _isReadOnly = channel && channel.read_only === 1 && !this.user?.isAdmin && !channel.canOverrideReadOnly;
-  if (msgInputArea) msgInputArea.style.display = (_isReadOnly || (_textOff && _mediaOff)) ? 'none' : '';
-  // A media-only channel has no text box to press Enter in, so the send
-  // button is the only way to post an attachment: it stays, even for
-  // someone who chose to hide it (#5880).
-  if (msgInputArea) msgInputArea.classList.toggle('media-only', !!_textOff && !_mediaOff);
-  this._updateReadOnlyNote(channel);
-  // Text-only elements
-  const _msgInput = document.getElementById('message-input');
-  const _sendBtn = document.getElementById('send-btn');
-  const _emojiBtn = document.getElementById('emoji-btn');
-  const _gifBtn = document.getElementById('gif-btn');
-  const _pollBtn = document.getElementById('poll-btn');
-  if (_msgInput) _msgInput.style.display = _textOff ? 'none' : '';
-  if (_sendBtn) _sendBtn.style.display = (_textOff && _mediaOff) ? 'none' : '';
-  if (_emojiBtn) _emojiBtn.style.display = _textOff ? 'none' : '';
-  if (_gifBtn) _gifBtn.style.display = _textOff ? 'none' : '';
-  if (_pollBtn) _pollBtn.style.display = _textOff ? 'none' : '';
+  this._updateComposerVisibility(channel);
   // In a forum the composer starts topics, and says so. (#144)
+  const _msgInput = document.getElementById('message-input');
   if (_msgInput) {
     const _forumCh = this.channels && this.channels.find(c => c.code === code);
+    // A DM's box says who the message goes to (#5920).
+    const _dmTo = isDm && !channel.is_group && channel.dm_target
+      ? this._getNickname(channel.dm_target.id, channel.dm_target.username) : '';
     _msgInput.placeholder = (_forumCh && _forumCh.is_forum)
       ? t('app.messages.placeholder_forum')
+      : _dmTo ? t('app.messages.placeholder_dm', { name: _dmTo })
+      : isDm ? t('app.messages.placeholder_dm_group')
       : t(window.innerWidth <= 480 ? 'app.messages.placeholder_short' : 'header.message_placeholder_commands');
   }
-  const _timeBtn = document.getElementById('time-btn');
-  const _timeDivider = document.getElementById('time-divider');
-  if (_timeBtn) _timeBtn.style.display = _textOff ? 'none' : '';
-  if (_timeDivider) _timeDivider.style.display = _textOff ? 'none' : '';
-  // Upload button tied to media toggle
-  const _uploadBtn = document.getElementById('upload-btn');
-  if (_uploadBtn) _uploadBtn.style.display = _mediaOff ? 'none' : '';
-  this._applyReactionLock?.();
-  // Dividers: first one only if both upload and text buttons visible, rest if text is on
-  const _dividers = document.querySelectorAll('.input-actions-box .input-actions-divider');
-  if (_dividers[0]) _dividers[0].style.display = (!_textOff && !_mediaOff) ? '' : 'none';
-  if (_dividers[1]) _dividers[1].style.display = _textOff ? 'none' : '';
-  if (_dividers[2]) _dividers[2].style.display = _textOff ? 'none' : '';
 
   const messagesEl = document.getElementById('messages');
   messagesEl.innerHTML = '';
@@ -409,7 +424,16 @@ async _editTopic() {
   this.socket.emit('set-channel-topic', { code: this.currentChannel, topic: newTopic.slice(0, 256) });
 },
 
+// Marks the main pane as showing a DM, so it cannot be taken for a
+// channel (#5920): the header tag, and the accent line under the header.
+_markDmView(isDm) {
+  document.body.classList.toggle('viewing-dm', isDm);
+  const tag = document.getElementById('dm-private-tag');
+  if (tag) tag.style.display = isDm ? '' : 'none';
+},
+
 _showWelcome() {
+  this._markDmView(false);
   document.getElementById('message-area').style.display = 'none';
   document.getElementById('no-channel-msg').style.display = 'flex';
   document.getElementById('channel-header-name').textContent = t('header.select_channel');
@@ -525,23 +549,6 @@ _renderChannels() {
     } else {
       arr.sort((a, b) => sortByMode(a, b, globalSortMode));
     }
-
-    // Muted (unsubscribed) sub-channels go after the others, but inside
-    // their own category. Sinking them to the bottom of the whole list took
-    // them out of their category, which then showed twice: once for its
-    // channels and again further down for its muted ones.
-    const _subMuted = new Set(JSON.parse(localStorage.getItem('haven_muted_channels') || '[]'));
-    const byCategory = new Map();
-    for (const c of arr) {
-      const key = (c.category || '').toLowerCase();
-      if (!byCategory.has(key)) byCategory.set(key, []);
-      byCategory.get(key).push(c);
-    }
-    const regrouped = [];
-    for (const group of byCategory.values()) {
-      regrouped.push(...group.filter(c => !_subMuted.has(c.code)), ...group.filter(c => _subMuted.has(c.code)));
-    }
-    arr.splice(0, arr.length, ...regrouped);
   });
 
   // Sort parent channels: respect server-level sort mode & per-tag overrides
@@ -618,7 +625,7 @@ _renderChannels() {
     const isTempVoice = !!ch.is_temp_voice;
     // Bizarre Bazaar fork: a channel with voice on shows a speaking head.
     const hasVoice = ch.voice_enabled !== 0 && ch.voice_enabled !== false;
-    const hashIcon = isSub ? (ch.is_private ? '🔒' : (hasVoice ? '🗣️' : '↳')) : (isTempVoice ? '🔊' : (isTemporary ? '⏱️' : (isAnnouncement ? '📢' : (ch.is_forum ? '🗂️' : (ch.is_nsfw ? '🔞' : (hasVoice ? '🗣️' : '#'))))));
+    const hashIcon = isSub ? (ch.is_private ? '🔒' : (hasVoice ? '🗣️' : '↳')) : (isTempVoice ? '🔊' : (isTemporary ? '⏱️' : (isAnnouncement ? '📢' : (ch.is_calendar ? '📅' : ch.is_forum ? '🗂️' : (ch.is_nsfw ? '🔞' : (hasVoice ? '🗣️' : '#'))))));
     // NSFW channels stay out of sight when the user asked for that (phone in
     // public), except the one they are actually in.
     if (ch.is_nsfw && this._hideNsfw && this._hideNsfw() && ch.code !== this.currentChannel) el.style.display = 'none';
@@ -638,7 +645,7 @@ _renderChannels() {
       if (ch.slow_mode_interval > 0) _badges.push(`<span title="${t('channels.slow_mode_title', { seconds: ch.slow_mode_interval })}" style="opacity:0.5;font-size:0.65rem">🐢</span>`);
       if (ch.cleanup_exempt === 1) _badges.push(`<span title="${t('channels.cleanup_exempt_title')}" style="opacity:0.5;font-size:0.65rem">🛡️</span>`);
     }
-    const _mutedList = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
+    const _mutedList = this._mutedChannelList();
     if (_mutedList.includes(ch.code)) _badges.push(`<span class="ch-disabled-badge" title="${t('channels.muted_unsubscribed')}">🔕</span>`);
     const indicators = _badges.length ? `<span class="channel-indicators" style="margin-left:auto;display:flex;gap:2px;align-items:center;flex-shrink:0">${_badges.join('')}</span>` : '';
 
@@ -663,9 +670,10 @@ _renderChannels() {
         });
         if (collapsed) {
           // Bubble up sub-channel unreads to the parent
+          const counted = this._countedUnread();
           const subTotal = this.channels
             .filter(c => c.parent_channel_id === ch.id)
-            .reduce((sum, c) => sum + (this.unreadCounts[c.code] || 0), 0);
+            .reduce((sum, c) => sum + counted(c.code), 0);
           if (subTotal > 0) {
             let bubble = el.querySelector('.channel-badge-bubble');
             if (!bubble) {
@@ -861,9 +869,10 @@ _renderChannels() {
         if (nowCollapsed) {
           const allChans = categories.get(cat) || [];
           let total = 0;
+          const counted = this._countedUnread();
           allChans.forEach(c => {
-            total += this.unreadCounts[c.code] || 0;
-            (subChannelMap[c.id] || []).forEach(s => { total += this.unreadCounts[s.code] || 0; });
+            total += counted(c.code);
+            (subChannelMap[c.id] || []).forEach(s => { total += counted(s.code); });
           });
           if (total > 0) {
             if (badge) { badge.textContent = total > 99 ? '99+' : total; badge.style.display = ''; }
@@ -939,10 +948,8 @@ _renderChannels() {
 
       // If collapsed and sub-channels have unreads, bubble a badge onto the parent
       if (isSubCollapsed && subs.length) {
-        const subTotal = subs.reduce((sum, s) => {
-          const cnt = (s.code in this.unreadCounts) ? this.unreadCounts[s.code] : (s.unreadCount || 0);
-          return sum + cnt;
-        }, 0);
+        const counted = this._countedUnread();
+        const subTotal = subs.reduce((sum, s) => sum + counted(s.code, s.unreadCount || 0), 0);
         if (subTotal > 0) {
           const parentEl = list.querySelector(`.channel-item[data-code="${ch.code}"]`);
           if (parentEl) {
@@ -959,9 +966,10 @@ _renderChannels() {
     if (cat && catCollapsed) {
       const allChans = categories.get(cat) || [];
       let total = 0;
+      const counted = this._countedUnread();
       allChans.forEach(c => {
-        total += this.unreadCounts[c.code] || 0;
-        (subChannelMap[c.id] || []).forEach(s => { total += this.unreadCounts[s.code] || 0; });
+        total += counted(c.code);
+        (subChannelMap[c.id] || []).forEach(s => { total += counted(s.code); });
       });
       if (total > 0) {
         const catEl = list.querySelector(`[data-category="${CSS.escape(cat)}"]`);
@@ -1040,7 +1048,7 @@ _renderChannels() {
     if (!this._dmToggleBound) {
       this._dmToggleBound = true;
       document.getElementById('dm-toggle-header')?.addEventListener('click', (e) => {
-        if (e.target.closest('#organize-dms-btn')) return;
+        if (e.target.closest('#organize-dms-btn, #dm-sort-btn')) return;
         const nowCollapsed = dmList.style.display !== 'none';
         dmList.style.display = nowCollapsed ? 'none' : '';
         const arrow = document.getElementById('dm-toggle-arrow');
@@ -1088,28 +1096,12 @@ _renderChannels() {
     // ── DM categorization (client-side localStorage) ──
     const dmAssignments = JSON.parse(localStorage.getItem('haven_dm_assignments') || '{}');
     const dmCategories = JSON.parse(localStorage.getItem('haven_dm_categories') || '{}');
-    const dmSortMode = localStorage.getItem('haven_dm_sort_mode') || 'manual';
-    const dmOrder = JSON.parse(localStorage.getItem('haven_dm_order') || '[]');
 
     const getDmName = (ch) => ch.is_group ? this._groupName(ch) : ch.dm_target ? this._getNickname(ch.dm_target.id, ch.dm_target.username) : t('channels.unknown_user');
 
-    // Sort DMs by saved order first, then append any new ones
-    let sortedDms = [];
-    if (dmSortMode === 'manual' && dmOrder.length) {
-      for (const code of dmOrder) {
-        const ch = dmChannels.find(c => c.code === code);
-        if (ch) sortedDms.push(ch);
-      }
-      for (const ch of dmChannels) {
-        if (!sortedDms.includes(ch)) sortedDms.push(ch);
-      }
-    } else if (dmSortMode === 'alpha') {
-      sortedDms = [...dmChannels].sort((a, b) => getDmName(a).localeCompare(getDmName(b)));
-    } else if (dmSortMode === 'recent') {
-      sortedDms = [...dmChannels].sort((a, b) => (b.last_activity || 0) - (a.last_activity || 0));
-    } else {
-      sortedDms = [...dmChannels];
-    }
+    // Latest message first, by name, or the order you dragged them into
+    // (app-dm-sort.js).
+    let sortedDms = this._orderDms(dmChannels, getDmName);
 
     // Pinned DMs sit above everything else, whatever the sort or tags, and
     // the rest keep their order (app-dm-pins.js).

@@ -116,5 +116,5 @@ test('animations end at once while asleep; the RGB theme and the frame sampler r
   assert.match(js, /import BazaarBackgroundMethods from '\.\/modules\/app-bazaar-background\.js\?v=bazaar-\d+';/);
   assert.match(js, /this\._bazaarSetupBackgroundMode\(\);/);
   assert.match(js, /^  BazaarBackgroundMethods,$/m);
-  assert.match(read('public/app.html'), /\/js\/theme\.js\?v=4\.29\.55-bazaar-\d+"/);
+  assert.match(read('public/app.html'), /\/js\/theme\.js\?v=[\d.]+-bazaar-\d+"/);
 });

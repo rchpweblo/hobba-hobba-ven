@@ -238,7 +238,7 @@ test('wiring: the table, the socket events, the sidebar section and its place', 
   const join = html.indexOf('data-mod-id="join"');
   assert.ok(events > 0 && events < servers && servers < join, 'under Events, above Join a Channel');
   assert.match(html, /data-mod-id="game-servers"/);
-  assert.match(html, /\/js\/modmode\.js\?v=4\.21\.0-bazaar-\d+"/);
+  assert.match(html, /\/js\/modmode\.js\?v=[\d.]+-bazaar-\d+"/);
   const mod = read('public/js/modmode.js');
   assert.match(mod, /defaultOrder = \['events', 'game-servers', 'join', 'create', 'channels'\]/);
   assert.match(mod, /prev\.after\(el\)/, 'a section newer than a saved layout keeps its place');

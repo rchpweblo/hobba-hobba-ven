@@ -37,7 +37,7 @@ _renderSubChannelPanel() {
   if (!container) return;
   container.innerHTML = '';
 
-  const muted = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
+  const muted = this._mutedChannelList();
   const regularChannels = (this.channels || []).filter(c => !c.is_dm);
   const subChannels = regularChannels.filter(c => c.parent_channel_id);
 
@@ -120,19 +120,8 @@ _createSubPanelTile(ch, isSubbed) {
   const checkbox = tile.querySelector('input[type="checkbox"]');
   checkbox.addEventListener('change', (e) => {
     e.stopPropagation();
-    const muted = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
-    const idx = muted.indexOf(ch.code);
-    if (checkbox.checked) {
-      // Subscribe: remove from muted
-      if (idx >= 0) muted.splice(idx, 1);
-      this._showToast(t('channels.subscribed_to', { name: ch.name }), 'success');
-    } else {
-      // Unsubscribe: add to muted
-      if (idx < 0) muted.push(ch.code);
-      this._showToast(t('channels.unsubscribed_from', { name: ch.name }), 'success');
-    }
-    localStorage.setItem('haven_muted_channels', JSON.stringify(muted));
-    this._syncChannelMutePref(ch.code, !checkbox.checked);
+    this._showToast(t(checkbox.checked ? 'channels.subscribed_to' : 'channels.unsubscribed_from', { name: ch.name }), 'success');
+    this._setChannelMuted(ch.code, !checkbox.checked);
     // Re-render the panel and sidebar
     this._renderSubChannelPanel();
     this._renderChannels();
@@ -690,7 +679,7 @@ _moveCategoryInOrder(direction) {
 
 _openDmOrganizeModal() {
   const dmChannels = this.channels.filter(c => c.is_dm);
-  const order = JSON.parse(localStorage.getItem('haven_dm_order') || '[]');
+  const order = this._dmManualOrder();
   const assignments = JSON.parse(localStorage.getItem('haven_dm_assignments') || '{}');
 
   // Build list sorted by saved order, then alphabetical for unknowns
@@ -706,14 +695,14 @@ _openDmOrganizeModal() {
   this._dmOrganizeSelected = null;
 
   const sortSel = document.getElementById('dm-organize-sort');
-  sortSel.value = localStorage.getItem('haven_dm_sort_mode') || 'manual';
+  sortSel.value = this._dmSortMode();
   document.getElementById('dm-organize-tag-input').value = '';
   this._renderDmOrganizeList();
   document.getElementById('dm-organize-modal').style.display = 'flex';
 },
 
 _saveDmOrder() {
-  localStorage.setItem('haven_dm_order', JSON.stringify(this._dmOrganizeList.map(c => c.code)));
+  this._saveDmManualOrder(this._dmOrganizeList.map(c => c.code));
 },
 
 _renderDmOrganizeList() {
@@ -730,15 +719,8 @@ _renderDmOrganizeList() {
 
   const getDmName = (ch) => ch.is_group ? this._groupName(ch) : ch.dm_target ? this._getNickname(ch.dm_target.id, ch.dm_target.username) : t('channels.unknown_user');
 
-  const sortGroup = (arr, mode) => {
-    if (mode === 'alpha') {
-      arr.sort((a, b) => getDmName(a).localeCompare(getDmName(b)));
-    } else if (mode === 'recent') {
-      arr.sort((a, b) => (b.last_activity || 0) - (a.last_activity || 0));
-    }
-    // manual = keep current order
-    return arr;
-  };
+  // manual = keep current order
+  const sortGroup = (arr, mode) => this._orderDms(arr, getDmName, mode, []);
 
   let grouped = [];
   if (hasTags) {

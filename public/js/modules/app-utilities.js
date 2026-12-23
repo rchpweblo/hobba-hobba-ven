@@ -37,10 +37,11 @@ async _bootstrapChannelPrefs() {
       headers: { 'Authorization': `Bearer ${tok}` },
     });
     if (!resp.ok) { this._channelPrefsSynced = false; return; }
-    const { muted: serverMuted = [] } = await resp.json();
+    const { muted: serverMuted = [], all: serverAll = [] } = await resp.json();
     const local = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
     const union = Array.from(new Set([...serverMuted, ...local]));
     localStorage.setItem('haven_muted_channels', JSON.stringify(union));
+    localStorage.setItem('haven_unmuted_channels', JSON.stringify(Array.from(new Set([...serverAll, ...this._readChannelList('haven_unmuted_channels')])).filter(c => !union.includes(c))));
     // If local had entries the server didn't know about, push the union
     // back so the next message blast filters correctly.
     const localOnly = local.filter(c => !serverMuted.includes(c));
@@ -90,6 +91,14 @@ _roleNameHtml(role, text) {
   const look = this._roleLook(role);
   if (!look || !look.c2) return safe;
   return `<span class="role-gradient${look.shimmer ? ' role-shimmer' : ''}" style="--role-c1:${look.c1};--role-c2:${look.c2}">${this._roleEmojiSafe(safe)}</span>`;
+},
+
+/** The role in its own colors, for drawing the role itself (its badge).
+ *  Someone who picked another role for their name color carries that color
+ *  on `role`, and the role's own under own_* (src/nameColor.js). */
+_roleOwn(role) {
+  if (!role || role.own_color === undefined) return role;
+  return { ...role, color: role.own_color, color2: role.own_color2, color_shimmer: role.own_color_shimmer };
 },
 
 /** Emoji inside a gradient name, each run wrapped in its own span so CSS can
@@ -490,13 +499,13 @@ _isEmojiOnly(str) {
   // A Discord emote token counts as one emoji, like a resolved :name: does.
   const discordEmotes = (str.match(/<a?:[A-Za-z0-9_]{2,32}:\d{15,25}>/g) || []).length;
   str = str.replace(/<a?:[A-Za-z0-9_]{2,32}:\d{15,25}>/g, ' ');
-  const customMatches = str.match(/:([a-zA-Z0-9_-]+):/g) || [];
+  const customMatches = str.match(/:([\p{L}\p{Nd}\p{M}_-]+):/gu) || [];
   // Only expand custom tokens that actually exist as loaded emojis
   const resolvedCustom = customMatches.filter(m => {
     const name = m.slice(1, -1).toLowerCase();
     return !!this._findNamedEmoji(name);
   });
-  let s = str.replace(/:([a-zA-Z0-9_-]+):/g, ' ');
+  let s = str.replace(/:([\p{L}\p{Nd}\p{M}_-]+):/gu, ' ');
   try {
     // Strip unicode emoji, skin-tone modifiers, ZWJ, variation selectors, flags.
     // Skin tones (1F3FB-1F3FF) are Emoji_Modifier, not Extended_Pictographic, so
@@ -534,10 +543,14 @@ _discordEmoteHtml(name, id, animated) {
 // Returns { name, url } or null.
 _findNamedEmoji(name) {
   if (!name) return null;
-  const lower = String(name).toLowerCase();
-  return (this.builtinEmojis && this.builtinEmojis.find(e => e.name === lower))
-      || (this.customEmojis && this.customEmojis.find(e => e.name === lower))
-      || null;
+  const s = String(name).normalize('NFC'), lower = s.toLowerCase(), pools = [this.builtinEmojis || [], this.customEmojis || []];
+  return pools.map(p => p.find(e => e.name === s)).find(Boolean) || pools.map(p => p.find(e => e.name.toLowerCase() === lower)).find(Boolean) || null;
+},
+
+_autoEmoteWords(text) {
+  const names = new Set((this.customEmojis || []).map(e => e.name));
+  try { if (localStorage.getItem('haven-emote-words') !== 'true') return text; } catch { return text; } // private mode: storage is unavailable, so the setting is off
+  return !text || !names.size || text.startsWith('/') ? text : text.split(/(```[\s\S]*?```|`[^`\n]*`)/).map((part, i) => i % 2 ? part : part.replace(/(?<!\S)[\p{L}\p{Nd}\p{M}_-]{1,32}(?!\S)/gu, w => names.has(w) ? `:${w}:` : w)).join('');
 },
 
 // Punctuation search aliases: typing an actual punctuation mark (e.g. "?"
@@ -930,6 +943,58 @@ _getUserColor(username) {
   return colors[Math.abs(hash) % colors.length];
 },
 
+// A profile color from the server, only if it is an exact #rrggbb. The server
+// checks it too; this is the last stop before it reaches a style.
+_safeHexColor(value) {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
+},
+_cleanProfileLink(link) {
+  const label = typeof link?.label === 'string' ? link.label.trim() : '', raw = typeof link?.url === 'string' ? link.url.trim() : '';
+  if (!label || label.length > 32 || /[\p{Cc}‪-‮⁦-⁩]/u.test(label)) return null;
+  if (!/^https:\/\//i.test(raw) || raw.length > 300 || /[\s\p{Cc}]/u.test(raw)) return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && u.hostname && !u.username && !u.password && u.href.length <= 300 ? { label, url: u.href } : null;
+  } catch {
+    return null;
+  }
+},
+_cleanProfileLinks(list) {
+  return Array.isArray(list) ? list.slice(0, 5).map((link) => this._cleanProfileLink(link)).filter(Boolean) : [];
+},
+
+// The color an avatar mostly is, for the default banner. Pixels are binned
+// coarsely and the fullest bin wins, then averaged, so a photo gives its main
+// color rather than a muddy mean. Transparent pixels are skipped. Resolves
+// null when the image can't be read; the banner then uses the name color.
+async _sampleAvatarColor(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const D = 32;
+    const canvas = document.createElement('canvas');
+    canvas.width = D; canvas.height = D;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0, D, D);
+    bmp.close?.();
+    const data = ctx.getImageData(0, 0, D, D).data;
+    const bins = new Map();
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      const key = (data[i] >> 5) << 6 | (data[i + 1] >> 5) << 3 | (data[i + 2] >> 5);
+      const bin = bins.get(key) || { n: 0, r: 0, g: 0, b: 0 };
+      bin.n++; bin.r += data[i]; bin.g += data[i + 1]; bin.b += data[i + 2];
+      bins.set(key, bin);
+    }
+    let best = null;
+    for (const bin of bins.values()) if (!best || bin.n > best.n) best = bin;
+    if (!best) return null;
+    const hex = (v) => Math.round(v / best.n).toString(16).padStart(2, '0');
+    return `#${hex(best.r)}${hex(best.g)}${hex(best.b)}`;
+  } catch {
+    return null; // an image the browser cannot decode has no colour to offer
+  }
+},
+
 _isScrolledToBottom() {
   const el = document.getElementById('messages');
   return el.scrollHeight - el.clientHeight - el.scrollTop < 150;
@@ -1184,11 +1249,11 @@ async _loadMediaToken() {
 // blank gap, with no error and no retry. Reloading fixed it, which is why this
 // looked random and unreproducible. Refreshed on a timer, on reconnect, and on
 // a failed image below.
-_renderSessionsList(sessions) {
-  const el = document.getElementById('sessions-list');
+_renderSessionsList(sessions, target = null, noneKey = 'settings.sessions_section.none') {
+  const el = target || document.getElementById('sessions-list');
   if (!el) return;
   if (!sessions.length) {
-    el.innerHTML = `<p class="muted-text">${this._escapeHtml(t('settings.sessions_section.none'))}</p>`;
+    el.innerHTML = `<p class="muted-text">${this._escapeHtml(t(noneKey))}</p>`;
     return;
   }
   const rel = (ms) => {

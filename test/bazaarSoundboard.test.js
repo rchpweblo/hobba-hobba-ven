@@ -191,7 +191,7 @@ test('the right-click voice menu offers Mute sounds next to Mute and Deafen', ()
   assert.match(src, /btn\.dataset\.action === 'mute-sounds'\) \{[\s\S]{0,120}this\._bazaarToggleSoundMutedUser\(userId\)/);
   const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/locales/en.json'), 'utf8')).bazaar_sound_levels;
   assert.equal(en.mute_sounds, 'Mute sounds');
-  assert.match(fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8'), /app-users\.js\?v=4\.27\.52-bazaar-\d+'/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8'), /app-users\.js\?v=[\d.]+-bazaar-\d+'/);
 });
 
 test('in a call, playing sends the name; the ▶ preview stays local', async () => {

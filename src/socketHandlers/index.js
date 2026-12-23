@@ -1,18 +1,23 @@
 'use strict';
 
 const crypto = require('crypto');
+const botAccounts = require('../botAccounts');
+const { pushReaders } = require('../pushReaders');
 const path   = require('path');
 const fs     = require('fs');
 const webpush = require('web-push');
 
-const { verifyTokenAsync, generateChannelCode, generateToken } = require('../auth');
+const { readStatus, dmChannelCodes } = require('./profileStatus');
+const { verifyTokenAsync, generateChannelCode, generateToken, sessionStands } = require('../auth');
+const { removeChannelMember } = require('../channelMemberRemoval');
 const { sendFcm, isFcmEnabled } = require('../fcm');
 const { DATA_DIR } = require('../paths');
 const HAVEN_VERSION = require('../../package.json').version;
 
-const { sanitizeText, sanitizeSoundName, utcStamp, isString, isInt, isValidUploadPath, sanitizeBorderTransform, parseBorderTransform, VALID_ROLE_PERMS, filterIdleOnline, maskSpoilers, toReplyContext } = require('./helpers');
+const { sanitizeText, sanitizeSoundName, utcStamp, isString, isInt, isValidUploadPath, sanitizeBorderTransform, parseBorderTransform, cleanHexColor, cleanProfileTheme, profileLinksFromRow, VALID_ROLE_PERMS, filterIdleOnline, maskSpoilers, toReplyContext } = require('./helpers');
 const { socketClientIp } = require('../clientIp');
 const automod = require('../automod');
+const { pushBody } = require('../pushBody');
 const { resolveSpotifyToYouTube, searchYouTube, fetchYouTubePlaylist, extractYouTubeVideoId, resolveMusicMetadata } = require('./musicResolver');
 const createPermissions = require('./permissions');
 const createChannelLists = require('./channelList');
@@ -70,7 +75,11 @@ const registerTags       = require('./tags');
 const registerChannelTypes = require('./channelTypes');
 const registerMemberDefaults = require('./memberDefaults');
 const registerGameActivity = require('./gameActivity');
+const registerAppActivity = require('./appActivity');
 const registerMessageHighlights = require('./messageHighlights');
+const registerBotInteractions = require('./botInteractions');
+const registerBotAccounts = require('./botAccounts');
+const registerNameColor = require('./nameColor');
 const registerModCases = require('./modCases');
 const registerPermExceptions = require('./permExceptions');
 const registerBazaarRoleExclude = require('./bazaarRoleExclude');
@@ -82,17 +91,26 @@ const registerBazaarSoundboard = require('./bazaarSoundboard'); // Bizarre Bazaa
 const registerBazaarDeafen = require('./bazaarDeafen'); // Bizarre Bazaar fork
 const registerBazaarBanners = require('./bazaarBanners');
 const modCases = require('../modCases');
-const { quietRecipients, pingedRecipients } = require('../pushMutes');
+const { quietRecipients, pingedRecipients, defaultQuietRecipients } = require('../pushMutes');
 const registerForumUnread = require('./forumUnread');
 const registerThreadReadState = require('./threadReadState');
 const registerForumVotes = require('./forumVotes');
+const registerCalendar = require('./calendar');
 const registerForumPictureVotes = require('./forumPictureVotes');
 const registerBadges = require('./badges');
 const registerMoveToThread = require('./moveToThread');
 const registerChannelAddAll = require('./channelAddAll');
+const registerChannelMerge = require('./channelMerge');
 const registerMessageNsfw = require('./messageNsfw');
 const registerBlockedNames = require('./blockedNames');
+const registerAuditStream = require('./auditStream');
+const { createAuditStream } = require('../auditStream');
+const registerMessageLog = require('./messageLog');
+const registerMessageStats = require('./messageStats');
+const { createMessageLog } = require('../messageLog');
+const { createAuditEvents } = require('../auditEvents');
 const createLiveAccess = require('./liveAccess');
+const { createMemberView } = require('../memberView');
 const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || 'admin').toLowerCase();
 
 // Some failures would repeat on every timer tick, connection or message.
@@ -144,9 +162,38 @@ function setupSocketHandlers(io, db, opts = {}) {
     parseRoleGate, roleGateAllows, getUserUploadMb, syncRoleGateMemberships
   } = createPermissions(db);
 
+  // Bot accounts that follow the audit log live (src/auditStream.js).
+  const auditStream = createAuditStream({ db, userHasPermission, onLost: checkBotAuditStream });
+  // And to the Events channel, when the admin picked one (src/auditEvents.js).
+  const auditEvents = createAuditEvents({ db, io, getUserHighestRole });
+  // And that hear of deleted and edited messages (src/messageLog.js).
+  const messageLog = createMessageLog({ db, userHasPermission, roleGateAllows, onLost: checkBotAuditStream });
+
+  // A bot with "Stream audit log events" on that no longer has View Audit
+  // Logs has the switch turned off at once and is dropped from both streams.
+  // Runs whenever someone's roles or permissions change, and when a stream
+  // finds the permission gone.
+  function checkBotAuditStream(userId) {
+    try {
+      const row = db.prepare('SELECT username, is_admin, bot_audit_stream FROM users WHERE id = ? AND is_bot = 1').get(userId);
+      if (!row || !row.bot_audit_stream || row.is_admin || userHasPermission(userId, 'view_audit_log')) return;
+      db.prepare('UPDATE users SET bot_audit_stream = 0 WHERE id = ?').run(userId);
+      const reason = 'Stream audit log events was turned off: this bot no longer has View Audit Log';
+      auditStream.dropUser(userId, reason);
+      messageLog.dropUser(userId, reason);
+      logAudit({ actor: null, action: 'bot_audit_stream_off', target_type: 'user', target_id: userId, target_name: row.username,
+        details: { reason: 'lost View Audit Log' } });
+      io.except('bot-sockets').emit('bots-changed');
+    } catch (err) {
+      console.warn('[bots] stream check failed:', err.message);
+    }
+  }
+
   const { getEnrichedChannels, getEnrichedChannelsAsync } = createChannelLists({
     db, userHasPermission, roleGateAllows, getUserEffectiveLevel
   });
+  // Who may see the people in a channel (#5931).
+  const memberView = createMemberView({ db, userHasPermission, roleGateAllows });
 
   // Required roles are membership (#5649): settle every gated channel once
   // at start-up, so an update or a migration leaves nobody half in.
@@ -221,7 +268,7 @@ function setupSocketHandlers(io, db, opts = {}) {
   // What a saved server setting sets off: live updates and follow-ups.
   const settingEffects = createSettingEffects({ io, automod, channelUsers, emitOnlineUsers, onReferrerPolicyChange, logAudit });
   // Live pushes to people whose roles or role permissions changed.
-  const roleRefresh = createRoleRefresh({ io, db, state, userHasPermission, getUserEffectiveLevel, getUserPermissions, getUserGlobalPermissions, getUserRoles, emitOnlineUsers, getEnrichedChannels });
+  const roleRefresh = createRoleRefresh({ io, db, state, userHasPermission, getUserEffectiveLevel, getUserPermissions, getUserGlobalPermissions, getUserRoles, emitOnlineUsers, getEnrichedChannels, onRolesChanged: checkBotAuditStream });
 
   // ── Voice relay (Large Server Setup) ─────────────────────
   // Off unless the admin turns it on. When its worker process goes away, the
@@ -474,9 +521,15 @@ function setupSocketHandlers(io, db, opts = {}) {
     return next;
   }
 
+  // Whether the track has run to its end by the server's own clock. The
+  // length comes from the person who queued it when they are here to give it,
+  // and a listener's own word counts only when nobody has.
   function isNaturalMusicFinish(current, reportedPositionSeconds, reportedDurationSeconds) {
     const syncState = getActiveMusicSyncState(current);
     if (!syncState) return false;
+    const known = Number.isFinite(syncState.durationSeconds) && syncState.durationSeconds > 0 ? syncState.durationSeconds : null;
+    const length = known || (Number.isFinite(reportedDurationSeconds) && reportedDurationSeconds > 0 ? Number(reportedDurationSeconds) : null);
+    if (!length || !(syncState.positionSeconds >= length - 5)) return false;
     const durationSeconds = Number.isFinite(reportedDurationSeconds) && reportedDurationSeconds > 0
       ? Number(reportedDurationSeconds)
       : (Number.isFinite(syncState.durationSeconds) ? syncState.durationSeconds : null);
@@ -509,6 +562,30 @@ function setupSocketHandlers(io, db, opts = {}) {
       WHERE cm.channel_id = ? AND b.user_id IS NULL
       ORDER BY COALESCE(u.display_name, u.username)
     `).all(channelId);
+  }
+
+  // That list as one person may see it: all of it, or only themselves when
+  // they may not see the channel's members (#5931). A DM always shows both.
+  function mentionableMembersFor(user, channel) {
+    const members = getMentionableChannelMembers(channel.id);
+    if (channel.is_dm || memberView.canViewChannelMembers(user, channel.id)) return members;
+    return members.filter(m => m.id === user.id);
+  }
+
+  // The list sent to everyone in the channel after it changed, each
+  // connection getting the list it may see.
+  function sendChannelMembers(channel) {
+    const room = io.of('/').adapter.rooms.get(`channel:${channel.code}`);
+    if (!room || !room.size) return;
+    const members = getMentionableChannelMembers(channel.id);
+    const full = [];
+    for (const sid of room) {
+      const s = io.of('/').sockets.get(sid);
+      if (!s || !s.user) continue;
+      if (channel.is_dm || memberView.canViewChannelMembers(s.user, channel.id)) full.push(sid);
+      else s.emit('channel-members', { channelCode: channel.code, members: members.filter(m => m.id === s.user.id) });
+    }
+    if (full.length) io.to(full).emit('channel-members', { channelCode: channel.code, members });
   }
 
   // ── broadcastChannelLists (debounced, shared timer) ─────
@@ -572,30 +649,47 @@ function setupSocketHandlers(io, db, opts = {}) {
   const _auditInsert = db.prepare(
     'INSERT INTO audit_log (actor_id, actor_username, action, target_type, target_id, target_name, details) VALUES (?, ?, ?, ?, ?, ?, ?)'
   );
+  // A member named on the log by their real username: the account's, or for
+  // one already deleted, the username the caller put in the details.
+  const _auditUsernameOf = db.prepare('SELECT username FROM users WHERE id = ?');
+  function auditUsername(userId, details) {
+    const row = _auditUsernameOf.get(userId);
+    if (row) return row.username;
+    return details && typeof details.username === 'string' ? details.username : null;
+  }
   function logAudit(entry) {
     try {
       if (!entry || typeof entry !== 'object') return;
       const actor = entry.actor || null;
       const actorId = actor && typeof actor.id === 'number' ? actor.id : null;
-      const actorUsername = actor ? (actor.displayName || actor.username || null) : null;
+      const actorUsername = actor ? (actor.username || actor.displayName || null) : null;
       const action = typeof entry.action === 'string' ? entry.action.slice(0, 60) : null;
       if (!action) return;
       const targetType = entry.target_type ? String(entry.target_type).slice(0, 32) : null;
       const targetId = Number.isInteger(entry.target_id) ? entry.target_id : null;
-      const targetName = entry.target_name ? String(entry.target_name).slice(0, 200) : null;
-      let details = null;
-      if (entry.details !== undefined && entry.details !== null) {
-        try { details = JSON.stringify(entry.details).slice(0, 4000); } catch { details = null; }
-      }
-      _auditInsert.run(actorId, actorUsername, action, targetType, targetId, targetName, details);
+      const targetName = (targetType === 'user' && targetId != null && auditUsername(targetId, entry.details))
+        || (entry.target_name ? String(entry.target_name).slice(0, 200) : null);
       // Kicks, mutes and bans also go on the member's moderation history.
+      // The record is made first so this row can carry its id: a bot keeping
+      // its own copy of the history matches a later revoke by it.
+      let caseId = null;
       if (targetType === 'user') {
         try {
-          modCases.fromAudit(db, { action, actorId, actorName: actorUsername, targetId, details: entry.details });
+          caseId = modCases.fromAudit(db, { action, actorId, actorName: actor ? (actor.displayName || actor.username || null) : null, targetId, details: entry.details });
         } catch (err) {
           console.warn('[mod-cases] history record failed:', err.message);
         }
       }
+      const d = entry.details;
+      const withCase = caseId != null && (d == null || (typeof d === 'object' && !Array.isArray(d)))
+        ? { ...d, caseId } : d;
+      let details = null;
+      if (withCase !== undefined && withCase !== null) {
+        try { details = JSON.stringify(withCase).slice(0, 4000); } catch { details = null; }
+      }
+      const info = _auditInsert.run(actorId, actorUsername, action, targetType, targetId, targetName, details);
+      auditStream.publish(Number(info.lastInsertRowid));
+      auditEvents.post(Number(info.lastInsertRowid));
     } catch (err) {
       console.warn('[audit] log failed:', err.message);
     }
@@ -773,6 +867,10 @@ function setupSocketHandlers(io, db, opts = {}) {
       : '';
     return platform ? `${browser} on ${platform}` : browser;
   }
+  const listUserSessions = (userId, currentId) => [...io.of('/').sockets.values()]
+    .filter(s2 => s2.user && s2.user.id === userId)
+    .map(s2 => ({ id: s2.id, current: s2.id === currentId, device: _describeUserAgent(s2.handshake?.headers?.['user-agent'] || ''), ip: socketClientIp(s2), since: s2.handshake?.issued || null }))
+    .sort((a, b) => (b.current - a.current) || ((a.since || 0) - (b.since || 0)));
 
   // ── emitOnlineUsers ─────────────────────────────────────
   // A DM room only got a fresh online list while somebody was looking at it,
@@ -781,11 +879,7 @@ function setupSocketHandlers(io, db, opts = {}) {
   // refreshes the user's DM rooms. A DM has two members, so each list is tiny.
   function emitDmPresence(userId) {
     try {
-      const rows = db.prepare(`
-        SELECT c.code FROM channels c
-        JOIN channel_members cm ON cm.channel_id = c.id
-        WHERE c.is_dm = 1 AND cm.user_id = ?
-      `).all(userId);
+      const rows = dmChannelCodes(db, userId);
       for (const r of rows) emitOnlineUsers(r.code);
     } catch { /* presence is best-effort; the next presence change refreshes these DMs */ }
   }
@@ -808,7 +902,7 @@ function setupSocketHandlers(io, db, opts = {}) {
   // about a third.
   const MEMBER_DEFAULTS = {
     highScore: 0, statusText: '', avatar: null, avatarShape: 'circle', border: null,
-    borderTransform: null, animateProfile: 'trigger', isGuest: false, role: null, activity: null, birthday: null,
+    borderTransform: null, animateProfile: 'trigger', isGuest: false, bot: false, role: null, activity: null, birthday: null,
   };
   function slimMember(u) {
     const out = {};
@@ -838,6 +932,7 @@ function setupSocketHandlers(io, db, opts = {}) {
   // The next update sends this socket the whole list for the channel.
   function resetPresenceSync(socket, code) {
     socket.presenceSynced?.delete(code);
+    socket.memberView?.delete(code);
   }
   // Deltas only make sense while the socket stays in the room: once it
   // leaves (or joins afresh) it has missed changes, so it starts over with
@@ -875,14 +970,14 @@ function setupSocketHandlers(io, db, opts = {}) {
       // reading every account on the server for each update (a two-person DM
       // included) was the cost that grew with the size of the server.
       const statusRows = db.prepare(`
-        SELECT u.id, u.status, u.status_text, u.avatar, u.avatar_shape, u.border, u.border_transform, u.animate_profile, u.is_guest,
+        SELECT u.id, u.status, u.status_text, u.avatar, u.avatar_shape, u.border, u.border_transform, u.animate_profile, u.is_guest, u.is_bot,
                CASE WHEN u.birthday_hidden = 0 THEN substr(u.birthday, 6) END as birthday
         FROM users u
         JOIN channel_members cm ON cm.user_id = u.id
         JOIN channels c ON c.id = cm.channel_id
         WHERE c.code = ?
       `).all(code);
-      statusRows.forEach(r => { statusMap[r.id] = { status: r.status || 'online', statusText: r.status_text || '', avatar: r.avatar || null, avatarShape: r.avatar_shape || 'circle', border: r.border || null, borderTransform: parseBorderTransform(r.border_transform), animateProfile: r.animate_profile || 'trigger', isGuest: !!r.is_guest, birthday: r.birthday || null }; });
+      statusRows.forEach(r => { statusMap[r.id] = { status: r.status || 'online', statusText: r.status_text || '', avatar: r.avatar || null, avatarShape: r.avatar_shape || 'circle', border: r.border || null, borderTransform: parseBorderTransform(r.border_transform), animateProfile: r.animate_profile || 'trigger', isGuest: !!r.is_guest, bot: !!r.is_bot, birthday: r.birthday || null }; });
     } catch { /* runs on every presence change; members then show default status and avatar */ }
 
     const channel = db.prepare('SELECT id, role_gate, is_dm FROM channels WHERE code = ?').get(code);
@@ -931,6 +1026,7 @@ function setupSocketHandlers(io, db, opts = {}) {
         borderTransform: statusMap[m.id]?.borderTransform || null,
         animateProfile: statusMap[m.id]?.animateProfile || 'trigger',
         isGuest: statusMap[m.id]?.isGuest || false,
+        bot: statusMap[m.id]?.bot || false,
         birthday: statusMap[m.id]?.birthday || null,
         role: roleOf(m.id),
         // null unless the user opted in; getPublicActivity applies their
@@ -952,6 +1048,7 @@ function setupSocketHandlers(io, db, opts = {}) {
             borderTransform: statusMap[s.user.id]?.borderTransform || s.user.borderTransform || null,
             animateProfile: statusMap[s.user.id]?.animateProfile || s.user.animate_profile || 'trigger',
             isGuest: statusMap[s.user.id]?.isGuest || !!s.user.isGuest,
+            bot: statusMap[s.user.id]?.bot || !!s.user.botAccount,
             birthday: statusMap[s.user.id]?.birthday || null,
             role: roleOf(s.user.id),
             activity: activity.getPublicActivity(s.user.id)
@@ -963,13 +1060,16 @@ function setupSocketHandlers(io, db, opts = {}) {
 
     users.sort(byPresence);
 
-    return { users, mode };
+    return { users, mode, channel };
   }
 
   function flushOnlineUsers(code) {
     const room = io.of('/').adapter.rooms.get(`channel:${code}`);
     if (!room || !room.size) { memberListLast.delete(code); return; }
-    const { users, mode } = buildOnlineUsers(code);
+    const { users, mode, channel } = buildOnlineUsers(code);
+    // Someone who may not see the channel's members gets a list of just
+    // themselves (#5931). A DM's two people always see each other.
+    const viewGated = !!channel && !channel.is_dm;
 
     // Everyone else sees an invisible member as offline, or not at all when
     // the list shows online members only. The member themselves sees the
@@ -1022,6 +1122,23 @@ function setupSocketHandlers(io, db, opts = {}) {
       const s = io.of('/').sockets.get(sid);
       if (!s || !s.user) continue;
       const viewer = s.user.id;
+      if (viewGated) {
+        const view = memberView.forSocket(s, code, channel.id);
+        if (!view.allowed) {
+          const me = byId.get(viewer);
+          const list = me ? [me] : [];
+          const json = mode + JSON.stringify(list);
+          if (view.sentOwn !== json) {
+            view.sentOwn = json;
+            if (s.presenceDeltas) s.emit('online-users', { channelCode: code, users: list.map(slim), visibilityMode: mode, slim: 1 });
+            else s.emit('online-users', { channelCode: code, users: list, visibilityMode: mode });
+          }
+          s.presenceSynced?.delete(code);
+          continue;
+        }
+        // Just let in: the whole list, not changes to one they never had.
+        if (view.flipped) s.presenceSynced?.delete(code);
+      }
       const selfHidden = own.has(viewer);
 
       if (!s.presenceDeltas || fresh || !s.presenceSynced?.has(code)) {
@@ -1306,12 +1423,17 @@ function setupSocketHandlers(io, db, opts = {}) {
       // onlyUserIds narrows a push to some members, such as the author of a
       // message someone just started a thread on.
       const only = Array.isArray(pushOpts.onlyUserIds) ? new Set(pushOpts.onlyUserIds) : null;
+      // A push carries the sender, the channel and the start of the message,
+      // so it goes only to people who could open the channel and read it. A
+      // membership row is not enough: a ban leaves it in place, and so does
+      // a required role the person does not hold.
+      const canRead = pushReaders(db, channelId, roleGateAllows);
       const subs = db.prepare(`
         SELECT ps.endpoint, ps.p256dh, ps.auth, ps.user_id, ps.scope
         FROM push_subscriptions ps
         JOIN channel_members cm ON cm.user_id = ps.user_id
         WHERE cm.channel_id = ? AND ps.user_id != ?
-      `).all(channelId, senderUserId).filter(s => !only || only.has(s.user_id));
+      `).all(channelId, senderUserId).filter(s => (!only || only.has(s.user_id)) && canRead(s.user_id));
 
       // 3.20.2 (#5399 follow-up): pull the per-user mute set for this
       // channel up front so we can skip both web-push AND FCM for anyone
@@ -1334,7 +1456,8 @@ function setupSocketHandlers(io, db, opts = {}) {
       // and a member you muted sends you none at all.
       let quietFor = new Set();
       try {
-        quietFor = quietRecipients(db, { channelId, senderUserId, messageContent });
+        quietFor = quietRecipients(db, { channelId, senderUserId, messageContent, replyToUserId: pushOpts.replyToUserId });
+        for (const id of defaultQuietRecipients(db, { channelId, replyToUserId: pushOpts.replyToUserId, messageContent: pushOpts.pingText != null ? pushOpts.pingText : messageContent })) quietFor.add(id);
       } catch (err) {
         // Pushes still go out, but muted people get them too, so say so.
         throttledWarn('push personal mute lookup failed', err);
@@ -1367,7 +1490,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       } catch { /* not JSON, use as-is */ }
 
       displayContent = maskSpoilers(displayContent);
-      const body = displayContent.length > 120 ? displayContent.slice(0, 117) + '...' : displayContent;
+      const body = pushBody(displayContent);
       const title = `${senderUsername} in #${channelName}`;
       const payload = JSON.stringify({
         title, body, channelCode,
@@ -1391,6 +1514,7 @@ function setupSocketHandlers(io, db, opts = {}) {
           WHERE cm.channel_id = ? AND cm.user_id != ?
         `).all(channelId, senderUserId)
           .filter(m => !only || only.has(m.user_id))
+          .filter(m => canRead(m.user_id))
           .filter(m => !activeUserIds.has(m.user_id))
           .filter(m => !mutedUserIds.has(m.user_id))
           .filter(m => !quietFor.has(m.user_id))
@@ -1398,12 +1522,12 @@ function setupSocketHandlers(io, db, opts = {}) {
 
         if (inactiveMembers.length) {
           const placeholders = inactiveMembers.map(() => '?').join(',');
-          const fcmRows = db.prepare(`SELECT token, user_id, scope FROM fcm_tokens WHERE user_id IN (${placeholders})`).all(...inactiveMembers);
+          const fcmRows = db.prepare(`SELECT token, user_id, scope, push_p256dh, push_auth FROM fcm_tokens WHERE user_id IN (${placeholders})`).all(...inactiveMembers);
           const fcmPinged = pingedAmong(fcmRows);
-          const tokens = fcmRows.filter(r => r.scope !== 'mentions' || fcmPinged.has(r.user_id)).map(r => r.token);
+          const devices = fcmRows.filter(r => r.scope !== 'mentions' || fcmPinged.has(r.user_id)).map(r => ({ token: r.token, p256dh: r.push_p256dh, auth: r.push_auth }));
 
-          if (tokens.length) {
-            sendFcm(tokens, title, body, { channelCode, tag: `haven-${channelCode}` })
+          if (devices.length) {
+            sendFcm(devices, title, body, { channelCode, tag: `haven-${channelCode}` })
               .then(res => {
                 if (res.failedTokens && res.failedTokens.length) {
                   const ph = res.failedTokens.map(() => '?').join(',');
@@ -1497,6 +1621,35 @@ function setupSocketHandlers(io, db, opts = {}) {
       }
       _recordWebhookDelivery(bot.id, 0, msg.slice(0, 200));
       console.error(`Webhook callback failed for bot ${bot.id} → ${bot.callback_url}: ${msg}`);
+    }
+  }
+
+  // A click or pick on one bot's own buttons goes to that bot alone, and the
+  // person waits on the answer, so there is one try and the result comes back.
+  // So does the bot's reply, which may open a form (socketHandlers/botInteractions.js).
+  async function deliverBotInteraction(bot, body) {
+    if (!bot.callback_url || !isSafeCallbackUrl(bot.callback_url)) return { ok: false };
+    const payload = JSON.stringify({ event: 'interaction', timestamp: new Date().toISOString(), ...body });
+    const headers = {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Haven-Webhook/1.1',
+      'X-Haven-Event': 'interaction'
+    };
+    if (bot.callback_secret) {
+      headers['X-Haven-Signature'] =
+        'sha256=' + crypto.createHmac('sha256', bot.callback_secret).update(payload).digest('hex');
+    }
+    try {
+      const resp = await postWebhookCallback(bot.callback_url, payload, headers, {
+        allowPrivateCallbacks: ALLOW_PRIVATE_CALLBACKS,
+        timeoutMs: 5000,
+        maxBody: 128 * 1024
+      });
+      _recordWebhookDelivery(bot.id, resp.status, resp.ok ? null : `HTTP ${resp.status}`);
+      return { ok: resp.ok, body: resp.body };
+    } catch (err) {
+      _recordWebhookDelivery(bot.id, 0, ((err && err.message) || String(err)).slice(0, 200));
+      return { ok: false };
     }
   }
 
@@ -2068,7 +2221,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       // This client merges member-list deltas (online-users-delta).
       socket.presenceDeltas = socket.handshake.auth?.presenceDeltas === 1;
 
-      const user = await verifyTokenAsync(token);
+      const user = await verifyTokenAsync(token, { allowBanned: true });
       if (!user) return next(new Error('Invalid token'));
 
       const asyncAccountReads = db.async.kind !== 'sqlite';
@@ -2081,10 +2234,16 @@ function setupSocketHandlers(io, db, opts = {}) {
 
       try {
         // created_at feeds the automod new-account link gate (v3.42.0).
-        let uRow = accountDb.prepare('SELECT display_name, is_admin, username, avatar, avatar_shape, border, border_transform, animate_profile, password_version, is_guest, created_at, oidc_subject, e2e_passphrase, birthday, birthday_set_at, birthday_hide_year, birthday_hidden, bio FROM users WHERE id = ?').get(user.id);
+        let uRow = accountDb.prepare('SELECT display_name, is_admin, username, avatar, avatar_shape, border, border_transform, animate_profile, password_version, is_guest, is_bot, created_at, oidc_subject, e2e_passphrase, birthday, birthday_set_at, birthday_hide_year, birthday_hidden, bio, banner_color, avatar_color, banner, profile_theme_top, profile_theme_bottom, profile_links FROM users WHERE id = ?').get(user.id);
         if (asyncAccountReads) uRow = await uRow;
-        if (!uRow || uRow.username !== user.username) {
+        // A bot keeps its token through a rename (src/botAccounts.js), so
+        // its name is read from the account rather than the token.
+        if (!uRow || (!uRow.is_bot && uRow.username !== user.username)) {
           return next(new Error('Session expired'));
+        }
+        if (uRow.is_bot) {
+          socket.user.username = uRow.username;
+          socket.user.botAccount = true;
         }
         const dbPwv = uRow.password_version || 1;
         const tokenPwv = user.pwv || 1;
@@ -2104,6 +2263,11 @@ function setupSocketHandlers(io, db, opts = {}) {
         socket.user.birthdayHideYear = uRow.birthday_hide_year !== 0;
         socket.user.birthdayHidden = uRow.birthday_hidden !== 0;
         socket.user.bio = uRow.bio || '';
+        socket.user.bannerColor = cleanHexColor(uRow.banner_color);
+        socket.user.avatarColor = uRow.avatar ? cleanHexColor(uRow.avatar_color) : null;
+        socket.user.banner = isValidUploadPath(uRow.banner) ? uRow.banner : null;
+        socket.user.profileTheme = cleanProfileTheme(uRow.profile_theme_top, uRow.profile_theme_bottom);
+        socket.user.profileLinks = profileLinksFromRow(uRow.profile_links);
         // (#12) The client needs this to ask for the right secret: an SSO
         // account unlocks E2E with its encryption passphrase, not a password.
         socket.user.isSso = !!uRow.oidc_subject;
@@ -2112,7 +2276,7 @@ function setupSocketHandlers(io, db, opts = {}) {
 
         let anyAdmin = accountDb.prepare('SELECT id FROM users WHERE is_admin = 1 LIMIT 1').get();
         if (asyncAccountReads) anyAdmin = await anyAdmin;
-        if (!anyAdmin && uRow.username.toLowerCase() === ADMIN_USERNAME && !uRow.is_admin) {
+        if (!anyAdmin && !uRow.is_bot && uRow.username.toLowerCase() === ADMIN_USERNAME && !uRow.is_admin) {
           if (db.async.kind !== 'sqlite') throw new Error('PostgreSQL admin bootstrap is not migrated yet');
           uRow.is_admin = require('../adminBootstrap')(db, user.id, ADMIN_USERNAME);
         }
@@ -2125,7 +2289,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       }
 
       try {
-        const statusRow = db.prepare('SELECT status, status_text FROM users WHERE id = ?').get(user.id);
+        const statusRow = readStatus(db, user.id);
         if (statusRow) {
           const dbStatus = statusRow.status || 'online';
           if (dbStatus === 'away') {
@@ -2258,24 +2422,7 @@ function setupSocketHandlers(io, db, opts = {}) {
     // this is exactly what it says: sockets attached right now. A token with no
     // tab open does not appear here, which is why the list is paired with a
     // revoke that invalidates every token rather than individual rows.
-    socket.on('get-sessions', () => {
-      const mine = [];
-      for (const [, s2] of io.of('/').sockets) {
-        if (!s2.user || s2.user.id !== socket.user.id) continue;
-        const ua = (s2.handshake?.headers?.['user-agent']) || '';
-        mine.push({
-          id: s2.id,
-          current: s2.id === socket.id,
-          device: _describeUserAgent(ua),
-          ip: socketClientIp(s2),
-          since: s2.handshake?.issued || null
-        });
-      }
-      // Current session first, then oldest to newest so a new arrival appears
-      // at the bottom where it is easy to spot.
-      mine.sort((a, b) => (b.current - a.current) || ((a.since || 0) - (b.since || 0)));
-      socket.emit('sessions-list', { sessions: mine });
-    });
+    socket.on('get-sessions', () => socket.emit('sessions-list', { sessions: listUserSessions(socket.user.id, socket.id) }));
 
     // (#5505) Admins get their own room so server-health warnings can reach
     // them without walking every socket. An admin joining mid-problem is told
@@ -2296,6 +2443,10 @@ function setupSocketHandlers(io, db, opts = {}) {
     socket.on('visibility-change', (data) => {
       if (data && typeof data.visible === 'boolean') socket.hasFocus = data.visible;
     });
+    // Whether this device notifies the author of a message it replies to.
+    socket.on('reply-ping', (data) => {
+      if (data && typeof data.on === 'boolean') socket.replyPing = data.on;
+    });
 
     // Push authoritative session info
     // (#5394) Include server-stored nicknames so they sync across devices.
@@ -2308,6 +2459,9 @@ function setupSocketHandlers(io, db, opts = {}) {
     socket.emit('session-info', {
       id: socket.user.id, username: socket.user.username,
       isAdmin: socket.user.isAdmin,
+      // Opens the Bots page in Admin settings to a bot's Bot Creators.
+      botCreator: botAccounts.isBotCreator(db, socket.user.id),
+      botAccount: !!socket.user.botAccount,
       isSso: !!socket.user.isSso,
       e2ePassphrase: !!socket.user.e2ePassphrase,
       displayName: socket.user.displayName,
@@ -2326,6 +2480,13 @@ function setupSocketHandlers(io, db, opts = {}) {
       // Their own bio, the full birthday, its privacy and when it was set,
       // for Edit Profile.
       bio: socket.user.bio || '',
+      // The banner color they picked; null means it follows their avatar,
+      // whose color comes along so Edit Profile can preview it.
+      bannerColor: socket.user.bannerColor || null,
+      avatarColor: socket.user.avatarColor || null,
+      banner: socket.user.banner || null,
+      profileTheme: socket.user.profileTheme || null,
+      profileLinks: socket.user.profileLinks || [],
       birthday: socket.user.birthday || null,
       birthdaySetAt: socket.user.birthdaySetAt || null,
       birthdayHideYear: socket.user.birthdayHideYear !== false,
@@ -2335,7 +2496,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       // official mode on, and what the server supports, for clients that talk
       // to servers of different versions.
       officialMode: highlights.officialMode(db, socket.user.id),
-      features: highlights.FEATURES,
+      features: [...highlights.FEATURES, 'member_sessions', 'dm_storage', 'unicode_emoji_names'],
       // Bizarre Bazaar fork: new accounts start with the message buttons on the right.
       bazaarNewAccount: require('../bazaarComposerSide').isNewAccount(db, socket.user.id)
     });
@@ -2388,6 +2549,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       nativeSignalGlobal: { max: 12000, windowMs: 10000 },
       screenLifecycle: { max: 12, windowMs: 10000 },
       screenRecovery: { max: 12, windowMs: 10000 },
+      linkState: { max: 57, windowMs: 10000 },
       // Search is far heavier than the typing/presence traffic the event
       // bucket was sized for (FTS MATCH + count(*) + joins across every
       // channel you're in), so it gets its own tighter per-account cap on
@@ -2412,6 +2574,8 @@ function setupSocketHandlers(io, db, opts = {}) {
       // a ceiling of its own.
       voiceSpeaking: { max: 100, windowMs: 10000 },
       webcamLifecycle: { max: 20, windowMs: 10000 },
+      // Each click on a bot's button is a request to the bot's own server.
+      botInteraction: { max: 10, windowMs: 10000 },
     };
 
     function floodCheck(bucket, scope = '') {
@@ -2469,6 +2633,10 @@ function setupSocketHandlers(io, db, opts = {}) {
 
     socket.use((packet, next) => {
       const eventName = packet[0];
+      // Sessions ended elsewhere (a new password, signed out everywhere, a
+      // ban) stop here at once; the connection itself closes a moment later.
+      if (!socket.user.isBot && !sessionStands(socket.user)
+          && !(eventName === 'store-encrypted-key' && socket.keyBackupUntil > Date.now())) return;
       const acknowledgeFlood = error => {
         const callback = packet[packet.length - 1];
         if (typeof callback === 'function') callback({ ok: false, error });
@@ -2487,8 +2655,12 @@ function setupSocketHandlers(io, db, opts = {}) {
         if (floodCheck('screenLifecycle')) return acknowledgeFlood('rate_limited');
         return next();
       }
-      if (eventName === 'request-screen-renegotiate') {
+      if (eventName === 'request-screen-renegotiate' || eventName === 'request-video-keyframe') {
         if (floodCheck('screenRecovery')) return;
+        return next();
+      }
+      if (eventName === 'voice-link-state') {
+        if (floodCheck('linkState')) return;
         return next();
       }
       if (FLOOD_EXEMPT.has(eventName)) return next();
@@ -2536,6 +2708,9 @@ function setupSocketHandlers(io, db, opts = {}) {
       }
       if (!verdict || verdict.ok) return false;
 
+      // Says which kind of text was refused, so the app can give back a
+      // message or forum post that was just sent instead of losing it.
+      socket.emit('automod-refused', { surface: opts.surface || 'message' });
       socket.emit('error-msg', verdict.message);
 
       let outcome = { count: 0, action: 'none' };
@@ -2553,7 +2728,6 @@ function setupSocketHandlers(io, db, opts = {}) {
       });
 
       applyAutomodEscalation(outcome, verdict);
-      mirrorAutomodToLogChannel(verdict, outcome);
       return true;
     }
 
@@ -2649,34 +2823,6 @@ function setupSocketHandlers(io, db, opts = {}) {
       }
     }
 
-    // Optional mirror into a moderator channel so staff see automod activity
-    // without having to open the admin panel.
-    function mirrorAutomodToLogChannel(verdict, outcome) {
-      const code = (automod.settings().automod_log_channel || '').trim();
-      if (!code) return;
-      try {
-        const ch = db.prepare('SELECT id FROM channels WHERE code = ?').get(code);
-        if (!ch) return;
-        const summary = `🛡️ Blocked ${verdict.rule} from **${socket.user.displayName}**` +
-          (verdict.host ? `: \`${verdict.host}\`` : '') +
-          // Blocks that are not strikes (an older account's link) say so.
-          (outcome.count
-            ? ` (strike ${outcome.count}${outcome.action !== 'none' && outcome.action !== 'warn' ? `, ${outcome.action}` : ''})`
-            : ' (not counted as a strike)');
-        const result = db.prepare(
-          'INSERT INTO messages (channel_id, user_id, content) VALUES (?, NULL, ?)'
-        ).run(ch.id, summary);
-        io.to(`channel:${code}`).emit('new-message', {
-          channelCode: code,
-          message: {
-            id: result.lastInsertRowid, content: summary, created_at: new Date().toISOString(),
-            username: 'Auto-Mod', user_id: 0, reply_to: null, replyContext: null,
-            reactions: [], edited_at: null, system: true
-          }
-        });
-      } catch (err) { console.error('automod log mirror failed:', err); }
-    }
-
     // ── Slash command processor (per-socket) ──────────────
     function processSlashCommand(cmd, arg, username, channelId, channelCode) {
       const commands = {
@@ -2711,7 +2857,7 @@ function setupSocketHandlers(io, db, opts = {}) {
         hug:       () => arg ? ({ content: `🤗 ${username} hugs ${arg}` }) : null,
         wave:      () => ({ content: `👋 ${username} waves${arg ? ' ' + arg : ''}` }),
       };
-      const handler = commands[cmd];
+      const handler = Object.hasOwn(commands, cmd) ? commands[cmd] : null;
       if (handler) return handler();
 
       // Check for bot-registered slash commands
@@ -2780,7 +2926,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       liveAccess,
       broadcastStreamInfo, touchVoiceActivity, rotateChannelCode, rotatePrivateCodesAfterRemoval,
       // Push / webhooks
-      sendPushNotifications, fireWebhookCallbacks, fireWebhookEvent, dmCalls,
+      sendPushNotifications, fireWebhookCallbacks, fireWebhookEvent, deliverBotInteraction, dmCalls,
       // Ferry (Discord bridge)
       ferry, ferryLinksFor, parseFerryTarget, ferryRelay, ferryRelayReply, ferryReactionChanged,
       // Slash commands
@@ -2800,7 +2946,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       // Transfer admin mutex
       transferAdminRef,
       // Audit log
-      logAudit, revokeBotVoiceAccess,
+      logAudit, revokeBotVoiceAccess, auditStream, messageLog,
       // Auto-moderation (v3.42.0)
       automod,
       enforceAutomod,
@@ -2809,9 +2955,9 @@ function setupSocketHandlers(io, db, opts = {}) {
       onReferrerPolicyChange,
       settingEffects, roleRefresh,
       // Per-member upload storage totals (#5521)
-      getUploadUsage, botAudioManager,
+      getUploadUsage, botAudioManager, listUserSessions,
       // Ban-filtered channel roster used by @mention autocomplete
-      getMentionableChannelMembers,
+      getMentionableChannelMembers, mentionableMembersFor, sendChannelMembers, memberView,
       // IP-ban cache invalidator (server.js HTTP-side cache)
       invalidateIpBanCache,
       // Constants
@@ -2845,17 +2991,26 @@ function setupSocketHandlers(io, db, opts = {}) {
     registerChannelTypes(socket, ctx);
     registerMemberDefaults(socket, ctx);
     registerGameActivity(socket, ctx);
+    registerAppActivity(socket, ctx);
     registerMessageHighlights(socket, ctx);
+    registerBotInteractions(socket, ctx);
+    registerBotAccounts(socket, ctx);
+    registerNameColor(socket, ctx);
     registerModCases(socket, ctx);
     registerForumUnread(socket, ctx);
     registerThreadReadState(socket, ctx);
     registerForumVotes(socket, ctx);
+    registerCalendar(socket, ctx);
     registerForumPictureVotes(socket, ctx);
     registerBadges(socket, ctx);
     registerMoveToThread(socket, ctx);
     registerChannelAddAll(socket, ctx);
+    registerChannelMerge(socket, ctx);
     registerMessageNsfw(socket, ctx);
     registerBlockedNames(socket, ctx);
+    registerAuditStream(socket, ctx);
+    registerMessageLog(socket, ctx);
+    registerMessageStats(socket, ctx);
 
     // ── Disconnect handler ────────────────────────────────
     // Socket.IO hands us why the socket went away, and throwing that away made
@@ -2997,9 +3152,18 @@ function setupSocketHandlers(io, db, opts = {}) {
   // Bizarre Bazaar fork: Game Servers' status checks (src/bazaarGameServers.js).
   require('../bazaarGameServers').attach({ io, db });
 
+  // A kick from an HTTP route does what one in the app does.
+  function kickFromChannel(channelId, userId, reason) {
+    const channel = db.prepare('SELECT id, code, name FROM channels WHERE id = ?').get(channelId);
+    if (!channel) return;
+    for (const s of liveAccess.socketsOf(userId)) s.emit('kicked', { channelCode: channel.code, reason });
+    removeChannelMember({ io, db, state, getEnrichedChannels, emitOnlineUsers, liveAccess }, channel, userId, { reason: 'You were kicked from this channel', toast: false });
+    rotatePrivateCodesAfterRemoval(channel.id);
+  }
+
   // Handed back so server.js can mount the account-linking HTTP routes against
   // the same engine instance the socket layer is using.
-  return { activity, state, userHasPermission, getUserEffectiveLevel, rotatePrivateCodesAfterRemoval, broadcastChannelLists, syncRoleGateMemberships, settingEffects, logAudit, roleGateAllows, refreshRoleHolders: roleRefresh.refreshRoleHolders, sendPushNotifications };
+  return { kickFromChannel, activity, state, userHasPermission, getUserEffectiveLevel, rotatePrivateCodesAfterRemoval, broadcastChannelLists, syncRoleGateMemberships, settingEffects, logAudit, roleGateAllows, refreshRoleHolders: roleRefresh.refreshRoleHolders, sendPushNotifications, messageLog };
 }
 
 module.exports = { setupSocketHandlers, sanitizeText, sanitizeSoundName, sanitizeBorderTransform, toReplyContext };

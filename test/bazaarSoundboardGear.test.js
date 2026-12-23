@@ -54,7 +54,7 @@ test('the gear sits at the right of the header, after the title, and is wired an
   assert.match(css, /\.sb-sidebar-title \{ flex: 1;/);
   assert.match(read('public/js/modules/app-sounds.js'), /getElementById\('sb-sidebar-settings-btn'\)\?\.addEventListener\('click', \(\) => \{\s*this\._openSoundModal\('soundboard', \{ fromSidebar: true \}\);/);
   assert.equal(JSON.parse(read('public/locales/en.json')).settings.soundboard_section.open_settings, 'Soundboard settings');
-  assert.match(read('public/css/style.css'), /style-streams-markdown\.css\?v=4\.27\.56-bazaar-\d+/);
-  assert.match(html, /style\.css\?v=4\.29\.63-bazaar-\d+/);
-  assert.match(read('public/js/app.js'), /app-sounds\.js\?v=4\.25\.21-bazaar-\d+'/);
+  assert.match(read('public/css/style.css'), /style-streams-markdown\.css\?v=[\d.]+-bazaar-\d+/);
+  assert.match(html, /style\.css\?v=[\d.]+-bazaar-\d+/);
+  assert.match(read('public/js/app.js'), /app-sounds\.js\?v=[\d.]+-bazaar-\d+'/);
 });

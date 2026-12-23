@@ -8,6 +8,12 @@ function utcStamp(s) {
   return s.replace(' ', 'T') + 'Z';
 }
 
+// PiP DMs can edit or delete in a different channel from the one the socket has open.
+function editChannelCode(raw, currentChannel) {
+  const code = typeof raw === 'string' ? raw.trim() : '';
+  return /^[a-f0-9]{8}$/i.test(code) ? code : currentChannel;
+}
+
 // ── Input validation helpers ────────────────────────────
 function isString(v, min = 0, max = Infinity) {
   return typeof v === 'string' && v.length >= min && v.length <= max;
@@ -20,8 +26,21 @@ function isInt(v) {
 // ── Server-side HTML sanitization (strip dangerous tags/attrs) ──
 // Belt-and-suspenders: client escapes HTML, but server strips anything that
 // could be rendered as executable HTML in case of client-side bugs.
+// Repeats until nothing more comes out: taking a piece away can join what was
+// around it into another. Callers check the text they get back from here, so
+// nothing may still change when it is cleaned again. Text that keeps
+// unfolding was built to, and comes back empty.
+const SANITIZE_PASSES = 8;
 function sanitizeText(str) {
-  if (typeof str !== 'string') return '';
+  let text = typeof str === 'string' ? str : '';
+  for (let i = 0; i < SANITIZE_PASSES; i++) {
+    const cleaned = sanitizeOnce(text);
+    if (cleaned === text) return text;
+    text = cleaned;
+  }
+  return '';
+}
+function sanitizeOnce(str) {
   // Strip dangerous HTML tags/attributes as defense-in-depth.
   // Do NOT entity-encode here; the client handles its own escaping when
   // rendering via _escapeHtml(). Entity-encoding on the server would cause
@@ -109,6 +128,14 @@ function normalizeDisplayName(raw) {
   return { value };
 }
 
+// A P-256 public key as the browser exports it: each half is exactly 32
+// bytes, 43 characters of base64url.
+const KEY_HALF = /^[A-Za-z0-9_-]{43}$/;
+function isP256Key(jwk) {
+  return !!jwk && typeof jwk === 'object' && jwk.kty === 'EC' && jwk.crv === 'P-256'
+    && typeof jwk.x === 'string' && KEY_HALF.test(jwk.x) && typeof jwk.y === 'string' && KEY_HALF.test(jwk.y);
+}
+
 // ── Border fit (op log) sanitization ──
 // The pfp-overlay editor produces an ordered list of fraction-based ops that
 // get rendered as inline CSS on every viewer's client. This is the trust gate:
@@ -176,6 +203,45 @@ function parseBorderTransform(str) {
   }
 }
 
+// Profile colors (the banner color a member picks, the one their avatar
+// gives) are drawn into style attributes on everyone's screen, so only an
+// exact #rrggbb is ever kept: no names, no rgb(), nothing a ; or ) can ride
+// in on. Anything else comes back null.
+function cleanHexColor(value) {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
+}
+
+// A profile theme from its two stored colors: both exact, or no theme at all.
+function cleanProfileTheme(top, bottom) {
+  const t = cleanHexColor(top), b = cleanHexColor(bottom);
+  return t && b ? { top: t, bottom: b } : null;
+}
+const PROFILE_LINKS_MAX = 5, PROFILE_LINK_LABEL_MAX = 32, PROFILE_LINK_URL_MAX = 300;
+function cleanProfileLink(link) {
+  if (!link || typeof link.label !== 'string' || typeof link.url !== 'string') return null;
+  const label = link.label.trim(), raw = link.url.trim();
+  if (!label || label.length > PROFILE_LINK_LABEL_MAX || /[\p{Cc}‪-‮⁦-⁩]/u.test(label)) return null;
+  if (!/^https:\/\//i.test(raw) || raw.length > PROFILE_LINK_URL_MAX || /[\s\p{Cc}]/u.test(raw)) return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && u.hostname && !u.username && !u.password && u.href.length <= PROFILE_LINK_URL_MAX ? { label, url: u.href } : null;
+  } catch {
+    return null;
+  }
+}
+function cleanProfileLinks(list) {
+  const links = Array.isArray(list) && list.length <= PROFILE_LINKS_MAX ? list.map(cleanProfileLink) : null;
+  return links && links.every(Boolean) ? links : null;
+}
+function profileLinksFromRow(json) {
+  try {
+    const list = JSON.parse(json || '[]');
+    return Array.isArray(list) ? list.slice(0, PROFILE_LINKS_MAX).map(cleanProfileLink).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
 // All recognized role permissions. Any permission sent by a client that is not here is silently rejected.
 const VALID_ROLE_PERMS = [
   'edit_own_messages', 'delete_own_messages', 'delete_message', 'delete_lower_messages',
@@ -183,7 +249,7 @@ const VALID_ROLE_PERMS = [
   'rename_channel', 'rename_sub_channel', 'set_channel_topic', 'manage_sub_channels',
   'manage_channel_settings',
   'create_channel', 'create_temp_channel', 'invite_users',
-  'upload_files', 'use_voice', 'use_tts', 'send_self_destruct', 'manage_webhooks', 'mention_everyone', 'view_history',
+  'upload_files', 'use_voice', 'use_tts', 'send_self_destruct', 'manage_webhooks', 'manage_bots', 'mention_everyone', 'view_history',
   'use_ferry',
   'view_all_members', 'view_all_channels', 'view_channel_members', 'manage_emojis', 'manage_stickers', 'manage_soundboard', 'manage_music_queue',
   'manage_tags', 'manage_badges',
@@ -276,16 +342,27 @@ function stripRoleMentions(content, roleNames) {
 // With `ignoreMessagesAfter` (a message id), only messages older than that
 // one keep a file: a link pasted after a self destructing message cannot keep
 // its file alive, but a file the sender had already shared in the open stays.
-function releasableUploads(db, relPaths, ownerIds, { ignoreMessagesAfter = null } = {}) {
+// With `anyOwner`, for the server's own cleanup of messages it has already
+// deleted, whose authors may be several people: the file must still be a
+// recorded attachment that nothing else points at, or a file from before
+// uploads were recorded that nothing points at; it need not be the caller's.
+function releasableUploads(db, relPaths, ownerIds, { ignoreMessagesAfter = null, anyOwner = false } = {}) {
   const owners = new Set((ownerIds || []).filter(id => Number.isInteger(id)));
-  if (!owners.size) return [];
+  // A message with no author (one Ferry carried from Discord) may take the
+  // files recorded with no owner: the copies Ferry made of that message's
+  // Discord files.
+  const authorless = (ownerIds || []).some(id => id === null);
+  if (!owners.size && !authorless && !anyOwner) return [];
   const ownership = db.prepare('SELECT user_id, scope FROM upload_ownership WHERE rel_path = ?');
   const before = Number.isInteger(ignoreMessagesAfter) ? ignoreMessagesAfter : Number.MAX_SAFE_INTEGER;
   // A protected message keeps its files whenever it was posted.
   const inMessages = db.prepare('SELECT 1 FROM messages WHERE instr(content, ?) > 0 AND (id < ? OR is_archived = 1) LIMIT 1');
+  // An encrypted message names its files beside its text (#5699).
+  const inEncrypted = db.prepare('SELECT 1 FROM messages WHERE e2e_files IS NOT NULL AND instr(e2e_files, ?) > 0 AND (id < ? OR is_archived = 1) LIMIT 1');
   const inProfiles = db.prepare(`
     SELECT 1 WHERE
-         EXISTS(SELECT 1 FROM users WHERE instr(COALESCE(avatar, ''), @p) > 0 OR instr(COALESCE(border, ''), @p) > 0)
+         EXISTS(SELECT 1 FROM users WHERE instr(COALESCE(avatar, ''), @p) > 0 OR instr(COALESCE(border, ''), @p) > 0
+                                       OR instr(COALESCE(banner, ''), @p) > 0)
       OR EXISTS(SELECT 1 FROM user_personas WHERE instr(COALESCE(avatar, ''), @p) > 0)
       OR EXISTS(SELECT 1 FROM webhooks WHERE instr(COALESCE(avatar_url, ''), @p) > 0)
       OR EXISTS(SELECT 1 FROM roles WHERE instr(COALESCE(icon, ''), @p) > 0)
@@ -299,10 +376,12 @@ function releasableUploads(db, relPaths, ownerIds, { ignoreMessagesAfter = null 
   for (const relPath of new Set(relPaths || [])) {
     if (typeof relPath !== 'string' || !relPath || out.length >= 200) continue;
     const own = ownership.get(relPath);
-    if (!own || !owners.has(own.user_id) || (own.scope !== 'channel' && own.scope !== 'dm')) continue;
+    if (own ? (own.scope !== 'channel' && own.scope !== 'dm') : !anyOwner) continue;
+    if (!anyOwner && (own.user_id === null ? !authorless : !owners.has(own.user_id))) continue;
     const ref = '/uploads/' + relPath;
     try {
       if (inMessages.get(ref, before)) continue;
+      if (inEncrypted.get(JSON.stringify(relPath), before)) continue;
       if (inProfiles.get({ p: ref, f: relPath })) continue;
     } catch { continue; }
     out.push(relPath);
@@ -344,8 +423,9 @@ function roleMenuContent(title, entries) {
   return [title ? `🎭 ${title}` : '🎭 Pick your roles', ...entries.map(e => `${e.emoji}  ${e.name}`)].join('\n');
 }
 module.exports = {
-  utcStamp, isString, isInt, sanitizeText, sanitizeSoundName, isValidUploadPath, normalizeDisplayName,
-  sanitizeBorderTransform, parseBorderTransform, VALID_ROLE_PERMS, ADMIN_ONLY_PERMS, CHANNEL_NAME_RE, roleMenuContent,
+  editChannelCode,
+  utcStamp, isString, isInt, sanitizeText, sanitizeSoundName, isValidUploadPath, normalizeDisplayName, isP256Key,
+  sanitizeBorderTransform, parseBorderTransform, cleanHexColor, cleanProfileTheme, cleanProfileLinks, profileLinksFromRow, VALID_ROLE_PERMS, ADMIN_ONLY_PERMS, CHANNEL_NAME_RE, roleMenuContent,
   normalizeWordGroups, validEscalation, filterIdleOnline,
   replyAuthorUsername, toReplyContext, stripRoleMentions, releasableUploads, maskSpoilers,
   NEW_DMS_PER_HOUR,

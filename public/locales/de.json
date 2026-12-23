@@ -506,6 +506,14 @@
     "pinned_by": "Angeheftet von {{user}}"
   },
   "voice": {
+    "link_down": "Keine Verbindung zu {{name}}. Sprache und Bildschirmfreigabe zwischen euch funktionieren eventuell nicht.",
+    "link_details": "Details",
+    "link_local": "Deine App konnte keine direkte Verbindung zu dieser Person aufbauen.",
+    "link_remote": "{{name}} meldet, dass keine Verbindung zu dir möglich ist.",
+    "link_state": "Verbindung: {{connection}}, ICE: {{ice}}, Signalisierung: {{signaling}}",
+    "link_routes": "Gefundene Netzwerkwege. Deine: {{mine}}. Gegenseite: {{theirs}}.",
+    "link_hint_no_turn": "Auf diesem Server ist kein Relay-Server (TURN) eingerichtet. Bitte eine Serveradministration, einen unter Einstellungen → Sprachchat und Verbindung hinzuzufügen.",
+    "link_hint_turn": "Ein Relay-Server (TURN) ist eingerichtet, die Verbindung ist trotzdem fehlgeschlagen. Bitte eine Serveradministration, ihn unter Einstellungen → Sprachchat und Verbindung zu testen. Auch eine strenge Firewall oder ein VPN auf einer Seite kann die Ursache sein.",
     "requesting_stream": "Stream wird angefordert…",
     "join": "🎤 Sprachchat beitreten",
     "join_ctx": "Sprachchat beitreten",
@@ -2415,8 +2423,6 @@
     },
     "embed_display": {
       "title": "Linkvorschauen",
-      "off": "Aus",
-      "off_hint": "Aus – alle Linkvorschauen ausblenden",
       "small": "Klein",
       "small_hint": "Klein – kompakte Karte mit kleinen Medien",
       "medium": "Mittel",
@@ -3560,6 +3566,7 @@
     "all_emojis_title": "Alle Emojis",
     "customize_quick_title": "Schnellreaktionen anpassen",
     "customize_quick_hint": "Auf ein Feld klicken, dann ein Emoji auswählen, um es zu ersetzen.",
+    "customize_quick_reset": "Auf automatisch zurücksetzen",
     "skin_tone": "Hautton",
     "skin_tones": {
       "default": "Standard",
@@ -4075,7 +4082,8 @@
   "notifications_runtime": {
     "title": "{{sender}} in {{channel}}",
     "burn_message": "🔥 Nachricht mit Selbstzerstörung gesendet",
-    "sent_message": "Nachricht gesendet"
+    "sent_message": "Nachricht gesendet",
+    "more_rows": "+{{count}} weitere Zeilen"
   },
   "activities_registry": {
     "flappy": "Weiche Containern aus und knacke den Highscore!",

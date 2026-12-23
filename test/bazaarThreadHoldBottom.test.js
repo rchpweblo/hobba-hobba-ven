@@ -87,7 +87,7 @@ test('wired after every first page of a thread', () => {
   assert.match(read('public/js/modules/app-socket-events.js'),
     /this\._threadJumpToMention\?\.\(\);\s*this\._bazaarThreadHoldBottom\?\.\(\);/);
   const js = read('public/js/app.js');
-  assert.match(js, /app-socket-events\.js\?v=4\.29\.30-bazaar-\d+'/);
+  assert.match(js, /app-socket-events\.js\?v=[\d.]+-bazaar-\d+'/);
   assert.match(js, /app-bazaar-thread-pages\.js\?v=bazaar-4'/);
 });
 

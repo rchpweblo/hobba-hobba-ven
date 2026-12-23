@@ -10,9 +10,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <title>Haven</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cG9seWdvbiBwb2ludHM9IjUwLDMgOTMsMjggOTMsNzIgNTAsOTcgNyw3MiA3LDI4IiBmaWxsPSJub25lIiBzdHJva2U9IiM2YjRmZGIiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjx0ZXh0IHg9IjUwIiB5PSI2MyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9IkFyaWFsLEhlbHZldGljYSxzYW5zLXNlcmlmIiBmb250LXdlaWdodD0iYm9sZCIgZm9udC1zaXplPSIzOCIgZmlsbD0iIzZiNGZkYiIgb3BhY2l0eT0iMC45NSI+SDwvdGV4dD48L3N2Zz4=">
-  <link rel="stylesheet" href="/css/style.css?v=4.29.63-bazaar-3">
+  <link rel="stylesheet" href="/css/style.css?v=4.32.7700-bazaar-70">
   <script src="/js/theme-compat.js?v=4.24.18"></script>
-  <script src="/js/theme-init.js?v=4.27.19"></script>
+  <script src="/js/theme-init.js?v=4.27.771"></script>
 </head>
 <body data-haven-page="app">
 
@@ -146,6 +146,10 @@
                 <input type="checkbox" id="new-channel-forum">
                 <span>🗂️ <span data-i18n="app.sidebar.forum_channel">Forum</span></span>
               </label>
+              <label class="checkbox-row" data-i18n-title="app.sidebar.calendar_hint" title="A month of events instead of messages" style="margin:2px 0;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.8rem;opacity:0.8">
+                <input type="checkbox" id="new-channel-calendar">
+                <span>📅 <span data-i18n="app.sidebar.calendar_channel">Calendar</span></span>
+              </label>
               <label class="checkbox-row" id="new-channel-add-all-row" data-i18n-title="app.sidebar.add_all_hint" title="Everyone joins automatically" style="margin:2px 0;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.8rem;opacity:0.8">
                 <input type="checkbox" id="new-channel-add-all">
                 <span>👥 <span data-i18n="app.sidebar.add_all_members">Add all members</span></span>
@@ -197,7 +201,7 @@
           </div>
           <div class="sidebar-split-handle" id="sidebar-split-handle" data-i18n-title="app.actions.drag_to_resize" title="Drag to resize"></div>
           <div class="sidebar-section dm-section-pane" id="dm-pane" data-haven-region="direct-messages">
-            <h5 class="section-label dm-section-label dm-toggle" id="dm-toggle-header" style="cursor:pointer;user-select:none"><span class="dm-toggle-arrow" id="dm-toggle-arrow">▾</span><span class="section-label-text" style="flex:1" data-i18n="app.sidebar.direct_messages">Direct Messages</span><span style="display:flex;align-items:center;gap:4px;position:relative;z-index:2"><span class="dm-unread-count" id="dm-unread-badge" style="display:none"></span><button class="icon-btn small" id="new-group-dm-btn" data-i18n-title="groups.new_group" title="New group DM" style="font-size:0.85rem;padding:2px 6px;opacity:0.6">👥</button><button class="icon-btn small" id="organize-dms-btn" data-i18n-title="app.actions.organize_dms" title="Organize DMs" style="font-size:0.85rem;padding:2px 6px;opacity:0.6">📋</button></span></h5>
+            <h5 class="section-label dm-section-label dm-toggle" id="dm-toggle-header" style="cursor:pointer;user-select:none"><span class="dm-toggle-arrow" id="dm-toggle-arrow">▾</span><span class="section-label-text" style="flex:1" data-i18n="app.sidebar.direct_messages">Direct Messages</span><span style="display:flex;align-items:center;gap:4px;position:relative;z-index:2"><span class="dm-unread-count" id="dm-unread-badge" style="display:none"></span><button class="icon-btn small" id="new-group-dm-btn" data-i18n-title="groups.new_group" title="New group DM" style="font-size:0.85rem;padding:2px 6px;opacity:0.6">👥</button><button class="icon-btn small" id="dm-sort-btn" data-i18n-title="channels.dm_sort" title="Sort DMs" aria-haspopup="menu" aria-expanded="false" style="font-size:0.85rem;padding:2px 6px;opacity:0.6">⇅</button><button class="icon-btn small" id="organize-dms-btn" data-i18n-title="app.actions.organize_dms" title="Organize DMs" style="font-size:0.85rem;padding:2px 6px;opacity:0.6">📋</button></span></h5>
             <div class="dm-list-scroll" id="dm-list"></div>
           </div>
         </div>
@@ -251,6 +255,8 @@
               <button class="theme-btn" data-theme="rgb" title="RGB"><span class="theme-icon">🌈</span></button>
               <button class="theme-btn" data-theme="daylight" title="Daylight (Light)"><span class="theme-icon">☀️</span></button>
               <button class="theme-btn" data-theme="cloudy" title="Cloudy (Light)"><span class="theme-icon">☁️</span></button>
+              <button class="theme-btn" data-theme="lemonade" title="Lemonade (Light)"><span class="theme-icon">🍋</span></button>
+              <button class="theme-btn" data-theme="strawberry" title="Strawberry (Light)"><span class="theme-icon">🍓</span></button>
               </div>
             </div>
             <!-- Pinned under the themes, so effects never need a scroll to the end -->
@@ -283,6 +289,14 @@
             <div id="custom-theme-editor" style="display:none">
               <canvas id="custom-hue-bar" width="206" height="18"></canvas>
               <canvas id="custom-triangle" width="206" height="180"></canvas>
+              <label class="toggle-row theme-base-toggle">
+                <span data-i18n="app.theme.custom_accent">Pick the highlight color separately</span>
+                <input type="checkbox" id="custom-accent-toggle">
+              </label>
+              <div id="custom-accent-picker" style="display:none">
+                <canvas id="custom-accent-hue-bar" width="206" height="18"></canvas>
+                <canvas id="custom-accent-triangle" width="206" height="180"></canvas>
+              </div>
               <label class="toggle-row theme-base-toggle">
                 <span data-i18n="app.theme.light_mode">Light Mode</span>
                 <input type="checkbox" data-color-base-toggle>
@@ -379,6 +393,7 @@
           </div>
           <div class="channel-info">
             <h3 id="channel-header-name" data-i18n="header.select_channel">Select a channel</h3>
+            <span id="dm-private-tag" class="dm-private-tag" style="display:none" data-i18n="header.private_conversation">🔒 Private conversation</span>
           </div>
           <div class="header-actions-box" id="header-actions-box" style="display:none">
             <button id="thread-mentions-pill" class="icon-btn small thread-mentions-pill" data-i18n-title="header.thread_mentions" title="Mentions in threads" style="display:none">🔔 <span id="thread-mentions-pill-count">0</span></button>
@@ -602,7 +617,9 @@
             </svg>
           </button>
           <div class="typing-indicator" id="typing-indicator"></div>
+          <div id="timeout-notice" class="timeout-notice" role="status" style="display:none"></div>
           <div id="reply-bar" class="reply-bar" style="display:none">
+            <button class="reply-bar-close reply-ping-btn" type="button" aria-pressed="true" data-i18n-title="header.reply_ping_on" title="A push notification will be sent to this user if applicable"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
             <span class="reply-bar-text" id="reply-preview-text"></span>
             <button class="reply-bar-close" id="reply-close-btn" data-i18n-title="header.cancel_reply" title="Cancel reply">&times;</button>
           </div>
@@ -704,6 +721,7 @@
               <span class="input-actions-divider" id="burn-divider" style="display:none"></span>
               <button id="burn-btn" class="btn-burn" data-i18n-title="app.input_bar.burn_btn" title="Burn after read (DM only)" style="display:none">🔥</button>
             </div>
+            <div id="composer-overflow" class="composer-overflow"></div>
             <div id="emoji-picker" class="emoji-picker" style="display:none"></div>
             <div id="gif-picker" class="gif-picker" style="display:none">
               <div class="gif-picker-tabs">
@@ -838,89 +856,7 @@
         </div>
         <!-- Voice settings sub-panel (slides up above controls) -->
         <div id="voice-settings-panel" class="voice-settings-panel" data-haven-region="voice-settings" style="display:none">
-          <div class="voice-settings-section-label">🎧 <span data-i18n="voice_settings.audio_devices">Audio Devices</span></div>
-          <div class="voice-settings-row">
-            <label class="voice-settings-label" data-i18n="voice_settings.input">Input</label>
-            <select id="voice-input-device" class="voice-settings-select">
-              <option value="" data-i18n="voice_settings.default_mic">Default Microphone</option>
-            </select>
-          </div>
-          <div class="voice-settings-row">
-            <label class="voice-settings-label" data-i18n="voice_settings.output">Output</label>
-            <select id="voice-output-device" class="voice-settings-select">
-              <option value="" data-i18n="voice_settings.default_speaker">Default Speaker</option>
-            </select>
-          </div>
-          <div class="voice-settings-row">
-            <label class="voice-settings-label" data-i18n="voice_settings.camera">Camera</label>
-            <select id="voice-cam-device" class="voice-settings-select">
-              <option value="" data-i18n="voice_settings.default_camera">Default Camera</option>
-            </select>
-          </div>
-          <div class="voice-settings-row">
-            <label class="voice-settings-label" data-i18n="voice_settings.camera_quality">Camera Quality</label>
-            <select id="voice-cam-quality" class="voice-settings-select" data-i18n-title="voice_settings.camera_quality_hint" title="Higher quality looks sharper but uses more bandwidth, for you and everyone watching. Your camera may top out lower.">
-              <option value="480">480p</option>
-              <option value="720">720p</option>
-              <option value="720p60">720p 60 fps</option>
-              <option value="1080">1080p</option>
-              <option value="1080p60">1080p 60 fps</option>
-            </select>
-          </div>
-          <div class="voice-settings-divider"></div>
-          <div class="voice-settings-row">
-            <label class="voice-settings-label">🤫 <span data-i18n="voice_settings.noise_reduction">Noise Reduction</span></label>
-            <select id="voice-noise-mode" class="voice-settings-select" data-i18n-title="voice_settings.noise_mode_hint" title="Off = no processing. Noise Gate = silence below a volume. Light = AI noise removal (RNNoise). Strong = better AI noise removal, good against typing; uses more of your computer and downloads about 12 MB the first time.">
-              <option value="off" data-i18n="voice_settings.off">Off</option>
-              <option value="gate" data-i18n="voice_settings.noise_gate">Noise Gate</option>
-              <option value="suppress" data-i18n="voice_settings.suppression_light">Light (AI)</option>
-              <option value="strong" data-i18n="voice_settings.suppression_strong">Strong (AI)</option>
-            </select>
-          </div>
-          <div class="voice-settings-row" id="noise-gate-row">
-            <label class="voice-settings-label" style="font-size:0.72rem;opacity:0.8" data-i18n="voice_settings.gate_sensitivity">Gate Sensitivity</label>
-            <input type="range" id="voice-ns-slider" class="ns-slider" min="0" max="100" value="10" data-i18n-title="voice_settings.gate_slider_hint" title="Noise gate: 0 = off, 100 = aggressive">
-          </div>
-          <!-- Bizarre Bazaar fork: hear Off, Light and Strong on the same 5 seconds -->
-          <div class="bz-noise-test" id="bz-noise-test">
-            <button type="button" class="btn-sm" id="bz-noise-test-start" data-i18n="bazaar_noise_test.start" data-i18n-title="bazaar_noise_test.hint" title="Records your mic for 5 seconds so you can hear what each option sends. Only you hear it, and it works while you are muted.">Record 5 s and compare</button>
-            <span class="bz-noise-test-status" id="bz-noise-test-status" role="status"></span>
-          </div>
-          <div class="voice-settings-row mic-meter-row">
-            <label class="voice-settings-label">🎙️ <span data-i18n="voice_settings.mic_level">Mic Level</span></label>
-            <div class="mic-meter" id="mic-level-meter">
-              <div class="mic-meter-fill" id="mic-meter-fill"></div>
-              <div class="mic-meter-threshold" id="mic-meter-threshold" data-i18n-title="voice_settings.gate_threshold" title="Gate threshold"></div>
-            </div>
-          </div>
-          <div class="voice-settings-divider"></div>
-          <div class="voice-settings-section-label">🖥️ <span data-i18n="voice_settings.screen_share_quality">Screen Share Quality</span></div>
-          <div class="voice-settings-row">
-            <label class="voice-settings-label" data-i18n="voice_settings.resolution">Resolution</label>
-            <select id="screen-res-select" class="voice-settings-select">
-              <option value="source" data-i18n="voice_settings.resolution_source">Source</option>
-              <option value="720">720p</option>
-              <option value="1080" selected>1080p</option>
-              <option value="1440">1440p</option>
-            </select>
-          </div>
-          <div class="voice-settings-row">
-            <label class="voice-settings-label" data-i18n="voice_settings.bitrate">Bitrate</label>
-            <div class="bitrate-stepper">
-              <button id="screen-bitrate-minus" class="bitrate-step-btn" aria-label="−">−</button>
-              <input id="screen-bitrate-value" class="bitrate-value" inputmode="numeric"
-                autocomplete="off" spellcheck="false" value="8000 Kbps">
-              <button id="screen-bitrate-plus" class="bitrate-step-btn" aria-label="+">+</button>
-            </div>
-          </div>
-          <div class="voice-settings-row">
-            <label class="voice-settings-label" data-i18n="voice_settings.frame_rate">Frame Rate</label>
-            <select id="screen-fps-select" class="voice-settings-select">
-              <option value="15">15 fps</option>
-              <option value="30" selected>30 fps</option>
-              <option value="60">60 fps</option>
-            </select>
-          </div>
+          <!-- Filled in by createCallSettingsPanel (js/modules/call-settings-panel.js) -->
         </div>
         <!-- Voice controls bar (pinned above settings) -->
         <div id="voice-panel" class="voice-panel" data-haven-region="voice-controls" style="display:none">
@@ -1012,6 +948,7 @@
   <!-- Move Messages Toolbar (floating above messages) -->
   <div id="move-msg-toolbar" class="move-msg-toolbar" style="display:none">
     <span id="move-msg-count">0 selected</span>
+    <button class="btn-sm" id="move-msg-all-btn" style="display:none" data-i18n="forum.select_all">Select all</button>
     <button class="btn-sm btn-accent" id="move-msg-move-btn" data-i18n="modals.move_messages.move_to">Move to...</button>
     <button class="btn-sm btn-danger-fill" id="move-msg-delete-btn" data-i18n="modals.move_messages.delete_btn">Delete</button>
     <button class="btn-sm" id="move-msg-cancel-btn" data-i18n="modals.common.cancel">Cancel</button>
@@ -1054,6 +991,7 @@
     </div>
     <div id="dm-pip-messages" class="dm-pip-messages"></div>
     <div id="dm-pip-reply-bar" class="dm-pip-reply-bar" style="display:none">
+      <button class="reply-bar-close reply-ping-btn" type="button" aria-pressed="true" data-i18n-title="header.reply_ping_on" title="A push notification will be sent to this user if applicable"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
       <span id="dm-pip-reply-preview-text"></span>
       <button id="dm-pip-reply-close-btn" class="icon-btn small" data-i18n-aria-label="header.cancel_reply" aria-label="Cancel reply">&times;</button>
     </div>
@@ -1099,6 +1037,7 @@
       </button>
     </div>
     <div class="thread-reply-bar" id="thread-reply-bar" style="display:none">
+      <button class="reply-bar-close reply-ping-btn" type="button" aria-pressed="true" data-i18n-title="header.reply_ping_on" title="A push notification will be sent to this user if applicable"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
       <span id="thread-reply-preview-text"></span>
       <button id="thread-reply-close-btn" class="icon-btn small" data-i18n-aria-label="thread_runtime.cancel_reply" aria-label="Cancel thread reply">&times;</button>
     </div>
@@ -1343,6 +1282,34 @@
           <button type="button" class="avatar-shape-btn" data-shape="hex" data-i18n-title="modals.edit_profile.shape_hexagon" title="Hexagon"><div class="shape-preview shape-hex"></div></button>
           <button type="button" class="avatar-shape-btn" data-shape="diamond" data-i18n-title="modals.edit_profile.shape_diamond" title="Diamond"><div class="shape-preview shape-diamond"></div></button>
         </div>
+        <!-- Banner: a picture over a color that is picked, or left to follow the avatar -->
+        <h5 class="settings-section-subtitle" data-i18n="modals.edit_profile.banner_title">Banner</h5>
+        <div class="edit-profile-banner-preview" id="banner-color-preview"></div>
+        <div class="avatar-upload-row" style="margin-bottom: 10px;">
+          <button type="button" class="btn-sm" id="banner-upload-btn" data-i18n="modals.edit_profile.upload_btn">Upload</button>
+          <button type="button" class="btn-sm" id="banner-edit-btn" data-i18n="modals.edit_profile.edit_btn" disabled>Edit</button>
+          <button type="button" class="btn-sm" id="banner-remove-btn" data-i18n="modals.edit_profile.clear_btn" disabled>Clear</button>
+          <input type="file" id="banner-file-input" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none">
+        </div>
+        <small class="muted-text" id="banner-hint" style="display:block;margin-top:-4px;margin-bottom:8px;opacity:0.6"></small>
+        <small class="muted-text" id="banner-edit-note" style="display:none;margin-top:-4px;margin-bottom:8px;opacity:0.6" data-i18n="modals.edit_profile.avatar_edit_animated">Animated images can't be edited.</small>
+        <h5 class="settings-section-subtitle" data-i18n="modals.edit_profile.banner_color_title">Banner color</h5>
+        <div class="banner-color-row">
+          <input type="color" id="banner-color-input" data-i18n-title="modals.edit_profile.banner_color_pick" title="Pick a banner color">
+          <button type="button" class="btn-sm" id="banner-color-auto-btn" data-i18n="modals.edit_profile.banner_color_auto">Match avatar</button>
+          <small class="muted-text" id="banner-color-note"></small>
+        </div>
+        <!-- Profile theme: two colors the whole card fades between, top to bottom -->
+        <h5 class="settings-section-subtitle" data-i18n="modals.edit_profile.theme_title">Profile theme</h5>
+        <div class="profile-theme-preview" id="profile-theme-preview">
+          <input type="color" class="profile-theme-swatch" id="profile-theme-top" data-i18n-title="modals.edit_profile.theme_top" title="Top color" data-i18n-aria-label="modals.edit_profile.theme_top" aria-label="Top color">
+          <span class="profile-theme-sample" aria-hidden="true">Aa</span>
+          <input type="color" class="profile-theme-swatch" id="profile-theme-bottom" data-i18n-title="modals.edit_profile.theme_bottom" title="Bottom color" data-i18n-aria-label="modals.edit_profile.theme_bottom" aria-label="Bottom color">
+        </div>
+        <div class="banner-color-row">
+          <button type="button" class="btn-sm" id="profile-theme-off-btn" data-i18n="modals.edit_profile.theme_off">No theme</button>
+          <small class="muted-text" id="profile-theme-note"></small>
+        </div>
       </div>
 
       <!-- Display Name -->
@@ -1358,6 +1325,11 @@
         <textarea id="edit-profile-bio" class="edit-profile-textarea" maxlength="190" data-i18n-placeholder="modals.edit_profile.bio_placeholder" placeholder="Tell people about yourself…" rows="2"></textarea>
       </div>
 
+      <div class="form-group" id="edit-profile-links-group" style="margin-top:8px">
+        <label data-i18n="modals.edit_profile.links_label">Links</label> <span class="muted-text" data-i18n="modals.edit_profile.links_hint">(up to 5, https only)</span>
+        <div id="edit-profile-links" class="profile-link-rows"></div>
+        <button type="button" class="btn-sm" id="edit-profile-link-add" data-i18n="modals.edit_profile.links_add">Add link</button>
+      </div>
       <!-- Birthday: set once and never changed; hiding it keeps the date -->
       <div class="form-group" style="margin-top:8px">
         <label for="edit-profile-birthday" data-i18n="modals.edit_profile.birthday_label">Birthday</label>
@@ -1430,6 +1402,27 @@
         <span id="avatar-save-status" class="settings-hint" style="flex:1"></span>
         <button class="btn-sm" id="cancel-rename-btn" data-i18n="modals.common.cancel">Cancel</button>
         <button class="btn-sm btn-accent" id="save-rename-btn" data-i18n="modals.common.save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Banner crop: the picture fills a 5:2 frame; drag (or arrow keys) to
+       move it, slider (or wheel, + and -) to zoom. Done cuts the framed part
+       out at banner size. -->
+  <div class="modal-overlay" id="banner-crop-modal" style="display:none">
+    <div class="modal">
+      <h3 data-i18n="modals.banner_crop.title">Edit Banner</h3>
+      <p class="modal-desc" data-i18n="modals.banner_crop.hint">Drag the picture to move it, and use the slider to zoom.</p>
+      <div class="banner-crop-frame" id="banner-crop-frame" tabindex="0" role="img" data-i18n-aria-label="modals.banner_crop.frame_label" aria-label="Banner crop area. Arrow keys move the picture, plus and minus zoom.">
+        <img id="banner-crop-img" alt="" draggable="false">
+      </div>
+      <label class="select-row banner-crop-zoom">
+        <span data-i18n="modals.banner_crop.zoom">Zoom</span>
+        <input type="range" id="banner-crop-zoom" min="100" max="400" value="100">
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-sm" id="banner-crop-cancel" data-i18n="modals.common.cancel">Cancel</button>
+        <button type="button" class="btn-sm btn-accent" id="banner-crop-done" data-i18n="modals.banner_crop.done">Done</button>
       </div>
     </div>
   </div>
@@ -1573,6 +1566,7 @@
           <div class="settings-nav-user">
           <div class="settings-nav-group-label" data-i18n="settings.nav.group_appearance">Appearance</div>
           <div class="settings-nav-item active" data-target="section-language">🗣️ <span data-i18n="settings.nav.localization">Localization</span></div>
+          <div class="settings-nav-item" data-target="section-lite-mode">🪶 <span data-i18n="settings.nav.lite_mode">Lite Mode</span></div>
           <div class="settings-nav-item" data-target="section-layout">📐 <span data-i18n="settings.nav.layout">Layout &amp; Density</span></div>
           <div class="settings-nav-item" data-target="section-zoom">♿ <span data-i18n="settings.nav.accessibility">Accessibility</span></div>
           <div class="settings-nav-item" data-target="section-reaction-size">😀 <span data-i18n="settings.nav.reaction_size">Reaction Size</span></div>
@@ -1587,6 +1581,7 @@
           <div class="settings-nav-item" data-target="section-chat-behavior">💬 <span data-i18n="settings.nav.chat_behavior">Chat Behavior</span></div>
           <div class="settings-nav-item" data-target="section-whats-new">🆕 <span data-i18n="settings.nav.whats_new">What's New</span></div>
           <div class="settings-nav-item" data-target="section-soundboard-mode">🎛️ <span data-i18n="settings.nav.soundboard">Soundboard</span></div>
+          <div class="settings-nav-item" data-target="section-call-settings">🎧 <span data-i18n="settings.nav.call_settings">Voice &amp; Video</span></div>
           <div class="settings-nav-item" data-target="section-sounds">🔔 <span data-i18n="settings.nav.sounds">Sounds</span></div>
           <div class="settings-nav-item" data-target="section-push">📲 <span data-i18n="settings.nav.push">Push</span></div>
 
@@ -1640,7 +1635,8 @@
           <div class="settings-nav-item settings-nav-admin" data-target="section-tags-admin" style="display:none">🏷️ <span data-i18n="settings.nav.tags">Tags</span></div>
 
           <div class="settings-nav-group-label settings-nav-admin" style="display:none" data-i18n="settings.nav.group_integrations">Integrations</div>
-          <div class="settings-nav-item settings-nav-admin" data-target="section-bots" style="display:none">🤖 <span data-i18n="settings.nav.bots">Bots</span></div>
+          <div class="settings-nav-item settings-nav-admin" data-target="section-bots" style="display:none">🪝 <span data-i18n="settings.nav.bots">Webhooks</span></div>
+          <div class="settings-nav-item settings-nav-admin" data-target="section-bot-accounts" style="display:none">🤖 <span data-i18n="settings.nav.bot_accounts">Bots</span></div>
           <div class="settings-nav-item settings-nav-admin" data-target="section-ferry" style="display:none">🛶 <span data-i18n="settings.nav.ferry">Ferry</span></div>
           <div class="settings-nav-item settings-nav-admin" data-target="section-import" style="display:none">📦 <span data-i18n="settings.nav.import">Import</span></div>
 
@@ -1685,6 +1681,15 @@
           </div>
           <small class="settings-hint" data-i18n="settings.timezone_section.hint">Saved to your account and used on every device</small>
         </div>
+      </div>
+
+      <div class="settings-section" id="section-lite-mode" style="border-top: 1px solid var(--border-light); padding-top: 16px; margin-top: 8px;">
+        <h5 class="settings-section-title">🪶 <span data-i18n="settings.lite_mode.title">Lite Mode</span></h5>
+        <label class="toggle-row">
+          <span data-i18n="settings.lite_mode.label">Lite mode</span>
+          <input type="checkbox" id="a11y-lite-mode">
+        </label>
+        <small class="settings-hint" style="display:block" data-i18n="settings.lite_mode.hint">For slow or older devices. Turns on Reduce Motion, keeps GIFs, animated emoji, avatars, banners and stickers on their first frame until you point at them, drops blur effects, shows link previews as text only and loads videos only when you press play. Only changes this device.</small>
       </div>
 
       <div class="settings-section" id="section-layout">
@@ -1754,6 +1759,14 @@
             <input type="checkbox" id="bz-right-buttons">
           </label>
           <small class="settings-hint" style="display:block" data-i18n="bazaar_composer.right_buttons_hint">The bar of buttons (upload, emoji, GIF and the rest) sits on the right of the message box, between it and the Send button.</small>
+          <small class="settings-hint" style="display:block" data-i18n="settings.layout.composer.buttons_hint">Move a button up or down to reorder it. Untick one to keep it in the + menu instead of the bar. Tick only Emoji and GIF to keep them in the bar.</small>
+          <div class="toolbar-order-wrap">
+            <div class="toolbar-order-head">
+              <span data-i18n="settings.layout.composer.buttons">Message box buttons</span>
+              <button type="button" class="btn-sm" id="composer-buttons-reset" data-i18n="settings.toolbar_icons.reset">Reset</button>
+            </div>
+            <div id="composer-buttons-list" class="toolbar-order-list"></div>
+          </div>
         </div>
       </div>
 
@@ -1901,6 +1914,11 @@
           </button>
         </div>
         <small class="settings-hint" style="margin-top:4px;display:block" data-i18n="settings.role_display.hint">How role colors are shown next to usernames in chat and the member list.</small>
+        <div id="name-color-row" style="display:none;margin-top:12px">
+          <label class="settings-label" for="name-color-select" data-i18n="settings.role_display.name_color">Your name color</label>
+          <select id="name-color-select" class="form-select"></select>
+          <small class="settings-hint" style="margin-top:4px;display:block" data-i18n="settings.role_display.name_color_hint">Which of your roles colors your name for everyone. Automatic uses your highest role.</small>
+        </div>
       </div>
 
       <!-- Toolbar Icon Style -->
@@ -1970,7 +1988,7 @@
             <span data-i18n="settings.image_display.hide_media">Hide pictures and videos</span>
             <input type="checkbox" id="hide-media-toggle">
           </label>
-          <small class="settings-hint" style="display:block" data-i18n="settings.image_display.hide_media_hint">Pictures, GIFs and videos in chat show as a small tag you click to see them, and link cards start folded. Handy around other people. Only changes what you see, on this device.</small>
+          <small class="settings-hint" style="display:block" data-i18n="settings.image_display.hide_media_hint">Pictures, GIFs and videos in chat show as a small tag you click to see them, and link previews with a picture or video start folded. Handy around other people. Only changes what you see, on this device.</small>
         </div>
 
         <!-- Pictures sent together (#5799): the grid, or each picture whole,
@@ -2042,11 +2060,12 @@
       <!-- Embed / Link Preview Size -->
       <div class="settings-section" id="section-embed-size" style="border-top: 1px solid var(--border-light); padding-top: 16px; margin-top: 8px;">
         <h5 class="settings-section-title">🔗 <span data-i18n="settings.embed_display.title">Link Previews</span></h5>
+        <label class="toggle-row" style="margin-top:4px">
+          <span data-i18n="settings.embed_display.hide">Hide link previews</span>
+          <input type="checkbox" id="hide-embeds-toggle">
+        </label>
+        <small class="settings-hint" style="display:block;margin-bottom:8px" data-i18n="settings.embed_display.hide_hint">Links stay plain links: no preview cards and no video players, and nothing is fetched for them. Pictures posted in chat still show. Only changes what you see, on this device.</small>
         <div class="density-picker" id="embed-size-picker">
-          <button type="button" class="density-btn" data-embed-size="off" title="Off: hide all link previews" data-i18n-title="settings.embed_display.off_hint">
-            <span class="density-icon">🚫</span>
-            <span class="density-label" data-i18n="settings.embed_display.off">Off</span>
-          </button>
           <button type="button" class="density-btn" data-embed-size="small" title="Small: compact card with small media" data-i18n-title="settings.embed_display.small_hint">
             <span class="density-icon">🔗</span>
             <span class="density-label" data-i18n="settings.embed_display.small">Small</span>
@@ -2065,6 +2084,11 @@
           <input type="checkbox" id="pause-offscreen-media">
         </label>
         <small class="settings-hint" style="display:block;margin-bottom:6px" data-i18n="settings.embed_display.pause_offscreen_hint">A video, sound file or YouTube card in chat stops when you scroll past it.</small>
+        <label class="toggle-row" style="margin-top:10px">
+          <span data-i18n="settings.embed_display.start_folded">Start link previews folded</span>
+          <input type="checkbox" id="previews-folded-toggle">
+        </label>
+        <small class="settings-hint" style="display:block;margin-bottom:6px" data-i18n="settings.embed_display.start_folded_hint">Link previews show as a small bar you click to open. Only changes this device. A message with more than two links always folds the ones after the second.</small>
       </div>
 
       <!-- Banner Display (client-side) -->
@@ -2118,6 +2142,11 @@
         </label>
         <small class="settings-hint" style="display:block;margin-bottom:6px" data-i18n="settings.chat_behavior.up_arrow_edit_hint">Press the Up arrow key on an empty input to quickly edit your last message.</small>
         <label class="toggle-row">
+          <span data-i18n="settings.chat_behavior.emote_words">Turn emote names into emotes when I send</span>
+          <input type="checkbox" id="emote-words-toggle">
+        </label>
+        <small class="settings-hint" style="display:block;margin-bottom:6px" data-i18n="settings.chat_behavior.emote_words_hint">A word that is exactly a custom emote's name, capitals included, is sent as that emote, with no colons. Code, links and mentions are left alone. Only changes this device.</small>
+        <label class="toggle-row">
           <span data-i18n="settings.chat_behavior.dm_fullscreen">Open DMs in fullscreen on single click</span>
           <input type="checkbox" id="dm-fullscreen-default">
         </label>
@@ -2127,6 +2156,11 @@
           <input type="checkbox" id="hover-profile-card" checked>
         </label>
         <small class="settings-hint" style="display:block;margin-bottom:6px" data-i18n="settings.chat_behavior.hover_profile_card_hint">Hovering over a name or avatar shows a quick profile preview. Clicking opens the full card either way.</small>
+        <label class="toggle-row">
+          <span data-i18n="settings.chat_behavior.mouse_nav">Mouse side buttons go back and forward</span>
+          <input type="checkbox" id="mouse-nav-toggle" checked>
+        </label>
+        <small class="settings-hint" style="display:block;margin-bottom:6px" data-i18n="settings.chat_behavior.mouse_nav_hint">Back closes the thread or pop-out DM you opened, or returns to the channel you came from. Turn this off if a side button is your push to talk or a hotkey in another program: the side buttons then do nothing in Haven.</small>
         <label class="select-row">
           <span data-i18n="settings.chat_behavior.official_style">Official messages</span>
           <select id="official-style-select" style="max-width:160px">
@@ -2173,6 +2207,29 @@
       </div>
 
       <!-- Sounds Section -->
+      <!-- Voice & video: the call settings, usable outside a call, with a
+           microphone and camera test. The controls are built by
+           createCallSettingsPanel (js/modules/call-settings-panel.js) and the
+           tests are wired in js/modules/app-call-settings.js. -->
+      <div class="settings-section" id="section-call-settings">
+        <h5 class="settings-section-title">🎧 <span data-i18n="settings.call.title">Voice &amp; Video</span></h5>
+        <small class="settings-hint" style="display:block" data-i18n="settings.call.hint">Saved on this device. Changes apply to your next call, or straight away if you are in one.</small>
+        <div class="call-preview">
+          <div class="call-preview-buttons">
+            <button type="button" class="btn-sm call-preview-btn" id="call-preview-mic" aria-pressed="false">🎙️ <span data-i18n="settings.call.test_mic">Test microphone</span></button>
+            <button type="button" class="btn-sm call-preview-btn" id="call-preview-camera" aria-pressed="false">📷 <span data-i18n="settings.call.test_camera">Test camera</span></button>
+          </div>
+          <label class="call-preview-loopback">
+            <input type="checkbox" id="call-preview-loopback" checked>
+            <span data-i18n="settings.call.hear_myself">Hear myself during the microphone test</span>
+          </label>
+          <small class="call-preview-loopback-hint" data-i18n="settings.call.hear_myself_hint">Use headphones, or your speakers may squeal. You hear yourself as a call would send you, with your noise reduction setting. Echo cancellation is paused while you listen, or it would keep cutting out your own voice. Nothing plays while you are deafened in a call.</small>
+          <small class="settings-hint call-preview-status" id="call-preview-status" role="status" aria-live="polite" hidden></small>
+          <video class="call-preview-video" id="call-preview-video" muted playsinline autoplay hidden></video>
+        </div>
+        <div class="voice-settings-panel call-settings-page-panel" id="call-settings-page-panel"></div>
+      </div>
+
       <div class="settings-section" id="section-sounds">
         <h5 class="settings-section-title">🔔 <span data-i18n="settings.sounds_section.title">Sounds</span></h5>
         <div class="notif-settings">
@@ -2394,6 +2451,15 @@
             <span data-i18n="settings.activity_section.show_music">Show music</span>
             <input type="checkbox" id="share-music-activity">
           </label>
+        </div>
+
+        <!-- Activity from apps on this computer (#5894): Haven Desktop only, app-desktop-activity.js -->
+        <div id="desktop-app-activity-row" style="display:none;margin-bottom:10px">
+          <label class="toggle-row">
+            <span data-i18n="settings.activity_section.desktop_apps">Show activity from apps on this computer</span>
+            <input type="checkbox" id="desktop-app-activity">
+          </label>
+          <small class="settings-hint" style="display:block" data-i18n="settings.activity_section.desktop_apps_hint">Haven Desktop only. Games and music players that support rich presence, the kind that shows in Discord, appear as your activity on this server. Haven Desktop asks before switching it on, for each server separately. Nothing is looked up online, so there is no artwork, and it only works while Discord itself is closed.</small>
         </div>
 
         <h5 class="settings-section-title" style="margin-top:12px">🔗 <span data-i18n="settings.activity_section.connections">Connections</span></h5>
@@ -3000,6 +3066,8 @@
                 <option value="rgb">RGB</option>
                 <option value="daylight">Daylight (Light)</option>
                 <option value="cloudy">Cloudy (Light)</option>
+                <option value="lemonade">Lemonade (Light)</option>
+                <option value="strawberry">Strawberry (Light)</option>
               </select>
             </label>
             <small class="settings-hint" data-i18n="settings.admin.default_theme_hint">New users see this theme on first visit. They can still pick their own. A theme shared under Defaults for New Members is this same setting: changing one changes the other.</small>
@@ -3026,7 +3094,12 @@
               <span data-i18n="settings.admin.welcome_message">Welcome Message</span>
               <input type="text" id="welcome-message-input" maxlength="500" class="settings-text-input" style="max-width:280px" data-i18n-placeholder="settings.admin.welcome_message_placeholder" placeholder="e.g. Welcome {user}!">
             </label>
-            <small class="settings-hint" data-i18n-html="settings.admin.welcome_message_hint">Shown when a new user joins a channel. Use <code>{user}</code> for the username. Leave blank to disable.</small>
+            <small class="settings-hint" data-i18n-html="settings.admin.welcome_message_hint">Shown when a new user joins a channel. Use <code>{user}</code> for the username. <code>{total}</code> for the total number of members in your server. Leave blank to disable.</small>
+            <label class="toggle-row" style="margin-top:8px">
+              <span data-i18n="settings.admin.welcome_attach_avatar">Attach profile picture</span>
+              <input type="checkbox" id="welcome-attach-avatar">
+            </label>
+            <small class="settings-hint" data-i18n="settings.admin.welcome_attach_avatar_hint">If the user uploaded a profile picture during sign up, the welcome message will embed the user's profile picture using a direct link. The picture is never re-uploaded twice.</small>
           </div>
 
           <!-- Defaults for new members (#5739): app-member-defaults.js -->
@@ -3256,6 +3329,11 @@
               <option value="none" data-i18n="settings.admin.members_hidden">Hidden</option>
             </select>
           </label>
+          <label class="toggle-row" style="margin-top:8px">
+            <span data-i18n="settings.admin.member_list_perm_label">Only people with "View Channel Members" see other members</span>
+            <input type="checkbox" id="member-list-needs-permission">
+          </label>
+          <small class="settings-hint" style="display:block;margin-bottom:8px" data-i18n="settings.admin.member_list_perm_note">Off: the permission only decides who can open a channel's Members window. On: people whose roles lack it also see only themselves in the member sidebar and the @ list, and cannot start a new DM with a member. Use it to keep new arrivals from looking through your members until you give them a role. Check that your regular member role has the permission before turning this on.</small>
           <div class="settings-btn-grid">
             <button class="btn-sm btn-accent" id="view-bans-btn">📋 <span data-i18n="settings.admin.view_bans_btn">View Bans</span></button>
             <button class="btn-sm btn-accent" id="view-ip-bans-btn">🚫 <span data-i18n="settings.admin.view_ip_bans_btn">View IP Bans</span></button>
@@ -3463,6 +3541,11 @@
             <span data-i18n="settings.admin.fcm_enabled_label">Enable Google FCM Push Notifications</span>
             <input type="checkbox" id="fcm-enabled">
           </label>
+          <small class="settings-hint" style="display:block;margin-top:8px" data-i18n="settings.admin.fcm_hide_note">Updated Haven apps get encrypted pushes, so Google, Apple and the push relay only see a sealed blob. Older apps cannot read those, so with this on they only show "New message". Turn it off and older apps get the message text, which then passes through Google, Apple and the push relay.</small>
+          <label class="toggle-row" style="margin-top:8px">
+            <span data-i18n="settings.admin.fcm_hide_label">Hide message text in pushes to older apps</span>
+            <input type="checkbox" id="fcm-hide-content">
+          </label>
         </div>
 
         <!-- Auto-mod -->
@@ -3542,7 +3625,6 @@
             <label class="select-row"><span data-i18n="settings.admin.automod_ban_at">Ban after</span><input type="number" class="settings-number-input" id="automod-ban-at" min="0" max="1000" step="1"></label>
             <label class="toggle-row" style="margin-top:6px"><span data-i18n="settings.admin.automod_ban_ip">Auto-bans also ban the IP</span><input type="checkbox" id="automod-ban-ip"></label>
             <small class="settings-hint" data-i18n="settings.admin.automod_ban_ip_hint">⚠️ Leave off unless you understand the risk. Shared and mobile-carrier addresses mean an IP ban can catch people who did nothing.</small>
-            <label class="select-row" style="margin-top:8px"><span data-i18n="settings.admin.automod_log_channel">Log to channel</span><input type="text" class="settings-text-input" id="automod-log-channel" data-i18n-placeholder="settings.admin.automod_log_channel_placeholder" placeholder="channel code (optional)" maxlength="8" style="max-width:9rem"></label>
 
             <small class="settings-group-label" style="margin-top:14px;display:block">📊 <span data-i18n="settings.admin.automod_activity_group">Recent activity</span></small>
             <div class="settings-btn-grid" style="margin-top:6px">
@@ -3815,6 +3897,11 @@
           </label>
           <small class="settings-hint" data-i18n="settings.admin.max_avatar_hint">Largest profile picture, border or persona picture someone can upload (1 to 10 MB, default 2). Animated GIFs are often over 2 MB, but every picture is loaded next to every message its owner sends, so keep this as low as you can.</small>
           <label class="select-row" style="margin-top:8px">
+            <span data-i18n="settings.admin.max_banner">Max Profile Banner Size (MB)</span>
+            <input type="number" id="max-banner-mb" min="1" max="20" value="5" class="settings-number-input">
+          </label>
+          <small class="settings-hint" data-i18n="settings.admin.max_banner_hint">Largest profile banner someone can upload (1 to 20 MB, default 5). Still pictures are cut to banner size before they upload, so this mostly limits animated banners, which load only when someone opens the profile card.</small>
+          <label class="select-row" style="margin-top:8px">
             <span data-i18n="settings.admin.max_emoji">Max Emoji File Size (KB)</span>
             <input type="number" id="max-emoji-kb" min="64" max="1024" value="256" class="settings-number-input">
           </label>
@@ -3849,15 +3936,24 @@
           </div>
         </div>
 
-        <!-- Webhooks / Bots (Admin only) -->
+        <!-- Webhooks -->
         <div class="admin-settings" id="section-bots" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
-          <h5 class="settings-section-subtitle">🤖 <span data-i18n="settings.admin.bots_title">Webhooks / Bots</span></h5>
-          <small class="settings-hint" data-i18n="settings.admin.bots_hint">Create and manage webhook bots that can post messages to channels.</small>
+          <h5 class="settings-section-subtitle">🪝 <span data-i18n="settings.admin.bots_title">Webhooks</span></h5>
+          <small class="settings-hint" data-i18n="settings.admin.bots_hint">Create and manage webhooks that post messages to a channel.</small>
           <div style="margin-top:8px;">
-            <button class="btn-sm btn-full btn-accent" id="open-bot-editor-btn">⚙️ <span data-i18n="settings.admin.manage_bots_btn">Manage Bots</span></button>
+            <button class="btn-sm btn-full btn-accent" id="open-bot-editor-btn">⚙️ <span data-i18n="settings.admin.manage_bots_btn">Manage Webhooks</span></button>
           </div>
           <div id="webhooks-list" style="margin-top:8px;">
-            <p class="muted-text" data-i18n="settings.admin.no_bots">No bots configured</p>
+            <p class="muted-text" data-i18n="settings.admin.no_bots">No webhooks configured</p>
+          </div>
+        </div>
+
+        <!-- Bots: member accounts a program signs in to with a token -->
+        <div class="admin-settings" id="section-bot-accounts" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+          <h5 class="settings-section-subtitle">🤖 <span data-i18n="bot_accounts.section_title">Bots</span></h5>
+          <small class="settings-hint" data-i18n="bot_accounts.section_hint">Bots are accounts a program signs in to with a token. Like any member, their roles decide what they can do.</small>
+          <div style="margin-top:8px;">
+            <button class="btn-sm btn-full btn-accent" id="open-bot-accounts-btn">⚙️ <span data-i18n="bot_accounts.open_btn">Manage Bots</span></button>
           </div>
         </div>
 
@@ -4010,11 +4106,13 @@
             <input type="number" id="deleted-retention-days" min="1" max="3650" value="7" class="settings-number-input">
           </label>
           <small class="settings-hint" data-i18n="settings.admin.deleted_retention_hint">Attachments from deleted messages and channels are held this long, then removed for good. This runs whether or not auto-cleanup is enabled (default 7).</small>
+          <small class="settings-hint" id="deleted-retention-logging-hint" style="display:none" data-i18n="settings.admin.logging.override_retention">Message logging overrides this option to match its setting</small>
           <label class="toggle-row">
             <span data-i18n="settings.admin.keep_self_destructed">Keep self-destructed attachments</span>
             <input type="checkbox" id="keep-self-destructed" checked>
           </label>
           <small class="settings-hint" data-i18n="settings.admin.keep_self_destructed_hint">On: when a self-destructing message expires, its files are held as long as other deleted files (set above), so a moderator can still recover something abusive. Off: they are deleted for good. Keep it on for community servers; small servers where everyone trusts each other may prefer off.</small>
+          <small class="settings-hint" id="keep-self-destructed-logging-hint" style="display:none" data-i18n="settings.admin.logging.override_keep">Message logging forces this option to be turned on</small>
           <button class="btn-sm btn-full btn-accent" id="run-cleanup-now-btn" style="margin-top:4px;">🧹 <span data-i18n="settings.admin.cleanup_run_btn">Run Cleanup Now</span></button>
         </div>
 
@@ -4031,6 +4129,35 @@
           <h5 class="settings-section-subtitle">📜 <span data-i18n="settings.admin.audit_log_title">Audit Log</span></h5>
           <small class="settings-hint" data-i18n="settings.admin.audit_log_hint">Track admin and moderator actions: channel changes, role updates, bans, kicks, server settings, and more.</small>
           <button class="btn-sm btn-full btn-accent" id="open-audit-log-btn" style="margin-top:6px;">📜 <span data-i18n="settings.admin.audit_log_btn">View Audit Log</span></button>
+        </div>
+
+        <!-- Logging: how long deleted and edited messages are kept (Admin only) -->
+        <div class="admin-settings" id="section-logging" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+          <h5 class="settings-section-subtitle">🗂️ <span data-i18n="settings.admin.logging.title">Logging</span></h5>
+          <small class="settings-hint" data-i18n="settings.admin.logging.hint">Haven can log additional information about certain events that occur. You may customize how long this additional information is kept before being automatically deleted.</small>
+          <label class="select-row" style="margin-top:8px">
+            <span data-i18n="settings.admin.logging.days">Deleted and edited messages (days)</span>
+            <input type="number" id="message-log-days" min="0" max="90" value="0" class="settings-number-input">
+          </label>
+          <small class="settings-hint" data-i18n="settings.admin.logging.days_hint">Any message sent by a user is logged when it is deleted or edited, including if the message is deleted by a moderator or in a bulk message delete. Every edit is kept, however many times the message is edited. When a user deletes their account, all their account info will be deleted with the exception of their messages, which will be retained by the duration configured above.</small>
+          <small class="settings-hint" data-i18n="settings.admin.logging.range_hint">0 turns logging off (the default), up to 90 days. DMs and group DMs are never logged.</small>
+        </div>
+
+        <!-- Message Logs: deleted and edited messages -->
+        <div class="admin-settings" id="section-message-logs" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+          <h5 class="settings-section-subtitle">💬 <span data-i18n="settings.admin.message_logs.title">Message Logs</span></h5>
+          <small class="settings-hint" data-i18n="settings.admin.message_logs.hint">Deleted and edited messages Haven is keeping under the Logging settings, with their attachments.</small>
+          <button class="btn-sm btn-full btn-accent" id="open-message-logs-btn" style="margin-top:6px;">💬 <span data-i18n="settings.admin.message_logs.open_btn">View Message Logs</span></button>
+        </div>
+
+        <!-- Events channel: every audit log entry posted as it happens (Admin only) -->
+        <div class="admin-settings" id="section-audit-events" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+          <h5 class="settings-section-subtitle">📣 <span data-i18n="settings.admin.audit_events.title">Events channel</span></h5>
+          <small class="settings-hint" data-i18n="settings.admin.audit_events.hint">Post every audit log entry to a channel as it happens. Everyone who can read the channel sees every event, mod notes included, so pick a staff only channel.</small>
+          <label class="select-row" style="margin-top:8px">
+            <span data-i18n="settings.admin.audit_events.channel">Channel</span>
+            <select id="audit-events-channel"><option value="" data-i18n="settings.admin.audit_events.none">Off</option></select>
+          </label>
         </div>
       </div>
         </div><!-- /settings-body-admin -->
@@ -4337,17 +4464,34 @@
     </div>
   </div>
 
-  <!-- Bot Management Modal -->
+  <!-- Bot accounts -->
+  <div class="modal-overlay" id="bot-account-modal" style="display:none">
+    <div class="modal modal-wide">
+      <h3>🤖 <span data-i18n="bot_accounts.title">Bots</span></h3>
+      <div class="role-editor-layout">
+        <div class="role-sidebar">
+          <div id="bot-account-list" class="role-list-sidebar"></div>
+          <button class="btn-sm btn-accent btn-full" id="create-bot-account-btn" data-i18n="bot_accounts.new_btn" style="margin-top:8px;display:none">+ New Bot</button>
+        </div>
+        <div class="role-detail" id="bot-account-detail"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-sm" id="close-bot-account-modal-btn" data-i18n="modals.common.close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Webhook Management Modal -->
   <div class="modal-overlay" id="bot-modal" style="display:none">
     <div class="modal modal-wide">
-      <h3>🤖 <span data-i18n="modals.bot_mgmt.title">Bot Management</span></h3>
+      <h3>🪝 <span data-i18n="modals.bot_mgmt.title">Webhooks</span></h3>
       <div class="role-editor-layout">
         <div class="role-sidebar">
           <div id="bot-list-sidebar" class="role-list-sidebar"></div>
-          <button class="btn-sm btn-accent btn-full" id="create-bot-btn" data-i18n="modals.bot_mgmt.new_bot_btn" style="margin-top:8px;">+ New Bot</button>
+          <button class="btn-sm btn-accent btn-full" id="create-bot-btn" data-i18n="modals.bot_mgmt.new_bot_btn" style="margin-top:8px;">+ New Webhook</button>
         </div>
         <div class="role-detail" id="bot-detail-panel">
-          <p class="muted-text" style="padding:20px;text-align:center" data-i18n="modals.bot_mgmt.select_or_create">Select a bot to edit, or create a new one</p>
+          <p class="muted-text" style="padding:20px;text-align:center" data-i18n="modals.bot_mgmt.select_or_create">Select a webhook to edit, or create a new one</p>
         </div>
       </div>
       <div class="modal-actions">
@@ -4446,7 +4590,7 @@
       <h3>😎 <span data-i18n="modals.emoji_mgmt.title">Emoji Management</span></h3>
       <small class="settings-hint" style="display:block;margin-bottom:12px" data-i18n="settings.admin.emojis_upload_hint">Upload images for custom server emojis (max 256 KB, png/gif/webp). Name must be lowercase, no spaces.</small>
       <div class="whitelist-add-row">
-        <input type="text" id="emoji-name-input" data-i18n-placeholder="modals.emoji_mgmt.name_placeholder" placeholder="emoji_name" maxlength="30" class="settings-text-input">
+        <input type="text" id="emoji-name-input" data-i18n-placeholder="modals.emoji_mgmt.name_placeholder" placeholder="emoji_name" maxlength="32" class="settings-text-input">
         <input type="file" id="emoji-file-input" accept="image/png,image/gif,image/webp,image/jpeg" style="max-width:120px;font-size:0.6875rem">
         <button class="btn-sm btn-accent" id="emoji-upload-btn" data-i18n="modals.emoji_mgmt.upload_btn">Upload</button>
       </div>
@@ -4537,8 +4681,11 @@
           <select id="audit-log-filter-action">
             <option value="" data-i18n="modals.audit_log.all_actions">All actions</option>
           </select>
-          <label class="organize-toolbar-label" data-i18n="modals.audit_log.filter_actor">Actor:</label>
-          <input type="text" id="audit-log-filter-actor" data-i18n-placeholder="settings.admin.whitelist_username_placeholder" placeholder="Username..." maxlength="40" style="width:140px">
+          <label class="organize-toolbar-label" data-i18n="modals.audit_log.filter_member">Member:</label>
+          <div class="member-lookup">
+            <input type="text" id="audit-log-filter-actor" data-i18n-placeholder="modals.audit_log.member_placeholder" placeholder="Name..." maxlength="40" autocomplete="off">
+          </div>
+          <label class="member-lookup-id"><input type="checkbox" id="audit-log-filter-id-only"> <span data-i18n="modals.audit_log.id_only">ID</span></label>
           <button class="btn-sm btn-accent" id="audit-log-refresh-btn">🔄 <span data-i18n="modals.audit_log.refresh">Refresh</span></button>
           <div class="organize-spacer"></div>
           <button class="btn-sm btn-accent" id="audit-log-export-btn">📥 <span data-i18n="modals.audit_log.export">Export JSON</span></button>
@@ -4549,6 +4696,39 @@
         <button class="btn-sm audit-log-load-more" id="audit-log-load-more" style="display:none" data-i18n="modals.audit_log.load_more">Load 50 More</button>
         <div class="modal-actions">
           <button class="btn-sm" id="close-audit-log-btn" data-i18n="modals.common.close">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="message-logs-modal" style="display:none">
+    <div class="modal modal-wide" style="width:860px">
+      <h3>💬 <span data-i18n="message_logs.title">Message Logs</span></h3>
+      <p class="modal-desc" data-i18n="message_logs.desc">Deleted and edited messages Haven is keeping for moderators.</p>
+      <div class="modal-flex-body">
+        <div class="audit-log-toolbar">
+          <select id="message-logs-kind">
+            <option value="all" data-i18n="message_logs.kind_all">Everything</option>
+            <option value="deleted" data-i18n="message_logs.kind_deleted">Message deletions</option>
+            <option value="edited" data-i18n="message_logs.kind_edited">Message edits</option>
+          </select>
+          <button class="btn-sm btn-accent" id="message-logs-refresh-btn">🔄 <span data-i18n="modals.audit_log.refresh">Refresh</span></button>
+          <div class="organize-spacer"></div>
+          <label class="organize-toolbar-label" data-i18n="modals.audit_log.filter_member">Member:</label>
+          <div class="member-lookup">
+            <input type="text" id="message-logs-member" data-i18n-placeholder="modals.audit_log.member_placeholder" placeholder="Name..." maxlength="40" autocomplete="off">
+          </div>
+          <label class="member-lookup-id"><input type="checkbox" id="message-logs-id-only"> <span data-i18n="modals.audit_log.id_only">ID</span></label>
+          <button class="btn-sm btn-danger" id="message-logs-wipe-btn" style="display:none">🧹 <span data-i18n="message_logs.wipe_btn">Wipe saved messages</span></button>
+        </div>
+        <div id="message-logs-linked" class="message-logs-linked" style="display:none">
+          <span data-i18n="message_logs.linked">Showing the messages from a link.</span>
+          <button class="btn-xs" id="message-logs-show-all" data-i18n="message_logs.show_all">Show everything</button>
+        </div>
+        <div id="message-logs-list" class="audit-log-list message-logs-list"></div>
+        <button class="btn-sm audit-log-load-more" id="message-logs-load-more" style="display:none" data-i18n="message_logs.load_more">Load more</button>
+        <div class="modal-actions">
+          <button class="btn-sm" id="close-message-logs-btn" data-i18n="modals.common.close">Close</button>
         </div>
       </div>
     </div>
@@ -4757,7 +4937,7 @@
     <button class="channel-ctx-item" data-action="mark-all-read">☑️ <span data-i18n="context_menu.channel.mark_all_read">Mark everything as read</span></button>
     <button class="channel-ctx-item" data-action="mute">🔔 <span data-i18n="context_menu.channel.mute">Mute Channel</span></button>
     <button class="channel-ctx-item" data-action="copy-channel-link">🔗 <span data-i18n="context_menu.channel.copy_link">Copy Channel Link</span></button>
-    <button class="channel-ctx-item" data-action="add-members" style="display:none">👥 <span data-i18n="context_menu.channel.add_members">Add members</span></button>
+    <button class="channel-ctx-item" data-action="add-members" style="display:none">👥 <span data-i18n="context_menu.channel.manage_members">Manage members</span></button>
     <button class="channel-ctx-item" data-action="join-voice">🎙️ <span data-i18n="voice.join_ctx">Join Voice</span></button>
     <button class="channel-ctx-item" data-action="leave-voice" style="display:none">📴 <span data-i18n="context_menu.channel.disconnect_voice">Disconnect Voice</span></button>
     <hr class="channel-ctx-sep">
@@ -4770,6 +4950,7 @@
     <hr class="channel-ctx-sep admin-only">
     <button class="channel-ctx-item admin-only" data-action="organize" style="display:none">📋 <span data-i18n="context_menu.channel.organize">Organize</span></button>
     <button class="channel-ctx-item admin-only" data-action="move-to-parent" style="display:none">📦 <span data-i18n="context_menu.channel.move_to">Move to…</span></button>
+    <button class="channel-ctx-item admin-only" data-action="merge-channel" style="display:none">🔀 <span data-i18n="context_menu.channel.merge">Merge into…</span></button>
     <button class="channel-ctx-item admin-only" data-action="promote-channel" style="display:none">⬆️ <span data-i18n="context_menu.channel.promote">Promote to Channel</span></button>
     <button class="channel-ctx-item" data-action="channel-type" style="display:none">🏷️ <span data-i18n="context_menu.channel.type">Channel Type</span> <span class="ct-ctx-current"></span></button>
     <button class="channel-ctx-item admin-only" data-action="channel-functions">⚙️ <span data-i18n="context_menu.channel.functions">Channel Functions</span> <span class="cfn-arrow">▶</span></button>
@@ -4808,6 +4989,10 @@
       </div>
       <div class="cfn-row" data-fn="forum" data-i18n-title="channel_functions.forum_hint" title="Each message is a topic. Replies go in its thread and bump the topic back to the newest end of the channel">
         <span class="cfn-label">🗂️ <span data-i18n="channel_functions.forum">Forum</span></span>
+        <span class="cfn-badge cfn-off" data-i18n="channel_functions.off">OFF</span>
+      </div>
+      <div class="cfn-row" data-fn="calendar" data-i18n-title="channel_functions.calendar_hint" title="Show a month of events instead of messages. Members add events and say if they are going">
+        <span class="cfn-label">📅 <span data-i18n="channel_functions.calendar">Calendar</span></span>
         <span class="cfn-badge cfn-off" data-i18n="channel_functions.off">OFF</span>
       </div>
       <div class="cfn-row" data-fn="forum-tags" data-i18n-title="channel_functions.forum_tags_hint" title="The tags topics in this forum can carry, one per line">
@@ -4863,6 +5048,10 @@
         <span class="cfn-label">👋 <span data-i18n="channel_functions.welcome">Welcome Messages</span></span>
         <span class="cfn-badge cfn-off" data-i18n="channel_functions.off">OFF</span>
       </div>
+      <div class="cfn-row" data-fn="default-notify" data-i18n-title="channel_functions.default_notify_hint" title="What members get for this channel until they choose their own: all messages, only mentions, or muted (click to change)">
+        <span class="cfn-label">🔔 <span data-i18n="channel_functions.default_notify">Default Notifications</span></span>
+        <span class="cfn-badge cfn-on" data-i18n="channel_functions.default_notify_all">All messages</span>
+      </div>
       <div class="cfn-row" data-fn="user-limit" data-i18n-title="channel_functions.voice_limit_hint" title="Limit simultaneous voice users (click to set; blank = unlimited)">
         <span class="cfn-label">👥 <span data-i18n="channel_functions.voice_limit">Voice Limit</span></span>
         <span class="cfn-badge cfn-off">∞</span>
@@ -4898,6 +5087,13 @@
     <button class="channel-ctx-item admin-only" data-action="webhooks">🤖 <span data-i18n="context_menu.channel.webhooks">Webhooks</span></button>
     <hr class="channel-ctx-sep admin-only">
     <button class="channel-ctx-item admin-only danger" data-action="delete">🗑️ <span data-i18n="context_menu.channel.delete">Delete Channel</span></button>
+  </div>
+
+  <!-- DM sort menu (app-dm-sort.js) -->
+  <div id="dm-sort-menu" class="channel-ctx-menu dm-sort-menu" role="menu" style="display:none">
+    <button class="channel-ctx-item" role="menuitemradio" aria-checked="false" data-dm-sort="recent"><span data-i18n="channels.dm_sort_recent">Latest message</span><span class="dm-sort-check" aria-hidden="true">✓</span></button>
+    <button class="channel-ctx-item" role="menuitemradio" aria-checked="false" data-dm-sort="alpha"><span data-i18n="channels.dm_sort_alpha">Alphabetical</span><span class="dm-sort-check" aria-hidden="true">✓</span></button>
+    <button class="channel-ctx-item" role="menuitemradio" aria-checked="false" data-dm-sort="manual"><span data-i18n="channels.dm_sort_manual">Manual order</span><span class="dm-sort-check" aria-hidden="true">✓</span></button>
   </div>
 
   <!-- DM context menu -->
@@ -4974,6 +5170,21 @@
       <div id="reparent-channel-list" class="organize-list" style="max-height:300px;overflow-y:auto"></div>
       <div class="modal-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
         <button class="btn-sm" id="reparent-cancel-btn" data-i18n="modals.common.cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Merge Channel Modal (app-channel-merge.js) -->
+  <div class="modal-overlay" id="merge-channel-modal" style="display:none">
+    <div class="modal merge-channel-modal">
+      <h3>🔀 <span data-i18n="modals.merge_channel.title">Merge Channel</span></h3>
+      <p class="modal-desc" id="merge-channel-desc"></p>
+      <div id="merge-channel-targets" class="organize-list merge-channel-scroll"></div>
+      <div id="merge-channel-preview" class="merge-channel-scroll" style="display:none"></div>
+      <div class="modal-actions merge-channel-actions">
+        <button class="btn-sm" id="merge-channel-back" style="display:none" data-i18n="modals.merge_channel.back">Back</button>
+        <button class="btn-sm" id="merge-channel-cancel" data-i18n="modals.common.cancel">Cancel</button>
+        <button class="btn-sm btn-danger-fill" id="merge-channel-go" style="display:none" data-i18n="modals.merge_channel.merge_btn">Merge</button>
       </div>
     </div>
   </div>
@@ -5141,6 +5352,7 @@
         </svg>
       </div>
       <p class="modal-desc sd-desc" data-i18n="modals.self_destruct.hint">This message and all its attachments will automatically delete at the time listed below. Like any deleted message, its attachments stay recoverable by an admin for a short while.</p>
+      <p class="modal-desc sd-desc" id="sd-logging" style="display:none"></p>
       <div class="sd-row">
         <input type="text" id="sd-amount" class="settings-text-input sd-amount" inputmode="decimal" autocomplete="off" maxlength="7" data-i18n-aria-label="modals.self_destruct.amount_label" aria-label="How long until it deletes">
         <div class="tsm-meridiem" role="group" data-i18n-aria-label="modals.self_destruct.unit_label" aria-label="Unit">
@@ -5619,21 +5831,25 @@
       </div>
     </div>
   </div>
-  <script src="/js/theme.js?v=4.29.55-bazaar-1"></script>
+  <script src="/js/theme.js?v=4.29.56-bazaar-70"></script>
   <script src="/js/theme-gallery.js?v=4.26.1"></script>
-  <script src="/js/notifications.js?v=4.23.6"></script>
-  <script src="/js/servers.js?v=4.23.9"></script>
-  <script src="/js/voice-relay.js?v=4.27.5"></script>
+  <script src="/js/notifications.js?v=4.23.7"></script>
+  <script src="/js/servers.js?v=4.32.9"></script>
+  <script src="/js/video-stall.js?v=4.31.0"></script>
+  <script src="/js/voice-relay.js?v=4.31.0"></script>
   <script src="/js/bazaar-strong-noise.js?v=bazaar-1"></script>
-  <script src="/js/voice.js?v=4.29.11-bazaar-4"></script>
+  <script src="/js/voice.js?v=4.32.12-bazaar-70"></script>
   <script src="/js/modmode.js?v=4.21.0-bazaar-1"></script>
   <script src="/js/e2e-group.js?v=4.21.0"></script>
   <script src="/js/e2e.js?v=4.21.0"></script>
   <!-- Shared with the server (src/automod.js requires the same file) so both
        sides reach identical verdicts on a link. Must load before app.js. -->
   <script src="/js/automod-rules.js?v=4.29.8"></script>
-  <script type="module" src="/js/app.js?v=4.29.63"></script>
-  <script src="/js/plugin-loader.js?v=4.29.63"></script>
+  <!-- Shared with the server (push bodies use the same flattening). -->
+  <script src="/js/notify-preview.js?v=4.31.0"></script>
+  <script src="/js/message-links.js?v=4.31.0"></script>
+  <script type="module" src="/js/app.js?v=4.32.8001-bazaar-70"></script>
+  <script src="/js/plugin-loader.js?v=4.31.3"></script>
   <script src="/js/modules/stream-debug.js?v=4.21.0"></script>
   <script src="/js/password-eye.js?v=4.21.0"></script>
 </body>

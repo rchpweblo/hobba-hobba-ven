@@ -8,10 +8,28 @@ const multer = require('multer');
 const privacyPass = require('../privacyPass');
 const storage = require('../storage');
 const { auditHttp } = require('../httpAudit');
+const { isEmojiName, cleanEmojiName } = require('../builtinEmojis');
 const { DATA_DIR, STAGING_DIR } = require('../paths');
 const { verifyToken } = require('../auth');
 const { sanitizeSoundName } = require('../socketHandlers');
+const createPermissions = require('../socketHandlers/asyncPermissions');
+const { lockUserPreferences } = require('../db/userPreferences');
 const ROOT = path.join(__dirname, '..', '..');
+const MAX_SOUND_PREFS = 2000;
+
+function customSound(db, name) {
+  const lock = db.kind === 'postgres' ? ' FOR SHARE' : '';
+  return db.prepare('SELECT 1 FROM custom_sounds WHERE name = ?' + lock).get(name);
+}
+
+function saveSoundVolume(db, name, volume) {
+  if (volume === 100) return db.prepare('DELETE FROM sound_volumes WHERE sound_name = ?').run(name);
+  return db.prepare('INSERT INTO sound_volumes (sound_name, volume) VALUES (?, ?) ON CONFLICT(sound_name) DO UPDATE SET volume = excluded.volume').run(name, volume);
+}
+
+function soundPreferenceUpsert(db) {
+  return db.prepare('INSERT INTO sound_preferences (user_id, sound_name, hidden, custom_order) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, sound_name) DO UPDATE SET hidden = excluded.hidden, custom_order = excluded.custom_order');
+}
 
 module.exports = function registerMediaLibrary(deps) {
   const { uploadDiskGuard, app, verifyAdminFromDb, userHasPermission, uploadDir, uploadStorage, uploadLimiter } = deps;
@@ -142,21 +160,34 @@ module.exports = function registerMediaLibrary(deps) {
   // How loud one sound plays on the soundboard, for everyone (#5804). Bizarre
   // Bazaar fork: every listener's Haven applies it, on top of their own level
   // for the sound. 0 to 100 percent; 100 removes the row.
-  app.put('/api/sounds/:name/volume', (req, res) => {
+  app.put('/api/sounds/:name/volume', async (req, res) => {
     const token = req.headers.authorization?.split(' ')[1];
-    const user = token ? verifyToken(token) : null;
+    const user = req.postgresUser || (token ? verifyToken(token) : null);
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
-    if (!verifyAdminFromDb(user) && !userHasPermission(user.id, 'manage_soundboard')) return res.status(403).json({ error: 'Requires admin or Manage Soundboard permission' });
     const name = req.params.name;
-    const volume = Number(req.body && req.body.volume);
-    if (!Number.isInteger(volume) || volume < 0 || volume > 100) return res.status(400).json({ error: 'Volume must be a whole number from 0 to 100' });
     const { getDb } = require('../database');
     try {
-      const known = BUILTIN_SOUNDS.some(s => s.name === name) || !!getDb().prepare('SELECT 1 FROM custom_sounds WHERE name = ?').get(name);
-      if (!known) return res.status(404).json({ error: 'Sound not found' });
-      if (volume === 100) getDb().prepare('DELETE FROM sound_volumes WHERE sound_name = ?').run(name);
-      else getDb().prepare('INSERT INTO sound_volumes (sound_name, volume) VALUES (?, ?) ON CONFLICT(sound_name) DO UPDATE SET volume = excluded.volume').run(name, volume);
-      auditHttp(user, 'sound_volume', { target_name: name, details: { volume } });
+      const db = getDb();
+      const allowed = req.postgresUser
+        ? user.isAdmin || await createPermissions(db).userHasPermission(user.id, 'manage_soundboard')
+        : verifyAdminFromDb(user) || userHasPermission(user.id, 'manage_soundboard');
+      if (!allowed) return res.status(403).json({ error: 'Requires admin or Manage Soundboard permission' });
+      const volume = Number(req.body && req.body.volume);
+      if (!Number.isInteger(volume) || volume < 0 || volume > 100) return res.status(400).json({ error: 'Volume must be a whole number from 0 to 100' });
+      const builtin = BUILTIN_SOUNDS.some(s => s.name === name);
+      if (req.postgresUser) {
+        const saved = await db.withTransaction(async tx => {
+          if (!builtin && !await customSound(tx, name)) return false;
+          await saveSoundVolume(tx, name, volume);
+          return true;
+        });
+        if (!saved) return res.status(404).json({ error: 'Sound not found' });
+      } else {
+        if (!builtin && !customSound(db, name)) return res.status(404).json({ error: 'Sound not found' });
+        saveSoundVolume(db, name, volume);
+      }
+      const audit = auditHttp(user, 'sound_volume', { target_name: name, details: { volume } });
+      if (req.postgresUser) await audit;
       broadcastLibraryUpdate(req, 'sounds');
       res.json({ ok: true, name, volume });
     } catch (err) {
@@ -179,18 +210,36 @@ module.exports = function registerMediaLibrary(deps) {
     } catch { res.json({ prefs: {} }); }
   });
 
-  app.post('/api/user-sound-prefs', (req, res) => {
+  app.post('/api/user-sound-prefs', async (req, res) => {
     const token = req.headers.authorization?.split(' ')[1];
-    const user = token ? verifyToken(token) : null;
+    const user = req.postgresUser || (token ? verifyToken(token) : null);
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
     const { prefs } = req.body || {};
     if (!prefs || typeof prefs !== 'object') return res.status(400).json({ error: 'Invalid prefs' });
-    const { getDb } = require('../database');
+    const entries = Object.entries(prefs);
+    if (entries.length > MAX_SOUND_PREFS || !entries.every(([name, pref]) => name.length <= 100 && pref && typeof pref === 'object'
+      && (pref.customOrder == null || Number.isInteger(pref.customOrder)))) return res.status(400).json({ error: 'Invalid prefs' });
+    const { getDb, getAsyncDb } = require('../database');
     try {
+      const saved = await getAsyncDb().prepare('SELECT COUNT(*) AS n FROM sound_preferences WHERE user_id = ?').get(user.id);
+      if (Number(saved.n) > MAX_SOUND_PREFS * 2) return res.status(400).json({ error: 'Too many saved sounds' });
       const db = getDb();
-      const upsert = db.prepare('INSERT INTO sound_preferences (user_id, sound_name, hidden, custom_order) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, sound_name) DO UPDATE SET hidden = excluded.hidden, custom_order = excluded.custom_order');
-      const runMany = db.transaction(() => { Object.entries(prefs).forEach(([name, pref]) => { upsert.run(user.id, name, pref.hidden ? 1 : 0, pref.customOrder ?? null); }); });
-      runMany();
+      if (req.postgresUser) {
+        await db.withTransaction(async tx => {
+          await lockUserPreferences(tx, user.id);
+          const upsert = soundPreferenceUpsert(tx);
+          for (const [name, pref] of entries) {
+            await upsert.run(user.id, name, pref.hidden ? 1 : 0, pref.customOrder ?? null);
+          }
+        });
+      } else {
+        const upsert = soundPreferenceUpsert(db);
+        db.transaction(() => {
+          for (const [name, pref] of entries) {
+            upsert.run(user.id, name, pref.hidden ? 1 : 0, pref.customOrder ?? null);
+          }
+        })();
+      }
       res.json({ ok: true });
     } catch { res.status(500).json({ error: 'Failed to save prefs' }); }
   });
@@ -219,9 +268,8 @@ module.exports = function registerMediaLibrary(deps) {
       if (err) return res.status(400).json({ error: err.message, code: err.code });
       if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
-      let name = (req.body.name || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase();
-      if (!name) name = path.basename(req.file.filename, path.extname(req.file.filename));
-      if (name.length > 30) name = name.slice(0, 30);
+      const name = cleanEmojiName(req.body.name) || cleanEmojiName(path.basename(req.file.filename, path.extname(req.file.filename)));
+      if (!isEmojiName(name)) { fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: 'Emoji names use letters, digits, _ and -, 2 to 32 characters' }); }
 
       try { await storage.admitUpload(req.file); } catch { return res.status(500).json({ error: 'Failed to store the upload' }); }
       const { getDb } = require('../database');
@@ -254,10 +302,8 @@ module.exports = function registerMediaLibrary(deps) {
       const insert = db.prepare('INSERT OR REPLACE INTO custom_emojis (name, filename, uploaded_by) VALUES (?, ?, ?)');
 
       for (const file of req.files) {
-        let name = path.basename(file.originalname, path.extname(file.originalname))
-          .replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase();
-        if (!name) name = path.basename(file.filename, path.extname(file.filename));
-        if (name.length > 30) name = name.slice(0, 30);
+        const name = cleanEmojiName(path.basename(Buffer.from(file.originalname, 'latin1').toString('utf8'), path.extname(file.originalname))) || cleanEmojiName(path.basename(file.filename, path.extname(file.filename)));
+        if (!isEmojiName(name)) { fs.unlink(file.path, () => {}); errors.push({ name, error: 'Emoji names use letters, digits, _ and -, 2 to 32 characters' }); continue; }
         try { await storage.admitUpload(file); } catch (e) { errors.push({ name, error: 'Failed to store the upload' }); continue; }
         try {
           insert.run(name, file.filename, user.id);
@@ -398,7 +444,7 @@ module.exports = function registerMediaLibrary(deps) {
     const user = token ? verifyToken(token) : null;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
     if (!verifyAdminFromDb(user) && !userHasPermission(user.id, 'manage_emojis')) return res.status(403).json({ error: 'Requires admin or Manage Emojis permission' });
-    const name = req.params.name;
+    const name = String(req.params.name).normalize('NFC');
     const { getDb } = require('../database');
     try {
       const row = getDb().prepare('SELECT filename FROM custom_emojis WHERE name = ?').get(name);

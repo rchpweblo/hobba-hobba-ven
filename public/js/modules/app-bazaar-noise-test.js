@@ -101,17 +101,43 @@ export async function recordNoiseComparison({ onStage } = {}) {
 
 export default {
 
+// A row under the noise settings in each lasting copy of the call settings: the
+// voice sidebar's and the Voice & video settings page's.
 _bazaarSetupNoiseTest() {
-  const row = document.getElementById('bz-noise-test');
-  const start = document.getElementById('bz-noise-test-start');
-  const status = document.getElementById('bz-noise-test-status');
-  if (!row || !start || !status) return;
   if (!document.getElementById('bz-noise-test-style')) {
     const style = document.createElement('style');
     style.id = 'bz-noise-test-style';
     style.textContent = CSS;
     document.head.appendChild(style);
   }
+  for (const id of ['voice-settings-panel', 'call-settings-page-panel']) {
+    const gate = document.querySelector(`#${id} [data-setting="noiseSensitivity"]`)?.closest('.voice-settings-row');
+    if (gate && !document.querySelector(`#${id} .bz-noise-test`)) gate.after(this._bazaarNoiseTestRow());
+  }
+
+  // Strong could not run in a call: say what is used instead.
+  if (this.voice) {
+    this.voice.onStrongNoiseProblem = (kind) => {
+      if (kind === 'slow') this.callSettings.set('noiseMode', 'suppress'); // every copy of the picker follows
+      this._showToast(t(kind === 'slow' ? 'bazaar_noise_test.too_slow' : 'bazaar_noise_test.not_started'), 'info', null, 10000);
+    };
+  }
+},
+
+_bazaarNoiseTestRow() {
+  const row = document.createElement('div');
+  row.className = 'bz-noise-test';
+  const start = document.createElement('button');
+  start.type = 'button';
+  start.className = 'btn-sm';
+  start.dataset.i18n = 'bazaar_noise_test.start';
+  start.dataset.i18nTitle = 'bazaar_noise_test.hint';
+  start.textContent = t('bazaar_noise_test.start');
+  start.title = t('bazaar_noise_test.hint');
+  const status = document.createElement('span');
+  status.className = 'bz-noise-test-status';
+  status.setAttribute('role', 'status');
+  row.append(start, status);
 
   const player = new Audio();
   let urls = [];
@@ -175,17 +201,7 @@ _bazaarSetupNoiseTest() {
       start.disabled = false;
     }
   });
-
-  // Strong could not run in a call: say what is used instead.
-  if (this.voice) {
-    this.voice.onStrongNoiseProblem = (kind) => {
-      if (kind === 'slow') {
-        const select = document.getElementById('voice-noise-mode');
-        if (select) select.value = 'suppress';
-      }
-      this._showToast(t(kind === 'slow' ? 'bazaar_noise_test.too_slow' : 'bazaar_noise_test.not_started'), 'info', null, 10000);
-    };
-  }
+  return row;
 },
 
 };

@@ -200,8 +200,10 @@ test('the files are the published ones, and the page offers them', () => {
   assert.match(read('public/js/vendor/dfn3/deepfilternet-worklet-processor.js'), /"workadventure-deepfilternet"/);
 
   const html = read('public/app.html');
-  const select = html.slice(html.indexOf('id="voice-noise-mode"'), html.indexOf('</select>', html.indexOf('id="voice-noise-mode"')));
-  assert.deepEqual([...select.matchAll(/value="(\w+)"/g)].map((m) => m[1]), ['off', 'gate', 'suppress', 'strong']);
+  const panel = read('public/js/modules/call-settings-panel.js');
+  const select = panel.slice(panel.indexOf("id: 'voice-noise-mode'"), panel.indexOf("id: 'voice-ns-slider'"));
+  assert.deepEqual([...select.matchAll(/value: '(\w+)'/g)].map((m) => m[1]), ['off', 'gate', 'suppress', 'strong']);
+  assert.match(read('public/js/modules/call-settings.js'), /NOISE_MODES = \['off', 'gate', 'suppress', 'strong'\]/, 'and the saved choice is accepted');
   assert.ok(html.indexOf('/js/bazaar-strong-noise.js') < html.indexOf('/js/voice.js?'), 'loaded before voice.js');
   const en = JSON.parse(read('public/locales/en.json'));
   const keys = [...(html + read('public/js/modules/app-bazaar-noise-test.js')).matchAll(/bazaar_noise_test\.(\w+)/g)].map((m) => m[1]);

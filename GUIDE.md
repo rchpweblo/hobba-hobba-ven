@@ -30,6 +30,8 @@ docker pull ghcr.io/ancsemi/haven:latest
 docker run -d -p 3000:3000 -v haven_data:/data ghcr.io/ancsemi/haven:latest
 ```
 
+The same image is on Docker Hub as `ancsemi/haven`, with the same tags. Use that name if your NAS or container app only searches and updates from Docker Hub (Synology Container Manager, for example).
+
 **Option B: Build from source**:
 ```bash
 git clone https://github.com/ancsemi/Haven.git
@@ -219,6 +221,12 @@ Every conversation in Haven happens inside a **channel**. Channels are like room
 
 Turn any channel into a forum from **Channel Functions → Forum**, or tick **Forum** when creating it. In a forum channel every message is a topic, and the feed runs newest first: the most recently active topic sits at the top. Replies go in that message's thread, the topic shows its reply count, and a new reply moves the topic back to the top, so old topics resurface instead of sinking. Inside a topic's thread, replies read top to bottom as usual. Every topic carries a **Reply to this topic** button, and the Reply action on a topic opens its thread rather than quoting it as a new topic. Everything else works as usual: topics can be pinned, reacted to, searched, and moved between channels with Move Messages.
 
+### Calendar Channels 📅
+
+Turn any channel into a calendar from **Channel Functions → Calendar**, or tick **Calendar** when creating it. A calendar channel shows a month of events instead of messages, with the month's events listed under the grid. Anyone who can post in the channel adds an event with **Add event** or by clicking a day: give it a title, a start and end (or make it all day), and optionally a place, details and a color. Everyone who can read the channel opens an event to see who is coming and answers **Going**, **Maybe** or **Can't go**; press your answer again to take it back. Changes show up for everyone right away.
+
+Times show in each member's own time zone. An all-day event is a date, so it lands on the same day for everyone. An event's creator can edit or delete it, and so can anyone with **Delete Messages** in the channel. Make the calendar **Read Only** to keep event planning to the people with the read-only override while everyone else can still answer. A channel is a forum or a calendar, not both, and switching a calendar off keeps its events for when it is switched back on.
+
 ### Creating Sub-Channels
 
 Right-click (or click ⋯) on any channel to create a **sub-channel** beneath it. Sub-channels appear indented under their parent with a `↳` icon. They have their own code and their own message history.
@@ -335,11 +343,13 @@ The first start after updating also goes through files uploaded before this exis
 
 1. Click the **⚙️ Settings** button in the sidebar
 2. In the **Avatar** section, click **Upload**
-3. Choose an image (max 2 MB; JPEG, PNG, GIF, or WebP)
+3. Choose an image (JPEG, PNG, GIF, or WebP; 2 MB at most unless the admin changed the limit in **Settings → Uploads & Limits**)
 4. Pick a shape: ⚪ Circle, ⬜ Square, ⬡ Hexagon, or ◇ Diamond
 5. Click **Save**
 
 Your avatar and shape are visible to everyone in messages and the member list. Each user's shape is stored independently.
+
+You can also pick a picture when you create your account: the **Register** form has an optional **Profile Picture** field, with the server's size limit shown under it. It is uploaded as soon as the account exists. If the server refuses it, the account is still created and you can add a picture here instead.
 
 ### Removing Your Avatar
 
@@ -744,6 +754,7 @@ Copy the tunnel URL and send it to your friends. That's it: no port forwarding, 
 | Tunnel shows "502 Bad Gateway" | Make sure Haven is running before enabling the tunnel |
 | URL changes every restart | Normal for quick tunnels. Use a named tunnel + custom domain for permanence |
 | "Connection refused" in tunnel logs | Haven isn't running on port 3000, or it's running HTTP instead of HTTPS |
+| Voice shows people talking but nobody hears anything | The tunnel carries chat, not voice. Voice goes directly between the people in the call, and when their routers block that, there is no sound even though everything else works. Add a TURN server under **Settings → Admin → Voice & Connectivity (STUN/TURN)** so voice has a path that always works |
 
 ---
 
@@ -947,6 +958,21 @@ static-auth-secret=YOUR_RANDOM_SECRET_HERE
 # Only if coturn is behind a router (home server, NAT'd VM, Docker bridge).
 # Leave this out when the machine holds its public IP directly.
 external-ip=YOUR_PUBLIC_IP
+
+# Every signed-in Haven member is given a login for this relay. These lines
+# stop a member from using it to reach this machine or the rest of your
+# local network; a relay only needs to reach people out on the internet.
+no-multicast-peers
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=::1
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 ```
 
 Then add to your Haven `.env`:
@@ -1463,11 +1489,42 @@ be handed to others through the role system, one permission at a time.
   against a domain policy you control, and rejects them before they are saved. This
   matters more than it sounds: Haven renders linked images and previews from the
   other site, so a hostile link exposes the IP of everyone who scrolls past it
-- **Audit log**: a record of channel changes, role updates, bans, kicks and server
-  setting changes, with who did what
+- **Audit Log** (its own page in Settings): a record of channel changes, role
+  updates, bans, kicks, warnings, notes, sign-ups, deleted accounts, automod
+  blocks and server setting changes, with who did what. Each entry keeps the
+  account's id and real username, so it still says who it was after the
+  account is deleted; while the account exists it shows their display name.
+  The member box finds people as you type (tick **ID** to search by id) and
+  shows everything they did and everything done to them; **Logs** on someone's menu opens it the same
+  way, or their Message Logs. A note on someone never
+  shows to them, even if they can read the log
+- **Logging**: how long Haven keeps deleted messages and every earlier version
+  of an edited one for moderators, 0 (off, the default) to 90 days, one setting
+  for both, so members are always told the same number. DMs
+  and group DMs are never kept; self-destructing messages are. **Message Logs**
+  shows them to anyone with View Audit Log, for the channels they can read:
+  who wrote it, who deleted it and how, each edit, and the files, with
+  pictures and videos shown and where each file sits on disk. Anyone who can
+  see an entry can **Preserve** it so it is never deleted automatically; only
+  the admin takes the mark off, and the admin can wipe everything kept from
+  one member. While messages are logged, members are told how long when they
+  delete a message, their account or set a self-destruct timer
+- **Events channel**: posts every audit log entry to a channel you pick as it
+  happens, with who did it, the colour of their name, what happened and how
+  long ago. Each post links to its audit log entry, and one about deleting or
+  preserving messages links to them in Message Logs while they are kept.
+  Everyone who can read the channel sees every entry, notes included, so use a
+  staff only channel. It replaces the old automod log channel
 - **Guests**: an optional "Join as Guest" button on the login page. Guests pick a
   username, get a temporary account with no password, see only the channels you
   whitelist, cannot DM, and are deleted when they disconnect
+- **Welcome message**: posted in every channel you turned welcome messages on
+  for when someone creates an account. `{user}` is their username, which links
+  to their profile card while the account exists, and `{total}` is how many
+  members the server has with them (bots and guests not counted). Tick
+  **Attach profile picture** to show the picture they picked on the sign up
+  form above it; the message links that same upload and keeps it if they
+  change pictures later
 - **Uploads & limits**: max upload size (25 MB by default, raise it as far as your
   disk allows), attachments per message (10 by default), max message length,
   per-member storage usage
@@ -1475,9 +1532,39 @@ be handed to others through the role system, one permission at a time.
   oldest messages once the database or the uploads folder passes a size you
   set (for uploads, only messages with files go, and pinned and archived ones
   stay), and how long the files left behind by deleted messages and channels are kept before
-  they are removed for good (a week by default)
+  they are removed for good (a week by default). While deletions are logged,
+  files are kept as long as the log keeps the message, and self-destructed
+  files are always kept; both options are grayed out to show it
 - **Server updates**: check for a new Haven release and apply it in place. Haven
   takes a pre-update backup and restarts itself
+
+---
+
+## Terms of Service and the 18+ Checkbox
+
+Anyone making an account on a Haven server ticks two boxes: that they are 18
+or older, and that they accept the Terms of Service. People who host their own
+server often ask what that text is and who it is from, so:
+
+- **The terms come with the software, not from a company.** Nobody at Haven
+  runs your server, can see it, or can act on it. The text says so: the
+  "server operator" (you) is the one who stores the data, sets the rules and
+  can remove content or accounts. The developers only provide the software.
+- **What it does.** It tells the people who join that the software comes with
+  no warranty, that they are responsible for what they post, and that the
+  operator, not Haven, is who they are dealing with. That protects you as the
+  host as much as it protects the project.
+- **It cannot change behind your back.** The text is part of the Haven version
+  you installed. It only changes when you install an update that contains new
+  terms, and the changelog says when that happens.
+- **Your own rules go on top.** Settings > Admin > Terms of Service lets you
+  add your own terms. They are shown above the built-in ones on the login
+  page.
+- **The 18+ checkbox** is part of account creation on every server and is not
+  a setting.
+
+The full text is on the login page: click "Terms of Service" under the
+checkboxes.
 
 ---
 
@@ -1512,6 +1599,30 @@ has:
 
 Backups stream to and from disk rather than being held in memory, so a large
 uploads folder will not run the server out of RAM.
+
+### Exporting your data
+
+Use this when you need a copy of what your server holds, for your own records or to answer a member who asks what is stored about them.
+
+1. Open **Settings → Admin → Backup**. Only admins see it.
+2. Under **Download Backup**, tick what you want: Channels & roles, Users (account list), Server settings, Messages (chat history), Direct messages and Uploaded files. **Select All** ticks everything.
+3. Press **Download Backup** and enter your admin password (and your two-factor code if you use one). A ZIP file downloads.
+
+What is inside the ZIP:
+
+- `manifest.json`: the Haven version, when the export was made, and what it includes
+- `structure.json` (when you tick Channels & roles, Users or Server settings): those lists as plain JSON, readable in any text editor. Password hashes, two-factor secrets, recovery codes and email addresses are left out
+- `haven.db` (when you tick Messages): a copy of the whole database. It is a SQLite file, so any SQLite viewer opens it. Messages are in its `messages` table with the channel, the sender's user id and the time; the user ids match the `users` list in `structure.json`. Two-factor secrets are removed from the copy, but it still holds every account's email and password hash, so keep the file somewhere safe and do not hand the whole thing to anyone
+- `uploads/` (when you tick Uploaded files): every uploaded picture and file
+
+Direct messages are left out unless you tick them, and even then they are normally end-to-end encrypted: only the people holding the original keys can read those.
+
+Two more ways to get records out:
+
+- **Audit log**: **Settings → Admin → Audit Log → View Audit Log**, then **Export JSON** saves the admin and moderator actions as a JSON file
+- **Automatic backups**: the same section can save the same ZIP on a schedule into the server's data folder. For yearly records, pick Monthly and raise **Keep last N backups**
+
+There is no button that exports one member's data on its own. A backup holds the whole server, so to answer a request about one person, pick their account out of `structure.json` and their messages out of `haven.db`.
 
 ---
 
@@ -1573,13 +1684,13 @@ issue.
 
 ## Bot & Webhook Developer Guide
 
-Haven has a built-in bot API powered by webhooks. Bots can send messages, delete messages, play soundboard sounds, and register custom slash commands.
+Haven has a built-in bot API powered by webhooks. Bots can send messages, edit and delete messages, play soundboard sounds, and register custom slash commands.
 
 > **Looking for ready-made bots and webhooks?** The community library at [**ancsemi/haven-community**](https://github.com/ancsemi/haven-community) collects user-contributed integrations you can deploy as-is (a GitHub releases poster, etc.). PRs welcome there if you've built one of your own. See its [`CONTRIBUTING.md`](https://github.com/ancsemi/haven-community/blob/main/CONTRIBUTING.md) for how to submit.
 
 ### Creating a Bot
 
-1. Go to **Settings → Admin → Bots** (or open a channel's settings and look for the webhook/bot option)
+1. Go to **Settings → Bots & data → Webhooks** (or open a channel's settings and look for the webhook option)
 2. Create a new webhook. Give it a name, optionally set an avatar URL and a callback URL
 3. Copy the **Webhook Token** (64-character hex string). This is your bot's API key
 
@@ -1599,10 +1710,10 @@ Content-Type: application/json
 - `content` (required): message text, max 4000 characters
 - `username` (optional): override the bot's display name for this message (max 32 characters; control characters and `<` `>` are removed)
 - `avatar_url` (optional): override the bot's avatar for this message. It must be an `https://` link or one of this server's `/uploads/` files; anything else is dropped and the message posts with no avatar
-- `ephemeral` (optional): when `true`, deliver only to `recipient_id` and do not store in history
+- `ephemeral` (optional): when `true`, deliver only to `recipient_id` and do not store in history. In a forum it needs `thread_id`, since on its own it would start a topic
 - `recipient_id` (required when `ephemeral` is `true`): user id that should receive the private bot message
 - `reply_to` (optional): id of a message in the same channel to reply to
-- `thread_id` (optional): id of a top-level message in the bot's channel; the message is posted as a reply inside that thread (not combinable with `ephemeral`)
+- `thread_id` (optional): id of a top-level message in the bot's channel; the message is posted as a reply inside that thread, and with `ephemeral` only `recipient_id` sees it there
 - `silent` (optional): when `true`, the message makes no sound, pop-up or push for anyone; starting `content` with `@silent ` does the same
 
 Ephemeral example:
@@ -1632,7 +1743,200 @@ Content-Type: application/json
 
 Response (regular): `{ "success": true, "message_id": 124 }` (plus `"thread_id": 123` for a thread reply)
 
-Response (ephemeral): `{ "success": true, "ephemeral": true, "recipient_id": 42, "delivered": true }`
+Response (ephemeral): `{ "success": true, "ephemeral": true, "message_id": -81923400213, "recipient_id": 42, "delivered": true }`
+
+An ephemeral message is never stored, so its `message_id` is negative. The person sees it until they reload or leave the channel; in a thread, they see it if they have the thread open. Its buttons and dropdowns work like any others, and the bot can change its text, embeds and components (see Editing Messages), for 15 minutes after it was last sent, clicked or changed, or until the server restarts.
+
+### Sending Files and Pictures
+
+A bot can attach up to 10 files to a message by sending `multipart/form-data` instead of JSON. Put the message fields in a `payload_json` part (the same fields as above) and each file in its own part named `files[0]`, `files[1]`, and so on:
+
+```
+curl -F 'payload_json={"content":"Forwarded from Discord"}' \
+     -F 'files[0]=@cat.png' \
+     -F 'files[1]=@notes.pdf' \
+     https://your-server.com/api/webhooks/<token>
+```
+
+- The files are stored on this server, so they never expire the way links to another service's files can. A bot that relays messages from somewhere else should send the files, not their links.
+- Pictures (JPG, PNG, GIF, WebP) show in the message; anything else shows as a file card people can download. Text is optional when there is a file.
+- The same rules as a member's upload apply: the server's upload size limit, the file types the admin blocked, and the privacy pass that removes location data. The upload counts toward the storage of the person who made the bot, and that person must be allowed to upload files.
+- Plain form fields (`content`, `username`, `silent`, ...) work too, if `payload_json` is left out.
+- Files cannot be sent with `ephemeral`, since an ephemeral message is never stored.
+
+
+### Embeds, Buttons and Dropdowns
+
+Bot messages can carry embeds, buttons and dropdowns in the same JSON shapes Discord uses, so a payload built for a Discord webhook or bot works here as it is. Add `embeds` and `components` to the Sending Messages body. `content` becomes optional when either is present.
+
+```
+POST https://your-server.com/api/webhooks/<token>
+Content-Type: application/json
+
+{
+  "embeds": [{
+    "title": "Build #12 passed",
+    "url": "https://ci.example.com/12",
+    "description": "All **412** tests green",
+    "color": 5763719,
+    "fields": [
+      { "name": "Branch", "value": "main", "inline": true },
+      { "name": "Time", "value": "3m 10s", "inline": true }
+    ],
+    "thumbnail": { "url": "https://ci.example.com/logo.png" },
+    "footer": { "text": "CI" },
+    "timestamp": "2026-11-20T10:00:00Z"
+  }],
+  "components": [
+    { "type": 1, "components": [
+      { "type": 2, "style": 1, "label": "Re-run", "custom_id": "rerun" },
+      { "type": 2, "style": 4, "label": "Cancel", "custom_id": "cancel", "emoji": { "name": "🛑" } },
+      { "type": 2, "style": 5, "label": "Open log", "url": "https://ci.example.com/12" }
+    ]},
+    { "type": 1, "components": [
+      { "type": 3, "custom_id": "notify", "placeholder": "Who should hear about failures?",
+        "min_values": 1, "max_values": 2,
+        "options": [
+          { "label": "Me", "value": "me", "description": "Just you" },
+          { "label": "The team", "value": "team", "emoji": { "name": "👥" } }
+        ] }
+    ]}
+  ]
+}
+```
+
+**Embeds** (up to 10 per message, 6000 characters across all of them): `title` (256, markdown), `description` (4096, markdown), `url`, `color` (a number, `0xRRGGBB`), `color2` (Haven only: with `color`, the edge is a gradient from `color` at the top to `color2` at the bottom, to match a gradient role), `timestamp` (ISO 8601, shown as a relative time such as "5 minutes ago" in the bottom right, the full date on hover), `author` (`name`, `url`, `icon_url`), `footer` (`text`, `icon_url`), `thumbnail.url`, `image.url`, and up to 25 `fields` (`name` 256, `value` 1024, `inline`). Links must be `http` or `https`. Pictures must be `https` links (shown through the media proxy) or this server's `/uploads/` files. Every part is optional, as on Discord, so a title alone makes a one line embed; an embed needs at least some text or a picture.
+
+**Widgets** (Haven only) sit in an embed's text, on the line with it. List up to 10 in the embed's `widgets`, each with a `custom_id` (letters, numbers, `_` and `-`), and put `{{custom_id}}` where it goes in the `title`, `description` or a field's `value`. Formatting around it works as usual, and a token inside code stays as typed.
+
+```json
+{
+  "title": "Next draw in {{draw}}",
+  "description": "Volume {{volume}}\nNotifications {{notify}}\nEnergy {{energy}} 7/10",
+  "widgets": [
+    { "type": "slider", "custom_id": "volume", "min": 0, "max": 100, "step": 5, "value": 40, "label": "Volume" },
+    { "type": "toggle", "custom_id": "notify", "checked": true, "label": "Notifications" },
+    { "type": "countdown", "custom_id": "draw", "ends_at": "2026-12-01T20:00:00Z" },
+    { "type": "progress", "custom_id": "energy", "value": 7, "max": 10, "color": 2278750, "color2": 3900150 }
+  ]
+}
+```
+
+- **Slider**: whole numbers `min` (default 0), `max` (default 100), `step` (default 1) and `value` (default `min`, on a step), an optional `label` for screen readers, and `disabled`. It takes the reader's theme color. When someone lets go of it, the bot gets an interaction like a click's, with `component_type: "slider"` and the number in `value`. Like a dropdown, it shows a lasting choice once the bot edits the message to that `value`; a value the server refuses puts it back.
+- **Toggle**: `checked` (true or false), an optional `label` for screen readers, and `disabled`. It shows as a switch in the reader's theme color. A click flips it at once and the bot gets an interaction with `component_type: "toggle"` and `value` true or false; the bot keeps it by editing the message to that `checked`.
+- **Countdown**: `ends_at` (ISO 8601). It counts down every second on its own (`1d 02:03:04`, `2:03:04`, `3:04`), then shows `0:00`. To add or take off time, the bot edits the embed with a new `ends_at`.
+- **Progress bar**: `value` from 0 to `max` (default 100). It takes the reader's theme color, or `color` (and `color2` for a gradient) when given.
+
+**Components** are up to 5 action rows (`"type": 1`). A row holds up to 5 buttons, or one dropdown:
+
+- **Button** (`"type": 2`): `style` 1 primary, 2 secondary, 3 success (green), 4 danger (red), or 5 link; a `label` (80) and/or an `emoji` (`{ "name": "👍" }`, unicode only); `disabled`. Styles 1 to 4 need a `custom_id` (100); a link button needs a `url` instead and just opens it.
+- **Dropdown** (`"type": 3`, Discord's string select): `custom_id`, 1 to 25 `options` (`label`, `value`, optional `description`, `emoji`, `default`), `placeholder` (150), `min_values` (0 to 25, default 1), `max_values` (1 to 25, default 1), `disabled`.
+
+Each `custom_id` must be unique within the message. Discord's user, role, channel and mentionable selects, premium buttons and Components V2 layouts are not supported. Embeds, buttons and dropdowns can all be sent with `ephemeral`, for a menu only one person sees and uses.
+
+A payload that breaks a rule is refused with `400` and the reason, for example `{ "error": "components[0].components[1].custom_id is required" }`.
+
+#### Handling clicks and picks
+
+When someone clicks a button or picks from a dropdown, Haven checks it (they can read the channel, the button exists and is not disabled, the picks are the dropdown's own values) and sends it to your bot's `callback_url`, signed like every other event:
+
+```
+POST <your callback_url>
+Content-Type: application/json
+X-Haven-Event: interaction
+X-Haven-Signature: sha256=<HMAC of the body with your callback secret>
+
+{
+  "event": "interaction",
+  "timestamp": "2026-11-20T10:01:00.000Z",
+  "channelId": "<channel code>",
+  "interaction": {
+    "id": "6f1c0a52-...",
+    "type": "component",
+    "message_id": 124,
+    "thread_id": null,
+    "custom_id": "notify",
+    "component_type": 3,
+    "values": ["me", "team"],
+    "user": { "id": 7, "username": "alice" }
+  }
+}
+```
+
+`values` is there only for a dropdown. Answer with any `2xx` within 5 seconds; otherwise the person sees "The bot did not answer". Interactions always reach the bot that posted the message, whatever its `subscribed_events`. Then reply with the API you already have:
+
+- a private answer to the person who clicked: POST with `"ephemeral": true, "recipient_id": <interaction.user.id>`
+- a message everyone sees: POST as usual, with `"reply_to": <message_id>` if you like
+- change the message itself (a vote count, a greyed-out button): PATCH it, below
+- a form for the person to fill in: answer the interaction itself with a modal, below
+
+#### Forms with text boxes
+
+A text box cannot sit in a message. As on Discord, it goes in a form (a modal) that the bot opens for the person who clicked a button or picked from a dropdown. A webhook opens one by answering the interaction request with Discord's modal reply instead of an empty `2xx`:
+
+```
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "type": 9,
+  "data": {
+    "custom_id": "feedback",
+    "title": "Tell us more",
+    "components": [
+      { "type": 1, "components": [
+        { "type": 4, "custom_id": "name", "label": "Your name", "style": 1, "max_length": 40 }
+      ]},
+      { "type": 1, "components": [
+        { "type": 4, "custom_id": "idea", "label": "Your idea", "style": 2,
+          "placeholder": "What should we build?", "min_length": 10, "required": false }
+      ]}
+    ]
+  }
+}
+```
+
+A form has a `title` (45) and a `custom_id` (100), and 1 to 5 action rows of one **text box** (`"type": 4`) each: `custom_id` (100, unique in the form), `label` (45), `style` 1 for one line or 2 for a paragraph that takes line breaks, `placeholder` (100), `value` to fill it in beforehand, `min_length` and `max_length` (0 to 4000, and 1 to 4000), and `required` (default `true`). No box takes more than a message on this server holds (2000 characters unless the admin changed it), so whatever someone types can always be posted back; a bigger `max_length` is lowered to that.
+
+A box takes any language and emoji. It refuses what could hide or reorder text: control characters, direction overrides, zero-width spaces and other invisible characters, and more than three accent marks on one letter. The joiners and direction marks Persian, Arabic and Indian scripts need are allowed.
+
+The form opens only for the person who clicked, and stays open for 15 minutes. What they send back is checked against the form, and reaches the bot as a second interaction:
+
+```
+{
+  "event": "interaction",
+  "channelId": "<channel code>",
+  "interaction": {
+    "id": "0b8e2c1d-...",
+    "type": "modal_submit",
+    "message_id": 124,
+    "thread_id": null,
+    "custom_id": "feedback",
+    "fields": [
+      { "custom_id": "name", "value": "Alice" },
+      { "custom_id": "idea", "value": "" }
+    ],
+    "user": { "id": 7, "username": "alice" }
+  }
+}
+```
+
+`fields` has every box in the form's order, an empty `value` for one left blank. Answer it like a click: a private reply, a message, or an edit. A form cannot open another form. A modal reply Haven cannot show is refused, and the person sees why.
+
+### Editing Messages
+
+```
+PATCH https://your-server.com/api/webhooks/<token>/messages/<message_id>
+Content-Type: application/json
+
+{ "content": "The new text" }
+```
+
+A bot can edit the messages it posted itself (use the `message_id` it got back when posting), and nobody else's. The message shows as edited. Returns `{ "success": true, "message_id": 124 }`.
+
+The body may also hold `embeds` and `components`, which replace the message's own; an empty list (`"components": []`) removes them, and leaving the key out keeps them. `content` can be left out when only those change, and `"content": ""` removes the text as long as an embed or component is left.
+
+An ephemeral message changes the same way, by its negative `message_id`, while it is kept, and only the person it was sent to sees the change.
 
 ### Deleting Messages
 
@@ -1750,6 +2054,135 @@ X-Haven-Signature: sha256=<HMAC of the body with your callback secret>
 - Bot posts (its own included) are not sent back, so a bot cannot loop on itself.
 - DMs never reach a bot, and a bot only hears its channel while the person who made it can still read that channel.
 - The callback URL must be reachable from the server. A bot on your own network (`192.168.x`, `localhost`, a sibling Docker container) needs `HAVEN_ALLOW_PRIVATE_CALLBACKS=true` in `.env`. A failed delivery is retried once, and the last result shows on the bot's card in Settings.
+
+### Bot Accounts
+
+A webhook posts into one channel and hears it through a callback URL. A **bot account** is different: it is a member account that a program signs in to with a token, so it can do anything a member can, wherever its roles and channels let it. Use one for a bot that answers commands in many channels, reads threads, looks people up, or sets its own picture and status.
+
+**Making one.** Settings → Admin → Bots & data → **Bots** → Manage Bots → **+ New Bot**. This needs the **Bot Manager** permission (or the admin). The new bot gets the roles that are given to every new member, and joins the channels a new member joins. The page then shows:
+
+- **Token**: shown once, when the bot is made or a new one is made. Copy it then. If it is lost, **Make new token**: the old one stops working at once and the bot is signed out. Tokens never expire.
+- **Name and Picture**: a bot's name follows the username rules (3 to 20 letters, numbers or underscores) and must be free. The bot can rename itself too.
+- **Enable / Disable**: while disabled, its token is refused and it is signed out. Enabling it again brings the same token back.
+- **Bot Creators**: people who may change the token, name and picture and turn the bot on or off, without any other permission. Whoever made the bot is one too. They see the Bots page in Admin settings with only their own bots on it. Only the admin and Bot Managers change this list.
+- **Channels**: add or remove the bot with the same rules as a channel's Manage members.
+- **Manage this bot's roles**: shown to people who can manage anyone's roles. Bot Creators cannot change a bot's roles.
+- **Delete**: a Bot Manager may delete a bot that has never posted. Once it has posted, only the admin can, and its messages are deleted with it.
+
+A bot account has no password and cannot sign in on the login page. Its messages and its entry in the member list carry a **BOT** tag.
+
+**Connecting.** A bot uses the same Socket.IO connection as the app, with the token as `auth.token`:
+
+```js
+const { io } = require('socket.io-client');
+const socket = io('https://your-server.com', { auth: { token: process.env.HAVEN_BOT_TOKEN } });
+socket.on('session-info', (me) => console.log('signed in as', me.username, me.botAccount));
+socket.emit('get-channels');
+socket.on('new-message', ({ channelCode, message }) => { /* answer commands */ });
+```
+
+From there it uses the app's own events, as a member does: `join-channel`, `send-message`, `send-thread-message`, `edit-message`, `delete-message`, `set-status`, and so on. Its picture is set with `POST /api/upload-avatar` (the token as a Bearer token) and then `set-avatar`. It renames itself with `rename-bot { botId, name }`, using its own id. `ban-user`, `get-user-profile` and `get-user-roles` also take a callback that gets the answer (or `{ error }`), so a bot does not have to wait for the matching event or read the toast.
+
+**Embeds, buttons and dropdowns.** `send-message` and `send-thread-message` take the same `embeds` and `components` as a webhook (see Embeds, Buttons and Dropdowns above), and the text may be empty when there is an embed. Only bot accounts may send them. They work the same in DMs and group chats with the bot, where only the people in the conversation can click them. There the bot encrypts its own text, as the app does, and it can be added to a group once it has published its encryption and signing keys. Embeds and components go beside the encrypted text unencrypted, so the server can read them. A click or a pick comes straight back over the bot's connection, with no callback URL:
+
+```js
+socket.on('bot-interaction', ({ channelCode, interaction }) => {
+  // interaction: { id, type: 'component', message_id, thread_id, custom_id,
+  //                component_type, values, user: { id, username } }
+});
+```
+
+The person who clicked sees "This bot is offline" when the bot is not connected. To change a message's embeds or components, for example to update a count or grey a button out, send `edit-bot-parts`:
+
+```js
+socket.emit('edit-bot-parts', { messageId, components: [] }, (res) => { /* { success } or { error } */ });
+```
+
+As with a webhook's edit, a list given replaces the message's own, an empty list removes them, and a list left out stays as it is.
+
+**Ephemeral messages.** `send-message` with `ephemeral: true` and a `recipientId` shows the message to that member only, with its embeds, buttons and dropdowns, and never stores it. The bot gets its own copy as `new-message` (`new-thread-message` in a thread), with the negative id it uses for `edit-message` and `edit-bot-parts`. Clicks come back as for any message, and only from that member. It works as described for webhooks above, in DMs, group chats, threads and forum topics too, where `send-thread-message` takes the same two fields. It cannot start a forum topic.
+
+```js
+socket.emit('send-message', { code, replyTo, ephemeral: true, recipientId: 42, embeds, components });
+```
+
+To answer a click with a form (see Forms with text boxes above), send `open-bot-modal` within 5 seconds of the click, with the interaction's id and the modal's `data`. The form is held to AutoMod like the bot's messages. What the person sends back arrives as another `bot-interaction`, of type `modal_submit`:
+
+```js
+socket.on('bot-interaction', ({ interaction }) => {
+  if (interaction.type === 'component' && interaction.custom_id === 'suggest') {
+    socket.emit('open-bot-modal', {
+      interactionId: interaction.id, custom_id: 'feedback', title: 'Tell us more',
+      components: [{ type: 1, components: [{ type: 4, custom_id: 'idea', label: 'Your idea', style: 2 }] }],
+    }, (res) => { /* { success } or { error } */ });
+  }
+  if (interaction.type === 'modal_submit') {
+    // interaction.fields: [{ custom_id: 'idea', value: '...' }]
+  }
+});
+```
+
+**Following the audit log.** A bot that can read the audit log (give it a role with **View Audit Log**) can get each new entry the moment it is written, for a mod log or a member's history, once **Stream audit log events** is turned on for it under **Settings → Bots & data → Manage Bots**. Anyone who can edit the bot and has View Audit Log turns it on; it is off for every bot to start, and it will not turn on until the bot has the permission. People read the log in Settings; only bot accounts can follow it.
+
+```js
+socket.emit('subscribe-audit-log', { actions: ['user_ban', 'user_warn', 'user_note'] }, (res) => {
+  // { ok: true, lastId } or { error }
+});
+socket.on('audit-entry', (row) => {
+  // { id, created_at, actor_id, actor_username, actor_display, actor_deleted,
+  //   action, target_type, target_id, target_name, target_display,
+  //   target_deleted, details }
+});
+socket.on('audit-log-unsubscribed', ({ reason }) => { /* the switch went off, or it lost the permission */ });
+```
+
+- Leave `actions` out to get every action. Subscribing again replaces the list, and `unsubscribe-audit-log` stops it.
+- An entry looks the same as a row from `get-audit-log`: `created_at` is UTC (`2026-11-24T10:00:00Z`) and `details` is JSON text. Entries arrive in `id` order, each `id` larger than the last.
+- The bot sees what the log would show it: channel codes are hidden unless it is the admin, and a note about the bot itself is left out.
+- Entries are only sent while the bot is connected, so save the `id` of the last one handled. After a restart, subscribe first, then call `get-audit-log { afterId: <saved id> }`, which pages forward oldest first (up to 200 a page with `limit`), until you reach `lastId`. An entry can arrive both ways, so skip ids you already have.
+- `actor_username` and `target_name` (for a member) are the real username, kept with the id after the account is deleted. `actor_display` and `target_display` are the name to show: the display name while the account exists, else the username, and `*_deleted` is 1 once it is gone. `get-audit-log { userId }` gives everything one member did or had done to them.
+- The permission and the switch are checked at every entry. A bot that loses View Audit Log has its switch turned off at once and gets `audit-log-unsubscribed`; someone has to turn it on again once the bot has the permission back.
+- Entries that add to a member's moderation history (warn, note, kick, mute, unmute, ban, unban) carry a `caseId` in `details`, the same id `get-mod-history` gives, and a `mod_case_revoke` entry names the `caseId` it takes back.
+- A banned member sending an appeal is a `ban_appeal_submit` entry made by that member, with the text in `details.appeal`. Dismissing it is `ban_appeal_dismiss`, and an unban clears it too. A bot with **Ban Members** also gets `ban-appeal-received` (`{ userId, username }`) when one arrives, and `get-bans` answers with `ban-list`, every ban with its open appeal.
+
+**Deleted and edited messages.** A bot with **View Audit Log** and **Stream audit log events** on can also hear when a message in a channel it can read is deleted or edited.
+
+```js
+socket.emit('subscribe-message-changes', (res) => {
+  // { ok, textIncluded } or { error }
+});
+socket.on('mod-message-deleted', (e) => {
+  // { channel: { id, code, name }, by, how, at, textIncluded,
+  //   messages: [{ id, threadId, createdAt, author, content? }] }
+});
+socket.on('mod-message-edited', (e) => {
+  // { channel, by, at, textIncluded,
+  //   message: { id, threadId, createdAt, author, before?, after? } }
+});
+```
+
+- `author` and `by` are `{ id, username, displayName }` for a person and `{ webhook }` for a webhook; `by` is null when Haven deleted it, as for a self-destructing message. `how` says in what way: `self`, `moderator`, `bulk`, `purge` (a member deleting all their messages), `scrub` (a moderator removing someone's messages), `account` (deleted with their own account), `account_removed`, `webhook` or `self_destruct`. A delete lists every message that went, the thread replies under a deleted message included. Times are UTC.
+- The text (`content`, or `before` and `after`) is only there while Haven logs messages, under **Settings → Audit Log → Logging**. Message content is not revealed unless the server is logging it. `textIncluded` says which it is.
+- DMs and groups never reach a bot. Auto-cleanup and a channel clearing itself on its timer are not sent; the audit log records those.
+- The bot gets them only while it is connected; moderators find the same messages in Message Logs for as long as the server logs them.
+- `unsubscribe-message-changes` stops it, and a bot whose switch went off or that lost View Audit Log gets `message-changes-unsubscribed`.
+
+**Counting messages.** Two calls give counts, never the messages themselves.
+
+```js
+socket.emit('get-member-message-stats', { userId: 42 }, (res) => {
+  // { ok, userId, channel, thread, forumTopic, forumReply, dm, groupDm,
+  //   total, firstAt, lastAt } or { error }
+});
+socket.emit('get-message-activity', { days: 30, utcOffsetMinutes: -300 }, (res) => {
+  // { ok, days, utcOffsetMinutes, total,
+  //   byDay: [{ date: '2026-11-24', count }], byHour: [24 counts] } or { error }
+});
+```
+
+- `get-member-message-stats` counts one member's own posts everywhere: top-level channel messages, thread replies, forum topics and forum replies. Your own counts also include DMs and group DMs; someone else's never do, in the numbers or in the first and last times. It never says who someone writes to. Notes to self, webhook posts and system notices are left out, and a deleted message no longer counts. `firstAt` and `lastAt` are UTC.
+- `get-message-activity` counts the messages in the server channels you can read (or one of them, with `channelCode`) over the last `days` days (1 to 365, 30 if left out), by day and by hour of the day. Days and hours are in the time zone you give as minutes from UTC (`-300` is UTC-5). It is a fixed offset, so a change to summer time is not followed.
+- Anyone may count their own messages. Someone else's, and the activity, take kick, mute or ban permission, or View Audit Log, as a member's moderation history does. People and bots use them alike.
 
 ---
 

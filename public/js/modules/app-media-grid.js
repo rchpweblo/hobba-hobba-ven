@@ -244,7 +244,7 @@ _mediaGridHtml(lines, layout = this._mediaGroupLayoutPref()) {
     const tile = frame.tiles[i];
     const video = this._mediaGridKind(line) === 'video' ? VIDEO_LINE.exec(line) : null;
     const inner = video
-      ? `<video class="media-grid-video" src="${this._escapeHtml(video[1])}" preload="metadata" muted playsinline></video><span class="media-grid-play" aria-hidden="true">▶</span>`
+      ? `<video class="media-grid-video" src="${this._escapeHtml(video[1])}" preload="${this._liteOn() ? 'none' : 'metadata'}" muted playsinline></video><span class="media-grid-play" aria-hidden="true">▶</span>`
       : this._formatContent(line);
     const more = frame.more && i === frame.more.index ? this._mediaGridMoreHtml(frame.more.count) : '';
     const cls = 'media-grid-tile' + (video ? ' is-video' : '') + (tile.hidden ? ' mg-hidden' : '');
@@ -384,10 +384,19 @@ async _flushComposerMedia({ payload, combine = false, partner = null, textSent =
     if (!gate) return;
     to = gate.partner;
   }
-  const files = [...(this._imageQueue || []), ...(this._fileQueue || [])];
+  const images = this._imageQueue || [];
+  const others = this._fileQueue || [];
+  const files = [...images, ...others];
   this._imageQueue = [];
   this._fileQueue = [];
   this._renderImageQueue?.();
+  if (combine && this._lastSendDraft?.code === code) {
+    this._lastSendDraft.requeue = () => {
+      this._imageQueue = [...images, ...(this._imageQueue || [])];
+      this._fileQueue = [...others, ...(this._fileQueue || [])];
+      this._renderImageQueue?.();
+    };
+  }
   await this._sendMediaGroups({
     code, files, partner: to, prefix, ferryDiscordUserId, destructAt, silent,
     text: combine ? text : '',
@@ -427,6 +436,7 @@ async _sendMediaGroups({ code, files, text = '', base = {}, partner = null, pref
     let body = [ownText, ...lines].filter(Boolean).join('\n');
     if (!body) { if (this._uploadsCancelled) break; continue; }
     if (prefix && !ownText) body = prefix + body;
+    if (ownText && this._lastSendDraft) this._lastSendDraft.at = Date.now();
     if (thread) {
       const replyTo = first ? thread.replyTo : null;
       const reply = { parentId: thread.parentId, content: body, ...(replyTo ? { replyTo, ...this._forumBlogSendExtras?.(thread.parentId, replyTo) } : {}), ...(silent ? { silent: true } : {}) };

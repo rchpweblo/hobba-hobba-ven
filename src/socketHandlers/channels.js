@@ -6,6 +6,7 @@ const UPLOAD_PATH_EXACT_RE = /^\/uploads\/((?!(?:bot-audio|deleted-attachments|s
 const storage = require('../storage');
 const { isSafeUploadRelPath } = storage;
 const { isString, isInt, releasableUploads, CHANNEL_NAME_RE, NEW_DMS_PER_HOUR } = require('./helpers');
+const { removeChannelMember } = require('../channelMemberRemoval');
 
 // The files the messages in these channels point at, kept per author, read
 // before the rows go. A file only goes with its own uploader's messages
@@ -40,9 +41,14 @@ async function releaseChannelUploads(db, byAuthor, label) {
   }
 }
 const { clearChannelRuntimeState } = require('../channelRotation');
-const { reachableChannel } = require('./channelAccess');
+const { reachableChannel, closedChannel } = require('./channelAccess');
 const protectedMessages = require('../protectedMessages');
 const channelTypes = require('../channelTypes');
+const directMessages = require('../db/directMessages');
+const {
+  roomForSettings, updateRoomSettings, renameRoom, normalizeCategory, roomTopic, subchannelSortMode,
+  roomsForReorder, roomPositionUpdate,
+} = require('../db/channelSettings');
 
 module.exports = function register(socket, ctx) {
   const {
@@ -168,18 +174,6 @@ module.exports = function register(socket, ctx) {
     }
   });
 
-  // An Organize tag as stored: trimmed, at most 30 characters, null when
-  // empty. If another channel already uses it in different casing, that
-  // casing is adopted so the two group together.
-  function normalizeCategory(raw, ownId = 0) {
-    const category = typeof raw === 'string' ? raw.trim().slice(0, 30) : '';
-    if (!category) return null;
-    const existing = db.prepare(
-      'SELECT category FROM channels WHERE category IS NOT NULL AND id != ? AND category COLLATE NOCASE = ?'
-    ).get(ownId, category);
-    return existing ? existing.category : category;
-  }
-
   // ── Create channel (permission-based) ─────────────────
   // (#5461) Assign the configured "channel creator role" to a non-admin who
   // just created a channel, scoped to that channel. The role is configurable
@@ -250,10 +244,14 @@ module.exports = function register(socket, ctx) {
       }
     }
 
+    // A channel is a calendar or a forum, not both; the calendar wins.
+    const isCalendar = data.isCalendar ? 1 : 0;
+    const isForum = data.isForum && !isCalendar ? 1 : 0;
+
     try {
       const result = db.prepare(
-        'INSERT INTO channels (name, code, created_by, is_private, expires_at, is_forum) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(name.trim(), code, socket.user.id, isPrivate, expiresAt, data.isForum ? 1 : 0);
+        'INSERT INTO channels (name, code, created_by, is_private, expires_at, is_forum, is_calendar) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).run(name.trim(), code, socket.user.id, isPrivate, expiresAt, isForum, isCalendar);
 
       // Channel templates send the rest of the setup along with the name, so
       // an "Announcements" channel comes out read-only and in announcement
@@ -318,7 +316,8 @@ module.exports = function register(socket, ctx) {
         expires_at: expiresAt,
         // The creator's sidebar renders from this stub until the enriched
         // list lands, so a forum has to say so here or it shows up as #.
-        is_forum: data.isForum ? 1 : 0
+        is_forum: isForum,
+        is_calendar: isCalendar
       };
 
       socket.join(`channel:${code}`);
@@ -867,7 +866,7 @@ module.exports = function register(socket, ctx) {
       return socket.emit('error-msg', 'Channel name contains invalid characters');
     }
 
-    const channel = db.prepare('SELECT * FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    const channel = roomForSettings(db, code);
     if (!channel) return socket.emit('error-msg', 'Channel not found');
 
     // Only a channel the renamer is in, through its gate.
@@ -879,16 +878,7 @@ module.exports = function register(socket, ctx) {
     }
 
     try {
-      // Keep the old name, so a #old-name typed before the rename still points
-      // here and clients can show the name it has now (#5602). Newest first,
-      // capped, and a name the channel has come back to drops out of the list.
-      let former = [];
-      try { former = JSON.parse(channel.former_names || '[]'); } catch { former = []; }
-      if (!Array.isArray(former)) former = [];
-      former = [channel.name, ...former]
-        .filter((n, i, arr) => typeof n === 'string' && n && n.toLowerCase() !== name.toLowerCase() && arr.indexOf(n) === i)
-        .slice(0, 10);
-      db.prepare('UPDATE channels SET name = ?, former_names = ? WHERE id = ?').run(name, JSON.stringify(former), channel.id);
+      renameRoom(db, channel, name);
       broadcastChannelLists();
       io.to(code).emit('channel-renamed', { code, name });
       _audit({ actor: socket.user, action: 'channel_rename',
@@ -946,7 +936,7 @@ module.exports = function register(socket, ctx) {
     const position = (maxPos && maxPos.mp != null) ? maxPos.mp + 1 : 0;
     // The Organize tag, set here so it needs no second step. Same rules as
     // set-channel-category, which the creator is allowed to use on it too.
-    const category = normalizeCategory(data.category);
+    const category = normalizeCategory(db, data.category);
 
     try {
       const result = db.prepare(
@@ -1128,14 +1118,14 @@ module.exports = function register(socket, ctx) {
     if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
 
     const permission = typeof data.permission === 'string' ? data.permission.trim() : '';
-    const validPerms = ['streams', 'music', 'media', 'voice', 'text', 'read_only', 'soundboard', 'forum', 'private', 'nsfw', 'reactions', 'forum_blog', 'forum_blog_pics_only', 'bazaar_staff_topics'];
+    const validPerms = ['streams', 'music', 'media', 'voice', 'text', 'read_only', 'soundboard', 'forum', 'calendar', 'private', 'nsfw', 'reactions', 'forum_blog', 'forum_blog_pics_only', 'bazaar_staff_topics'];
     if (!validPerms.includes(permission)) return socket.emit('error-msg', 'Invalid permission');
 
-    const channel = db.prepare('SELECT * FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    const channel = roomForSettings(db, code);
     if (!channel) return socket.emit('error-msg', 'Channel not found');
     if (!_canManageSettingsOf(channel.id)) return socket.emit('error-msg', 'You don\'t have permission to toggle channel permissions');
 
-    const colMap = { streams: 'streams_enabled', music: 'music_enabled', media: 'media_enabled', voice: 'voice_enabled', text: 'text_enabled', read_only: 'read_only', soundboard: 'soundboard_enabled', forum: 'is_forum', private: 'is_private', nsfw: 'is_nsfw', reactions: 'reactions_enabled', forum_blog: 'forum_blog', forum_blog_pics_only: 'forum_blog_pics_only', bazaar_staff_topics: 'bazaar_staff_topics' };
+    const colMap = { streams: 'streams_enabled', music: 'music_enabled', media: 'media_enabled', voice: 'voice_enabled', text: 'text_enabled', read_only: 'read_only', soundboard: 'soundboard_enabled', forum: 'is_forum', calendar: 'is_calendar', private: 'is_private', nsfw: 'is_nsfw', reactions: 'reactions_enabled', forum_blog: 'forum_blog', forum_blog_pics_only: 'forum_blog_pics_only', bazaar_staff_topics: 'bazaar_staff_topics' };
     const colName = colMap[permission];
     const current = channel[colName];
     const newVal = current ? 0 : 1;
@@ -1145,7 +1135,12 @@ module.exports = function register(socket, ctx) {
     }
 
     try {
-      db.prepare(`UPDATE channels SET ${colName} = ? WHERE id = ?`).run(newVal, channel.id);
+      updateRoomSettings(db, channel.id, { [colName]: newVal });
+      // A channel is a forum or a calendar, not both: turning one on turns
+      // the other off.
+      if (newVal === 1 && (permission === 'forum' || permission === 'calendar')) {
+        db.prepare(`UPDATE channels SET ${permission === 'forum' ? 'is_calendar' : 'is_forum'} = 0 WHERE id = ?`).run(channel.id);
+      }
       // Changing a function by hand takes the channel out of its type
       // (src/channelTypes.js), so the type's icon stops showing for it.
       if (channel.type_id && channelTypes.FUNCTIONS.includes(permission)) {
@@ -1178,7 +1173,7 @@ module.exports = function register(socket, ctx) {
         }
       }
 
-      const labelMap = { streams: 'Screen sharing', music: 'Music sharing', media: 'Media uploads', voice: 'Voice chat', text: 'Text chat', read_only: 'Read-only mode', soundboard: 'Soundboard', forum: 'Forum mode', private: 'Private', nsfw: 'NSFW', reactions: 'Reactions', forum_blog: 'Blog mode', forum_blog_pics_only: 'Comments on pictures only', bazaar_staff_topics: 'Staff-only new posts' };
+      const labelMap = { streams: 'Screen sharing', music: 'Music sharing', media: 'Media uploads', voice: 'Voice chat', text: 'Text chat', read_only: 'Read-only mode', soundboard: 'Soundboard', forum: 'Forum mode', private: 'Private', nsfw: 'NSFW', reactions: 'Reactions', forum_blog: 'Blog mode', forum_blog_pics_only: 'Comments on pictures only', calendar: 'Calendar', bazaar_staff_topics: 'Staff-only new posts' };
       broadcastChannelLists();
       io.to(`channel:${code}`).emit('channel-permission-updated', { code, permission, enabled: !!newVal });
       auditChannel(channel.id, permission, !!newVal);
@@ -1213,11 +1208,11 @@ module.exports = function register(socket, ctx) {
     if (!socket.user.isAdmin) return socket.emit('error-msg', 'Only admins can change welcome message settings');
     const code = typeof data.code === 'string' ? data.code.trim() : '';
     if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
-    const channel = db.prepare('SELECT * FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    const channel = roomForSettings(db, code);
     if (!channel) return socket.emit('error-msg', 'Channel not found');
     const newVal = channel.show_welcome ? 0 : 1;
     try {
-      db.prepare('UPDATE channels SET show_welcome = ? WHERE id = ?').run(newVal, channel.id);
+      updateRoomSettings(db, channel.id, { show_welcome: newVal });
       auditChannel(channel.id, 'welcome_messages', !!newVal);
       broadcastChannelLists();
       socket.emit('toast', { message: newVal ? '👋 New-member welcome messages will post in this channel' : 'Welcome messages disabled for this channel', type: 'success' });
@@ -1235,11 +1230,11 @@ module.exports = function register(socket, ctx) {
     if (isNaN(interval) || interval < 0 || interval > 3600) {
       return socket.emit('error-msg', 'Slow mode interval must be 0-3600 seconds');
     }
-    const channel = db.prepare('SELECT id FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    const channel = roomForSettings(db, code, 'id');
     if (!channel) return socket.emit('error-msg', 'Channel not found');
     if (!_canManageSettingsOf(channel.id)) return socket.emit('error-msg', 'You don\'t have permission to set slow mode');
     try {
-      db.prepare('UPDATE channels SET slow_mode_interval = ? WHERE id = ?').run(interval, channel.id);
+      updateRoomSettings(db, channel.id, { slow_mode_interval: interval });
       auditChannel(channel.id, 'slow_mode_seconds', interval);
       broadcastChannelLists();
       io.to(`channel:${code}`).emit('slow-mode-updated', { code, interval });
@@ -1263,6 +1258,14 @@ module.exports = function register(socket, ctx) {
     if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
     const channel = db.prepare('SELECT id FROM channels WHERE code = ? AND is_dm = 0').get(code);
     if (!channel) return socket.emit('error-msg', 'Channel not found');
+    const grantRefusal = (id) => (typeof ctx.roleGrantRefusal === 'function' ? ctx.roleGrantRefusal(id) : 'Roles are not ready yet');
+    // Clearing or replacing the role is held to the same line as setting it.
+    if (!socket.user.isAdmin) {
+      if (!reachableChannel(ctx, socket.user, channel.id)) return socket.emit('error-msg', 'Channel not found');
+      const current = db.prepare('SELECT r.id FROM channels c JOIN roles r ON r.id = c.default_role_id WHERE c.id = ?').get(channel.id);
+      const refusal = current && grantRefusal(current.id);
+      if (refusal) return socket.emit('error-msg', refusal);
+    }
 
     let roleId = null;
     if (data.roleId !== null && data.roleId !== undefined && data.roleId !== 0 && data.roleId !== '') {
@@ -1283,7 +1286,7 @@ module.exports = function register(socket, ctx) {
         }
         // Everyone in the channel gets it, the setter too, so it may carry
         // nothing the setter could not hand out themselves.
-        const refusal = typeof ctx.roleGrantRefusal === 'function' ? ctx.roleGrantRefusal(role.id) : 'Roles are not ready yet';
+        const refusal = grantRefusal(role.id);
         if (refusal) return socket.emit('error-msg', refusal);
       }
       roleId = role.id;
@@ -1330,16 +1333,12 @@ module.exports = function register(socket, ctx) {
     if (!data || typeof data !== 'object') return;
     const code = typeof data.code === 'string' ? data.code.trim() : '';
     if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
-    let sortVal = 0;
-    if (data.mode === 'alpha' || data.enabled === true) sortVal = 1;
-    else if (data.mode === 'created') sortVal = 2;
-    else if (data.mode === 'oldest') sortVal = 3;
-    else if (data.mode === 'dynamic') sortVal = 4;
-    const channel = db.prepare('SELECT id FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    const sortVal = subchannelSortMode(data);
+    const channel = roomForSettings(db, code, 'id');
     if (!channel) return socket.emit('error-msg', 'Channel not found');
     if (!_canManageSettingsOf(channel.id)) return socket.emit('error-msg', 'You don\'t have permission to change sort settings');
     try {
-      db.prepare('UPDATE channels SET sort_alphabetical = ? WHERE id = ?').run(sortVal, channel.id);
+      updateRoomSettings(db, channel.id, { sort_alphabetical: sortVal });
       broadcastChannelLists();
     } catch (err) {
       console.error('Set sort mode error:', err);
@@ -1457,8 +1456,9 @@ module.exports = function register(socket, ctx) {
     if (!channel) return cb({ error: 'Channel not found' });
     if (!_canManageSettingsOf(channel.id)) return cb({ error: 'You don\'t have permission to change who can open this channel' });
     // A gate makes everyone who passes it a member. On a private channel that
-    // is inviting people in, which is the admin's call.
-    if (!socket.user.isAdmin && db.prepare('SELECT is_private FROM channels WHERE id = ?').get(channel.id)?.is_private) {
+    // is inviting people in, which is the admin's call. A hidden code or a
+    // private parent makes it as private, as invite-to-channel has it.
+    if (!socket.user.isAdmin && closedChannel(db, channel.id)) {
       return cb({ error: 'Only the admin can change who can open a private channel' });
     }
     const gate = ctx.parseRoleGate({ mode: data.mode, roles: Array.isArray(data.roles) ? data.roles.slice(0, 50) : [] });
@@ -1501,19 +1501,41 @@ module.exports = function register(socket, ctx) {
       details: { roleGate: stored ? JSON.parse(stored) : null } });
   });
 
+  socket.on('set-channel-default-notify', (data) => {
+    if (!data || typeof data !== 'object') return;
+    const code = typeof data.code === 'string' ? data.code.trim() : '';
+    if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
+    const mode = typeof data.mode === 'string' ? data.mode : '';
+    if (!['all', 'mentions', 'muted'].includes(mode)) return socket.emit('error-msg', 'Invalid notification level');
+    const channel = db.prepare('SELECT id FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    if (!channel) return socket.emit('error-msg', 'Channel not found');
+    // The admin's alone: set to Muted it also hides the channel's unread
+    // badges from everyone who never chose, which is too much for a channel
+    // manager to decide for other people.
+    if (!socket.user.isAdmin) return socket.emit('error-msg', 'Only the server admin can change the default notification level');
+    try {
+      db.prepare('UPDATE channels SET default_notify = ? WHERE id = ?').run(mode, channel.id);
+      auditChannel(channel.id, 'default_notify', mode);
+      broadcastChannelLists();
+    } catch (err) {
+      console.error('Set default notify error:', err);
+      socket.emit('error-msg', 'Failed to set the default notification level');
+    }
+  });
+
   socket.on('set-notification-type', (data) => {
     if (!data || typeof data !== 'object') return;
     const code = typeof data.code === 'string' ? data.code.trim() : '';
     if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
     const type = typeof data.type === 'string' ? data.type : '';
     if (!['default', 'announcement'].includes(type)) return socket.emit('error-msg', 'Invalid notification type');
-    const channel = db.prepare('SELECT id FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    const channel = roomForSettings(db, code, 'id');
     if (!channel) return socket.emit('error-msg', 'Channel not found');
     if (!_canManageSettingsOf(channel.id)) {
       return socket.emit('error-msg', 'You don\'t have permission to change channel notification type');
     }
     try {
-      db.prepare('UPDATE channels SET notification_type = ? WHERE id = ?').run(type, channel.id);
+      updateRoomSettings(db, channel.id, { notification_type: type });
       auditChannel(channel.id, 'notification_type', type);
       broadcastChannelLists();
       const labels = { default: '🔔 Channel notifications reset to default', announcement: '📢 Channel set to announcement mode' };
@@ -1573,15 +1595,14 @@ module.exports = function register(socket, ctx) {
     try {
       const codes = order.map(it => (it && typeof it.code === 'string') ? it.code : null).filter(Boolean);
       if (codes.length) {
-        const ph = codes.map(() => '?').join(',');
-        const rows = db.prepare(`SELECT parent_channel_id FROM channels WHERE code IN (${ph}) AND is_dm = 0`).all(...codes);
+        const rows = roomsForReorder(db, codes);
         const parents = new Set(rows.map(r => r.parent_channel_id));
         if (parents.size === 1) _reorderParent = [...parents][0];
       }
     } catch { /* fall through to the stricter create_channel check, so this fails closed */ }
     if (!_canManageSubsOf(_reorderParent)) return socket.emit('error-msg', 'You don\'t have permission to reorder channels');
     try {
-      const update = db.prepare('UPDATE channels SET position = ? WHERE code = ?');
+      const update = roomPositionUpdate(db);
       const txn = db.transaction(() => {
         for (const item of order) {
           if (typeof item.code === 'string' && typeof item.position === 'number') {
@@ -1703,12 +1724,12 @@ module.exports = function register(socket, ctx) {
     if (!data || typeof data !== 'object') return;
     const code = typeof data.code === 'string' ? data.code.trim() : '';
     if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
-    const channel = db.prepare('SELECT id, parent_channel_id FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    const channel = roomForSettings(db, code, 'id, parent_channel_id');
     if (!channel) return socket.emit('error-msg', 'Channel not found');
     if (!_canManageSubsOf(channel.parent_channel_id)) return socket.emit('error-msg', 'You don\'t have permission to set categories'); // (#5424)
-    const category = normalizeCategory(data.category, channel.id);
+    const category = normalizeCategory(db, data.category, channel.id);
     try {
-      db.prepare('UPDATE channels SET category = ? WHERE id = ?').run(category, channel.id);
+      updateRoomSettings(db, channel.id, { category });
       broadcastChannelLists();
       socket.emit('toast', { message: category ? `Category set to "${category}"` : 'Category removed', type: 'success' });
     } catch (err) {
@@ -1722,19 +1743,18 @@ module.exports = function register(socket, ctx) {
     if (!data || typeof data !== 'object') return;
     const code = typeof data.code === 'string' ? data.code.trim() : '';
     if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
-    const channel = db.prepare('SELECT id FROM channels WHERE code = ? AND is_dm = 0').get(code);
+    const channel = roomForSettings(db, code, 'id');
     if (!channel) return;
     if (!socket.user.isAdmin && !reachableChannel(ctx, socket.user, channel.id)) return;
     if (!socket.user.isAdmin && !userHasPermission(socket.user.id, 'set_channel_topic', channel.id)) {
       return socket.emit('error-msg', 'You don\'t have permission to set channel topics');
     }
-    const { sanitizeText } = require('./helpers');
-    const topic = isString(data.topic, 0, 256) ? sanitizeText(data.topic.trim()) : '';
+    const topic = roomTopic(data.topic);
     // A channel topic sits above the message list for everyone in the channel,
     // so it is a link-placement surface like any other. (v3.42.0)
     if (topic && enforceAutomod(topic, { surface: 'channel', channelId: channel.id })) return;
     try {
-      db.prepare('UPDATE channels SET topic = ? WHERE id = ?').run(topic, channel.id);
+      updateRoomSettings(db, channel.id, { topic });
       auditChannel(channel.id, 'topic', topic);
     } catch (err) {
       console.error('Set topic error:', err);
@@ -1890,29 +1910,7 @@ module.exports = function register(socket, ctx) {
     if (!targetUser) return cb({ error: 'User not found' });
     const membershipCheck = db.prepare('SELECT 1 FROM channel_members WHERE channel_id = ? AND user_id = ?').get(channelId, targetUserId);
     if (!membershipCheck) return cb({ error: `${targetUser.username} is not in #${channel.name}` });
-    db.prepare('DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?').run(channelId, targetUserId);
-    const subs = db.prepare('SELECT id, code FROM channels WHERE parent_channel_id = ?').all(channelId);
-    const delSub = db.prepare('DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?');
-    subs.forEach(s => delSub.run(s.id, targetUserId));
-    // Roles held in that channel go with the membership; kept, a removed
-    // Channel Mod could still act there.
-    const delScoped = db.prepare('DELETE FROM user_roles WHERE user_id = ? AND channel_id = ?');
-    [channelId, ...subs.map(s => s.id)].forEach(id => delScoped.run(targetUserId, id));
-    // Out of the call too, before the code rotates below.
-    ctx.liveAccess?.cutOff(targetUserId, [channel.code, ...subs.map(s => s.code)], 'You were removed from this channel');
-    const targetSockets = [...io.sockets.sockets.values()].filter(s => s.user && s.user.id === targetUserId);
-    for (const ts of targetSockets) {
-      if (ts.currentChannel === channel.code || subs.some(sub => sub.code === ts.currentChannel)) ts.currentChannel = null;
-      ts.leave(`channel:${channel.code}`);
-      subs.forEach(sub => ts.leave(`channel:${sub.code}`));
-      ts.emit('channels-list', getEnrichedChannels(targetUserId, ts.user.isAdmin, (room) => ts.join(room)));
-      ts.emit('toast', { message: `You were removed from #${channel.name}`, type: 'warning' });
-    }
-    const channelRoom = channelUsers.get(channel.code);
-    if (channelRoom) {
-      channelRoom.delete(targetUserId);
-      emitOnlineUsers(channel.code);
-    }
+    removeChannelMember(ctx, channel, targetUserId);
     if (typeof rotatePrivateCodesAfterRemoval === 'function') rotatePrivateCodesAfterRemoval(channelId);
     cb({ success: true });
     _audit({ actor: socket.user, action: 'channel_member_remove',
@@ -1933,21 +1931,9 @@ module.exports = function register(socket, ctx) {
     const targetId = isInt(data.targetUserId) ? data.targetUserId : null;
     if (!targetId) return;
     const isSelfDm = targetId === socket.user.id;
-    const target = db.prepare(
-      'SELECT u.id, COALESCE(u.display_name, u.username) as username FROM users u LEFT JOIN bans b ON u.id = b.user_id WHERE u.id = ? AND b.id IS NULL'
-    ).get(targetId);
+    const target = directMessages.target(db, targetId);
     if (!target) return socket.emit('error-msg', 'User not found');
-    // For self-DM, the channel has only one channel_members row, so both EXISTS
-    // clauses below collapse to the same check, which still matches correctly.
-    // A group DM that shrank to two (or one) members is still a group, not
-    // this pair's 1:1 conversation.
-    const existingDm = db.prepare(`
-      SELECT c.id, c.code, c.name FROM channels c
-      WHERE c.is_dm = 1 AND COALESCE(c.is_group, 0) = 0
-      AND EXISTS (SELECT 1 FROM channel_members WHERE channel_id = c.id AND user_id = ?)
-      AND EXISTS (SELECT 1 FROM channel_members WHERE channel_id = c.id AND user_id = ?)
-      AND (SELECT COUNT(*) FROM channel_members WHERE channel_id = c.id) = ${isSelfDm ? 1 : 2}
-    `).get(socket.user.id, targetId);
+    const existingDm = directMessages.existing(db, socket.user.id, targetId);
     if (existingDm) {
       socket.emit('dm-opened', {
         id: existingDm.id, code: existingDm.code, name: existingDm.name,
@@ -1958,14 +1944,16 @@ module.exports = function register(socket, ctx) {
     }
     if (!isSelfDm) {
       if (refuseYoungAccount(null)) return;
+      // Someone who may not see the server's members cannot open a new
+      // conversation with one of them (#5931). A conversation that already
+      // exists was answered above.
+      if (!ctx.memberView.canSeeMember(socket.user, targetId)) {
+        return socket.emit('error-msg', 'You cannot message this person yet.');
+      }
       if (!socket.user.isAdmin) {
         let started;
         try {
-          started = db.prepare(`
-            SELECT COUNT(*) AS n FROM channels
-            WHERE created_by = ? AND is_dm = 1 AND COALESCE(is_group, 0) = 0 AND COALESCE(is_self_dm, 0) = 0
-              AND created_at >= datetime('now', '-1 hour')
-          `).get(socket.user.id).n;
+          started = directMessages.recentCount(db, socket.user.id).n;
         } catch (err) {
           console.warn('[dm] could not count new conversations, refusing:', err.message);
           return socket.emit('error-msg', 'Could not start the conversation. Try again in a moment.');
@@ -1977,12 +1965,12 @@ module.exports = function register(socket, ctx) {
     }
     const code = generateUniqueSharedCode();
     try {
-      const result = db.prepare('INSERT INTO channels (name, code, created_by, is_dm, is_self_dm) VALUES (?, ?, ?, 1, ?)').run('DM', code, socket.user.id, isSelfDm ? 1 : 0);
+      const result = directMessages.create(db, code, socket.user.id, isSelfDm);
       const channelId = result.lastInsertRowid;
-      db.prepare('INSERT INTO channel_members (channel_id, user_id) VALUES (?, ?)').run(channelId, socket.user.id);
+      directMessages.join(db, channelId, socket.user.id);
       // Self-DMs only have one member; PRIMARY KEY prevents duplicate insert.
       if (!isSelfDm) {
-        db.prepare('INSERT INTO channel_members (channel_id, user_id) VALUES (?, ?)').run(channelId, targetId);
+        directMessages.join(db, channelId, targetId);
       }
       socket.join(`channel:${code}`);
       socket.emit('dm-opened', { id: channelId, code, name: 'DM', is_dm: 1, is_self_dm: isSelfDm ? 1 : 0, dm_target: { id: target.id, username: target.username } });
@@ -2001,7 +1989,7 @@ module.exports = function register(socket, ctx) {
   });
 
   // Returns false, deleting nothing, when the DM holds protected messages.
-  async function purgeDmChannel(channel, attachments, extraOwners = []) {
+  async function purgeDmChannel(channel, attachments, extraOwners = [], everyones = false) {
     if (protectedMessages.protectedCount(db, [channel.id])) return false;
     // Collect attachment filenames before we drop the message rows. We
     // scan plaintext message content server-side, and also accept a
@@ -2023,11 +2011,19 @@ module.exports = function register(socket, ctx) {
       // Never block the delete; the DM's attachments just stay in uploads/.
       console.warn('delete-dm attachment scan failed:', err.message);
     }
+    // Files the app names because the messages are encrypted: only the ones the
+    // person deleting uploaded count, or, when an admin removes a whole group
+    // (`everyones`), the ones its members did. The rest are released with the
+    // messages that carried them.
     if (Array.isArray(attachments)) {
-      for (const url of attachments) {
+      const actorId = extraOwners.length ? extraOwners[0] : socket.user.id;
+      const owns = everyones
+        ? db.prepare("SELECT 1 FROM upload_ownership WHERE rel_path = ? AND scope = 'dm' AND user_id IN (SELECT user_id FROM channel_members WHERE channel_id = ?)")
+        : db.prepare('SELECT 1 FROM upload_ownership WHERE rel_path = ? AND user_id = ?');
+      for (const url of attachments.slice(0, 1000)) {
         if (typeof url !== 'string') continue;
         const match = url.match(UPLOAD_PATH_EXACT_RE);
-        if (match && isSafeUploadRelPath(match[1])) filenames.add(match[1]);
+        if (match && isSafeUploadRelPath(match[1]) && owns.get(match[1], everyones ? channel.id : actorId)) filenames.add(match[1]);
       }
     }
 

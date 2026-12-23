@@ -48,7 +48,9 @@ const MARK_CSS = `
 }
 `;
 
-const mutedCodes = () => {
+// Muted by you, or muted by default on this server (4.32's _mutedChannelList).
+const mutedCodes = (app) => {
+  if (app._mutedChannelList) return new Set(app._mutedChannelList());
   try { return new Set(JSON.parse(localStorage.getItem('haven_muted_channels') || '[]')); }
   catch { return new Set(); }
 };
@@ -214,7 +216,7 @@ _bzOnThreadReply(data) {
   }
   // Upstream skips the thread bell in a muted channel; the red number still
   // counts it.
-  if (mutedCodes().has(code) && (this._mentionsIsForMe?.(msg) || data.threadStartedFor === this.user.id)) {
+  if (mutedCodes(this).has(code) && (this._mentionsIsForMe?.(msg) || data.threadStartedFor === this.user.id)) {
     this._recordThreadMention?.(code, parentId, msg);
   }
   this._bzQueuePaint();
@@ -271,7 +273,7 @@ _bzPaintThreadsNew() {
   const btn = document.getElementById('threads-toggle-btn');
   if (!btn) return;
   const code = this.currentChannel;
-  const n = (code && !mutedCodes().has(code) && this._bzNewItems.get(code)?.threads) || 0;
+  const n = (code && !mutedCodes(this).has(code) && this._bzNewItems.get(code)?.threads) || 0;
   let badge = btn.querySelector('.bz-threads-new-badge');
   if (!n) { badge?.remove(); return; }
   if (!badge) {
@@ -413,7 +415,7 @@ _bzQueuePaint() {
 
 _bzPaintAll() {
   const channels = (this.channels || []).filter(c => !c.is_dm);
-  const muted = mutedCodes();
+  const muted = mutedCodes(this);
   const own = new Map(channels.map(c => [c.code, this._bzState(c.code, muted)]));
   const subs = new Map();
   for (const c of channels) if (c.parent_channel_id) (subs.get(c.parent_channel_id) || subs.set(c.parent_channel_id, []).get(c.parent_channel_id)).push(c);
@@ -453,7 +455,7 @@ _bzPaintAll() {
 // "(3) Haven" for three mentions (and unread DMs), "• Haven" when something
 // is unread but nothing mentions you.
 _bzTabTitle(own = null, muted = null) {
-  muted = muted || mutedCodes();
+  muted = muted || mutedCodes(this);
   if (!own) own = new Map((this.channels || []).filter(c => !c.is_dm).map(c => [c.code, this._bzState(c.code, muted)]));
   let mentions = 0;
   let unread = false;

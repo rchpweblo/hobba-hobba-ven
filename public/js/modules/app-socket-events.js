@@ -7,6 +7,7 @@ export default {
 
 _listenFeatureEvents() {
   this._listenForumVotes?.();
+  this._listenCalendar?.();
   this._listenForumBlog?.();
   // ── Read receipts across this account's devices ─────
   // Another connected device (or this same tab, harmlessly) marked a
@@ -358,6 +359,14 @@ _listenFeatureEvents() {
   });
   this.socket.on('bot-updated', (msg) => {
     this._showToast(msg, 'success');
+    // The toast is at the top of the screen; say it on the button too, where
+    // the person is looking. The panel was just redrawn, so this is the new button.
+    const saveBtn = document.getElementById('bot-detail-save');
+    if (saveBtn) {
+      const label = saveBtn.textContent;
+      saveBtn.textContent = t('modals.bot_mgmt.saved');
+      setTimeout(() => { if (saveBtn.isConnected) saveBtn.textContent = label; }, 2000);
+    }
   });
 },
 
@@ -384,6 +393,19 @@ _listenMessageChanges() {
   this.socket.on('bio-updated', (data) => {
     this.user.bio = data.bio || '';
     this._showToast(t('toasts.bio_updated'), 'success');
+  });
+
+  this.socket.on('profile-theme-updated', (data) => {
+    this.user.profileTheme = this._cleanProfileTheme(data?.theme);
+    localStorage.setItem('haven_user', JSON.stringify(this.user));
+  });
+
+  this.socket.on('profile-links-updated', (data) => {
+    this.user.profileLinks = this._cleanProfileLinks(data?.links);
+  });
+  this.socket.on('banner-color-updated', (data) => {
+    this.user.bannerColor = this._safeHexColor(data?.color);
+    localStorage.setItem('haven_user', JSON.stringify(this.user));
   });
 
   this.socket.on('birthday-updated', (data) => {
@@ -450,7 +472,7 @@ _listenMessageChanges() {
 
   // ── Message edit / delete ──────────────────────────
   this.socket.on('message-edited', async (data) => {    if (data.channelCode === this.currentChannel || data.channelCode === this._activeDMPip) {
-      const msgEls = document.querySelectorAll(`[data-msg-id="${data.messageId}"]`);
+      const msgEls = this._messageEls(data.messageId);
       if (!msgEls.length) return;
       // E2E: decrypt once if needed (same content for both copies)
       let displayContent = data.content;
@@ -486,6 +508,17 @@ _listenMessageChanges() {
           contentEl.appendChild(editedTag);
         }
         this._restoreSilentTag?.(msgEl, contentEl);
+        // A compact ephemeral message keeps its pill in the text just redrawn.
+        if (msgEl.dataset.ephemeralId && !msgEl.querySelector('.ephemeral-tag')) {
+          contentEl.insertAdjacentHTML('afterbegin', this._ephemeralTagHtml());
+        }
+        const isResult = msgEl.classList.contains('search-result-item');
+        isResult ? this._searchDeferEmbeds(msgEl) : this._fetchLinkPreviews(msgEl);
+        this._setupVideos(msgEl);
+        if (isResult) return;
+        this._decryptE2EImages(msgEl);
+        this._decryptE2EFiles(msgEl);
+        if (this._isDmContainer(msgEl)) this._enforceDmLinkPolicy(msgEl);
       });
     }
   });
@@ -846,10 +879,10 @@ _listenAdminAndPrefs() {
     this._renderBanList(data);
   });
 
-  // (#5457) A banned user submitted an appeal. Nudge online admins and, if the
-  // Banned Users modal is open, refresh it so the appeal shows immediately.
+  // (#5457) A banned user submitted an appeal. Nudge whoever can review it and,
+  // if the Banned Users modal is open, refresh it so the appeal shows immediately.
   this.socket.on('ban-appeal-received', (data) => {
-    if (!this.user?.isAdmin) return;
+    if (!this.user || !this._hasPerm('ban_user')) return;
     this._showToast(t('toasts.ban_appeal_received', {
       username: data?.username || t('toasts.banned_user'),
     }), 'info');
@@ -945,9 +978,10 @@ _listenAdminAndPrefs() {
   this.socket.on('preferences', (prefs) => {
     this._userPrefs = prefs || {};
     this._prefsReceived = true;
-    // Your own channel order and pinned DMs may arrive after the sidebar was
-    // drawn (#5779, app-dm-pins.js).
-    if ((this._userPrefs.channel_order || this._userPrefs.pinned_dms) && Array.isArray(this.channels) && this.channels.length) this._renderChannels();
+    // Your own channel order, pinned DMs and DM sort may arrive after the
+    // sidebar was drawn (#5779, app-dm-pins.js, app-dm-sort.js).
+    this._adoptAccountDmSort();
+    if ((this._userPrefs.channel_order || this._userPrefs.pinned_dms || this._userPrefs.dm_sort) && Array.isArray(this.channels) && this.channels.length) this._renderChannels();
     // The top-bar Android banner waits for this record before it shows (#5594).
     this._syncAndroidBanner?.();
     // Effects come back from the server like the theme does; restore them

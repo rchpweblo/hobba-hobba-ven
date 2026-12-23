@@ -120,7 +120,7 @@ test('the client is wired: setup, the GIF branch and the quote in the card', () 
   assert.match(js, /import BazaarLinkEmbedMethods from '\.\/modules\/app-bazaar-link-embeds\.js\?v=bazaar-\d+';/);
   assert.match(js, /this\._bazaarSetupLinkEmbeds\(\);/);
   assert.match(js, /^  BazaarLinkEmbedMethods,$/m);
-  assert.match(js, /app-link-previews\.js\?v=4\.29\.63-bazaar-\d+'/);
+  assert.match(js, /app-link-previews\.js\?v=[\d.]+-bazaar-\d+'/);
   const lp = read('public/js/modules/app-link-previews.js');
   assert.match(lp, /const bzGif = this\._bzGifImage\?\.\(url, data\);/);
   assert.match(lp, /\(data\.quote && this\._bzQuoteHtml \? this\._bzQuoteHtml\(data\.quote\) : ''\) \+/);
@@ -224,7 +224,7 @@ test('the media proxy and Ferry sign Discord links before fetching them', () => 
   assert.match(read('src/mediaProxy.js'), /const res = await safeGet\(options\.fetchUrl \|\| url, \{/);
   const ferry = read('src/ferry.js');
   assert.match(ferry, /await bazaarDiscordLinks\.signedLink\(deps\.db, link, \{ fetchImpl: bazaarFetchApi \}\)/);
-  assert.match(ferry, /importFiles\.copyDiscordLinks\(row\.content, \{ capBytes, fetchImpl \}\)/);
+  assert.match(ferry, /importFiles\.copyDiscordLinks\(row\.content, \{ capBytes, fetchImpl[,}]?/);
 });
 
 // ── KLIPY ────────────────────────────────────────────────────

@@ -151,7 +151,14 @@ _openChannelCtxMenu(code, btnEl) {
     const hasTarget = this._reparentTargets(ch).length > 0;
     moveToBtn.style.display = (sourceOk && hasTarget && !ch.is_dm && !hasChildren) ? '' : 'none';
   }
-  // "Add members": pick people, roles or everyone (app-channel-add-members.js).
+  // "Merge into…": the admin folds a duplicate into another channel
+  // (app-channel-merge.js). One with sub-channels has them moved first.
+  const mergeBtn = menu.querySelector('[data-action="merge-channel"]');
+  if (mergeBtn && ch) {
+    const hasChildren = this.channels.some(c => c.parent_channel_id === ch.id);
+    mergeBtn.style.display = (isAdmin && !ch.is_dm && !hasChildren && this._mergeTargets(ch).length > 0) ? '' : 'none';
+  }
+  // "Manage members": add or remove people, roles or everyone (app-channel-add-members.js).
   const addMembersBtn = menu.querySelector('[data-action="add-members"]');
   if (addMembersBtn) addMembersBtn.style.display = this._canAddChannelMembers(ch) ? '' : 'none';
   // Show "Promote to Channel" only for sub-channels
@@ -162,7 +169,7 @@ _openChannelCtxMenu(code, btnEl) {
   // Update Channel Functions panel with current channel values
   if (canManageSettings) this._updateChannelFunctionsPanel(ch);
   // Update mute label
-  const muted = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
+  const muted = this._mutedChannelList();
   const muteBtn = menu.querySelector('[data-action="mute"]');
   if (muteBtn) muteBtn.textContent = muted.includes(code) ? `🔕 ${t('channels.unmute_channel')}` : `🔔 ${t('channels.mute_channel')}`;
   // Show/hide voice options based on current voice state
@@ -180,12 +187,7 @@ _openChannelCtxMenu(code, btnEl) {
   menu.style.display = 'block';
   menu.style.top  = rect.bottom + 4 + 'px';
   menu.style.left = rect.left + 'px';
-  // Keep menu inside viewport
-  requestAnimationFrame(() => {
-    const mr = menu.getBoundingClientRect();
-    if (mr.right > window.innerWidth) menu.style.left = (window.innerWidth - mr.width - 8) + 'px';
-    if (mr.bottom > window.innerHeight) menu.style.top = (rect.top - mr.height - 4) + 'px';
-  });
+  requestAnimationFrame(() => this._fitCtxMenu(menu, rect));
 },
 
 /* ── Hidden channels (admin declutter, local-only, #5409) ─────────────
@@ -379,6 +381,8 @@ _updateChannelFunctionsPanel(ch) {
   this._setCfnBadge('read-only', isReadOnly, t(isReadOnly ? 'channel_functions.on' : 'channel_functions.off'));
   const isForum = ch.is_forum === 1;
   this._setCfnBadge('forum', isForum, t(isForum ? 'channel_functions.on' : 'channel_functions.off'));
+  const isCalendar = ch.is_calendar === 1;
+  this._setCfnBadge('calendar', isCalendar, t(isCalendar ? 'channel_functions.on' : 'channel_functions.off'));
   const isPrivate = !!ch.is_private;
   {
     const _cfnPanel = document.getElementById('channel-functions-panel'); const nsfwRow = _cfnPanel?.querySelector('.cfn-row[data-fn="nsfw"] .cfn-badge');
@@ -434,6 +438,10 @@ _updateChannelFunctionsPanel(ch) {
   const welcomeRow = document.querySelector('.cfn-row[data-fn="welcome"]');
   if (welcomeRow) welcomeRow.style.display = (ch.is_dm || !isAdmin) ? 'none' : '';
   this._setCfnBadge('welcome', ch.show_welcome === 1, t(ch.show_welcome === 1 ? 'channel_functions.on' : 'channel_functions.off'));
+  const notifyRow = document.querySelector('.cfn-row[data-fn="default-notify"]');
+  if (notifyRow) notifyRow.style.display = (ch.is_dm || !isAdmin) ? 'none' : '';
+  const notifyText = ch.default_notify === 'mentions' ? t('channel_functions.default_notify_mentions') : ch.default_notify === 'muted' ? t('channel_functions.default_notify_muted') : t('channel_functions.default_notify_all');
+  this._setCfnBadge('default-notify', !['mentions', 'muted'].includes(ch.default_notify), notifyText);
   // Streams and music greyed when voice is disabled (they depend on voice)
   const streamsRow = document.querySelector('.cfn-row[data-fn="streams"]');
   if (streamsRow) streamsRow.classList.toggle('cfn-disabled', voiceOff);
@@ -559,13 +567,9 @@ _initDmContextMenu() {
     const code = this._dmCtxMenuCode;
     if (!code) return;
     this._closeDmCtxMenu();
-    const muted = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
-    const idx = muted.indexOf(code);
-    const willBeMuted = idx < 0;
-    if (idx >= 0) { muted.splice(idx, 1); this._showToast(t('channels.dm_unmuted'), 'success'); }
-    else { muted.push(code); this._showToast(t('channels.dm_muted'), 'success'); }
-    localStorage.setItem('haven_muted_channels', JSON.stringify(muted));
-    this._syncChannelMutePref(code, willBeMuted);
+    const willBeMuted = !this._mutedChannelList().includes(code);
+    this._showToast(t(willBeMuted ? 'channels.dm_muted' : 'channels.dm_unmuted'), 'success');
+    this._setChannelMuted(code, willBeMuted);
   });
 
   // Pin to top / Unpin (app-dm-pins.js)
@@ -673,7 +677,7 @@ _openDmCtxMenu(code, anchorEl, mouseEvent) {
   if (!menu) return;
 
   // Update mute label
-  const muted = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
+  const muted = this._mutedChannelList();
   const muteBtn = menu.querySelector('[data-action="dm-mute"]');
   if (muteBtn) muteBtn.textContent = muted.includes(code) ? `🔕 ${t('channels.unmute_dm')}` : `🔔 ${t('channels.mute_dm')}`;
   const pinBtn = menu.querySelector('[data-action="dm-pin"]');
@@ -712,12 +716,35 @@ _openDmCtxMenu(code, anchorEl, mouseEvent) {
   }
   menu.style.display = 'block';
 
-  // Keep inside viewport
-  requestAnimationFrame(() => {
-    const mr = menu.getBoundingClientRect();
-    if (mr.right > window.innerWidth) menu.style.left = (window.innerWidth - mr.width - 8) + 'px';
-    if (mr.bottom > window.innerHeight) menu.style.top = (mr.top - mr.height - 4) + 'px';
-  });
+  const anchor = mouseEvent
+    ? { top: mouseEvent.clientY, bottom: mouseEvent.clientY }
+    : anchorEl.getBoundingClientRect();
+  requestAnimationFrame(() => this._fitCtxMenu(menu, anchor));
+},
+
+/* Keep a context menu on screen. Open below the anchor, flip above when
+   there is no room below, and when it fits neither way (a tall menu in a
+   short window, or a channel near the top), pin it to the top edge and let
+   it scroll instead of running off screen. */
+_fitCtxMenu(menu, anchor) {
+  const pad = 8;
+  menu.style.maxHeight = '';
+  menu.style.overflowY = '';
+  const mr = menu.getBoundingClientRect();
+  const vh = window.innerHeight;
+  if (mr.right > window.innerWidth) menu.style.left = Math.max(pad, window.innerWidth - mr.width - pad) + 'px';
+  if (mr.bottom <= vh - pad) return;
+  const above = anchor.top - 4 - pad;
+  if (mr.height <= above) {
+    menu.style.top = (anchor.top - mr.height - 4) + 'px';
+    return;
+  }
+  const top = mr.height <= vh - pad * 2 ? Math.max(pad, vh - pad - mr.height) : pad;
+  menu.style.top = top + 'px';
+  if (mr.height > vh - pad * 2) {
+    menu.style.maxHeight = (vh - pad * 2) + 'px';
+    menu.style.overflowY = 'auto';
+  }
 },
 
 _closeDmCtxMenu() {

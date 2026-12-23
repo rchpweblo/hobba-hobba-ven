@@ -48,9 +48,9 @@ _setupEmojiManagement() {
 
   uploadBtn.addEventListener('click', async () => {
     const file = fileInput.files[0];
-    const name = nameInput ? nameInput.value.trim().replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase() : '';
+    const name = nameInput ? nameInput.value.normalize('NFC').replace(/[^\p{L}\p{Nd}\p{M}_-]/gu, '').toLowerCase() : '';
     if (!file) return this._showToast(t('media_runtime.emoji.select_file'), 'error');
-    if (!name) return this._showToast(t('media_runtime.emoji.enter_name'), 'error');
+    if ([...name].length < 2 || [...name].length > 32) return this._showToast(t('media_runtime.emoji.enter_name'), 'error');
 
     // Use cropped blob for non-GIF uploads, otherwise raw file
     const uploadBlob = (this._croppedEmojiBlob && file.type !== 'image/gif')
@@ -225,6 +225,16 @@ _setupEmojiCropperEvents() {
     const outCtx = outCanvas.getContext('2d');
     // The 256px frame at half size, clear wherever the picture does not reach.
     outCtx.drawImage(s.img, s.ox / 2, s.oy / 2, s.img.width * s.scale / 2, s.img.height * s.scale / 2);
+    // A browser that guards against fingerprinting (LibreWolf, Mullvad,
+    // Firefox with resistFingerprinting) hands back scrambled pixels, so the
+    // crop would upload as noise for everyone (#5983). The picture then goes
+    // up as it was chosen.
+    if (!this._canvasReadsBack()) {
+      this._croppedEmojiBlob = null;
+      document.getElementById('emoji-crop-modal').style.display = 'none';
+      this._showToast(t('media_runtime.emoji.crop_blocked'), 'info', null, 9000);
+      return;
+    }
     outCanvas.toBlob((blob) => {
       this._croppedEmojiBlob = blob;
       document.getElementById('emoji-crop-modal').style.display = 'none';
@@ -269,6 +279,22 @@ async _isAnimatedImage(file) {
     }
   } catch { /* unreadable: treat as still */ }
   return false;
+},
+
+// True when a canvas gives back the pixels drawn on it.
+_canvasReadsBack() {
+  const probe = document.createElement('canvas');
+  probe.width = 4;
+  probe.height = 4;
+  const ctx = probe.getContext('2d');
+  if (!ctx) return false;
+  ctx.fillStyle = 'rgb(58, 123, 213)';
+  ctx.fillRect(0, 0, 4, 4);
+  const px = ctx.getImageData(0, 0, 4, 4).data;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i] !== 58 || px[i + 1] !== 123 || px[i + 2] !== 213 || px[i + 3] !== 255) return false;
+  }
+  return true;
 },
 
 _openEmojiCropper(file) {

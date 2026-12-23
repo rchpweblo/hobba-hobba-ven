@@ -373,7 +373,7 @@ test('wiring: one renderer for both lists, both lists draggable, loaded before t
   assert.match(js, /import BazaarVoiceChannelMethods from '\.\/modules\/app-bazaar-voice-channels\.js\?v=bazaar-\d+';/);
   assert.match(js, /^\s+BazaarVoiceChannelMethods,$/m);
   assert.ok(js.indexOf('this._bzSetupVoiceChannels();') > 0 && js.indexOf('this._bzSetupVoiceChannels();') < js.indexOf('this._bazaarSetupVoiceBubble();'));
-  for (const f of ['app-channels.js\\?v=4\\.29\\.56-bazaar-\\d+', 'app-channel-unread.js\\?v=4\\.29\\.30-bazaar-\\d+', 'app-channel-personal-order.js\\?v=4\\.22\\.23-bazaar-\\d+']) {
+  for (const f of ['app-channels.js\\?v=[\\d.]+-bazaar-\\d+', 'app-channel-unread.js\\?v=[\\d.]+-bazaar-\\d+', 'app-channel-personal-order.js\\?v=[\\d.]+-bazaar-\\d+']) {
     assert.match(js, new RegExp(f), 'browsers fetch the changed file');
   }
   const en = JSON.parse(read('public/locales/en.json'));

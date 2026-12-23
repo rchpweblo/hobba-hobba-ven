@@ -30,6 +30,9 @@ _viewerChatAnimPref() {
 _motionReduced() {
   return document.documentElement.classList.contains('reduce-motion');
 },
+_liteOn() {
+  return document.documentElement.classList.contains('lite-mode');
+},
 
 _setViewerChatAnimPref(pref) {
   const value = (pref === 'hover' || pref === 'never') ? pref : 'always';
@@ -47,7 +50,7 @@ _chatImgRealUrl(img) {
 
 _applyViewerChatAnimPref() {
   const pref = this._viewerChatAnimPref();
-  document.querySelectorAll('img:is(.chat-image, .custom-emoji)[data-chat-animated-src]').forEach((img) => {
+  document.querySelectorAll('img:is(.chat-image, .custom-emoji, .sticker-img)[data-chat-animated-src]').forEach((img) => {
     if (pref === 'always') {
       img.dataset.chatAnimPlaying = '1';
       if (img.getAttribute('src') !== img.dataset.chatAnimatedSrc) img.src = img.dataset.chatAnimatedSrc;
@@ -62,7 +65,7 @@ _applyViewerChatAnimPref() {
   });
   // Nothing is frozen yet on a fresh switch away from 'always', so sweep too.
   if (pref !== 'always') {
-    document.querySelectorAll('img:is(.chat-image, .custom-emoji):not([data-chat-anim-done])').forEach((img) => this._freezeChatImg(img));
+    document.querySelectorAll('img:is(.chat-image, .custom-emoji, .sticker-img):not([data-chat-anim-done])').forEach((img) => this._freezeChatImg(img));
   }
 },
 
@@ -88,14 +91,14 @@ _setupChatAnimHover() {
   this._chatAnimHoverBound = true;
   const over = (e) => {
     const img = e.target;
-    if (!img || !img.matches || !img.matches('img:is(.chat-image, .custom-emoji)[data-chat-animated-src]')) return;
+    if (!img || !img.matches || !img.matches('img:is(.chat-image, .custom-emoji, .sticker-img)[data-chat-animated-src]')) return;
     if (this._viewerChatAnimPref() !== 'hover') return;
     img.dataset.chatAnimPlaying = '1';
     img.src = img.dataset.chatAnimatedSrc;   // reassigning restarts from frame 1
   };
   const out = (e) => {
     const img = e.target;
-    if (!img || !img.matches || !img.matches('img:is(.chat-image, .custom-emoji)[data-chat-animated-src]')) return;
+    if (!img || !img.matches || !img.matches('img:is(.chat-image, .custom-emoji, .sticker-img)[data-chat-animated-src]')) return;
     if (this._viewerChatAnimPref() !== 'hover') return;
     img.dataset.chatAnimPlaying = '';
     this._frozenFrame(img.dataset.chatAnimatedSrc).then((f) => {
@@ -108,7 +111,7 @@ _setupChatAnimHover() {
   // it on load as well as when it is inserted.
   document.addEventListener('load', (e) => {
     const img = e.target;
-    if (img && img.matches && img.matches('img:is(.chat-image, .custom-emoji):not([data-chat-anim-done])')) this._freezeChatImg(img);
+    if (img && img.matches && img.matches('img:is(.chat-image, .custom-emoji, .sticker-img):not([data-chat-anim-done])')) this._freezeChatImg(img);
   }, true);
 },
 
@@ -617,23 +620,59 @@ _setupEmbedSizePicker() {
     const btn = e.target.closest('[data-embed-size]');
     if (btn) this._applyEmbedSize(btn.dataset.embedSize);
   });
+  const hide = document.getElementById('hide-embeds-toggle');
+  document.body.classList.toggle('hide-embeds', this._hideEmbedsOn());
+  hide && (hide.checked = this._hideEmbedsOn(), hide.addEventListener('change', () => { this._setHideEmbeds(hide.checked); this._redrawOpenChannel(); }));
+  const fold = document.getElementById('previews-folded-toggle');
+  if (!fold) return;
+  fold.checked = this._previewsStartFolded();
+  fold.addEventListener('change', () => {
+    this._startFolded = fold.checked;
+    try { localStorage.setItem('haven-previews-folded', String(fold.checked)); }
+    catch { /* private mode: the choice lasts until the page closes */ }
+    this._redrawOpenChannel();
+  });
+},
+
+_redrawOpenChannel() {
+  this.currentChannel && this.socket?.connected && this.socket.emit('get-messages', this._getMessagesParams ? this._getMessagesParams(this.currentChannel) : { code: this.currentChannel });
+},
+
+_previewsStartFolded() {
+  this._startFolded === undefined && (this._startFolded = localStorage.getItem('haven-previews-folded') === 'true');
+  return this._startFolded;
+},
+
+_hideEmbedsOn() {
+  const v = this._hideEmbeds === undefined ? localStorage.getItem('haven-hide-embeds') : null;
+  this._hideEmbeds === undefined && (this._hideEmbeds = v === null ? localStorage.getItem('haven-embed-size') === 'off' : v === 'true');
+  return this._hideEmbeds;
+},
+
+_setHideEmbeds(on) {
+  this._hideEmbeds = !!on;
+  try { localStorage.setItem('haven-hide-embeds', String(!!on)); }
+  catch { /* private mode: the choice lasts until the page closes */ }
+  document.body?.classList?.toggle('hide-embeds', !!on);
 },
 
 // Embed size is the single source of truth shared by the Settings picker and
 // the per-embed size menu (see app-media-playback.js). Legacy values are migrated.
 _normalizeEmbedSize(mode) {
   mode = ({ normal: 'medium', large: 'full' })[mode] || mode;
-  return ['full', 'medium', 'small', 'off'].includes(mode) ? mode : 'medium';
+  return ['full', 'medium', 'small'].includes(mode) ? mode : 'medium';
 },
 
 _embedSize() {
-  return this._normalizeEmbedSize(localStorage.getItem('haven-embed-size'));
+  const raw = localStorage.getItem('haven-embed-size');
+  raw === 'off' && localStorage.getItem('haven-hide-embeds') === null && this._setHideEmbeds(true);
+  return this._normalizeEmbedSize(raw);
 },
 
 _applyEmbedSize(mode) {
   mode = this._normalizeEmbedSize(mode);
   localStorage.setItem('haven-embed-size', mode);
-  document.body.classList.remove('embed-size-off', 'embed-size-small', 'embed-size-medium', 'embed-size-full');
+  document.body.classList.remove('embed-size-small', 'embed-size-medium', 'embed-size-full');
   document.body.classList.add(`embed-size-${mode}`);
   const label = t(`settings.embed_display.${mode}`);
   document.querySelectorAll('.lp-size-label').forEach(b => { b.textContent = label; });
@@ -655,6 +694,39 @@ _setupRoleDisplayPicker() {
   };
 
   this._setupPicker(pickerId, storageKey, allowedValues, defaultValue, dataKey, onChange);
+},
+
+// ── Name color ──
+// Someone who holds several colored roles picks which one colors their name
+// (src/nameColor.js). The row stays hidden while there is nothing to choose.
+
+_setupNameColorPicker() {
+  const row = document.getElementById('name-color-row');
+  const select = document.getElementById('name-color-select');
+  if (!row || !select || !this.socket) return;
+  const fill = (data) => {
+    const choices = data && Array.isArray(data.choices) ? data.choices : [];
+    row.style.display = choices.length > 1 ? '' : 'none';
+    select.innerHTML = `<option value="">${this._escapeHtml(t('settings.role_display.name_color_auto'))}</option>`
+      + choices.map(r => `<option value="${Number(r.id)}">${this._escapeHtml(r.name)}</option>`).join('');
+    select.value = data && data.chosen ? String(data.chosen) : '';
+  };
+  const load = () => this.socket.emit('get-name-color', fill);
+  select.addEventListener('change', () => {
+    this.socket.emit('set-name-color', { roleId: select.value ? Number(select.value) : null }, (data) => {
+      if (data && data.error) {
+        this._showToast?.(t('settings.role_display.name_color_failed'), 'error');
+        load();
+        return;
+      }
+      fill(data);
+    });
+  });
+  // Roles can change between visits, so the list is read each time Settings opens.
+  ['open-settings-btn', 'mobile-settings-btn'].forEach(id => {
+    document.getElementById(id)?.addEventListener('click', load);
+  });
+  load();
 },
 
 // ── Toolbar Icon Style Picker ──

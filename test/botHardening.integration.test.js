@@ -117,6 +117,21 @@ test('bot and webhook hardening', async t => {
   assert.equal(rowA.webhook_username, 'bAnn/b');
   assert.equal(db.prepare('SELECT webhook_avatar FROM messages WHERE id = ?').get(bId).webhook_avatar, 'https://cdn.example/b.png');
 
+  // A bot edits its own messages, not another bot's, and not into nothing.
+  const patch = (token, id, body) => fetch(`${base}/api/webhooks/${token}/messages/${id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  assert.equal((await patch(tokens.a, bId, { content: 'hijacked' })).status, 403);
+  assert.equal((await patch(tokens.a, aId, { content: '   ' })).status, 400);
+  assert.equal((await patch(tokens.a, 999999, { content: 'x' })).status, 404);
+  const edited = await patch(tokens.a, aId, { content: '  from a, edited  ' });
+  assert.equal(edited.status, 200);
+  assert.equal((await edited.json()).message_id, aId);
+  const rowEdited = db.prepare('SELECT content, edited_at FROM messages WHERE id = ?').get(aId);
+  assert.equal(rowEdited.content, 'from a, edited');
+  assert.ok(rowEdited.edited_at);
+  assert.equal(db.prepare('SELECT content FROM messages WHERE id = ?').get(bId).content, 'from b');
+
   // A bot without moderation deletes its own messages, not another bot's.
   const del = (token, id) => fetch(`${base}/api/webhooks/${token}/messages/${id}`, { method: 'DELETE' });
   assert.equal((await del(tokens.a, bId)).status, 403);
@@ -136,16 +151,24 @@ test('bot and webhook hardening', async t => {
   assert.equal((await fetch(`${base}/api/webhooks/${tokens.memberMod}/messages?limit=1`, { method: 'DELETE' })).status, 403);
   assert.ok(db.prepare('SELECT 1 FROM messages WHERE id = ?').get(bId));
 
-  // High scores: safe integers under the ceiling only.
-  const score = value => fetch(`${base}/api/high-scores`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fixture.memberToken}` },
-    body: `{"game":"flappy","score":${value}}`
+  // High scores: a number from the page is worth nothing, a round is scored
+  // by the server, and only an admin can remove an entry.
+  const scores = (method, where, body, token = fixture.memberToken) => fetch(`${base}/api/high-scores${where}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: body && JSON.stringify(body)
   });
-  assert.equal((await score('1e300')).status, 400);
-  assert.equal((await score('9007199254740993')).status, 400);
-  assert.equal((await score('"12"')).status, 400);
-  assert.equal((await score('12')).status, 200);
+  assert.equal((await scores('POST', '', { game: 'flappy', score: 7777 })).status, 400);
+  assert.equal((await scores('POST', '/round', { game: 'tanks' })).status, 400);
+  assert.equal((await scores('POST', '/round', { game: 'flappy' }, null)).status, 401);
+  const round = await (await scores('POST', '/round', { game: 'flappy' })).json();
+  assert.equal((await scores('POST', '', { game: 'flappy', round: round.round, flaps: [], ticks: 60000 })).status, 400, 'no time has passed');
+  const played = await scores('POST', '', { game: 'flappy', round: round.round, flaps: [], ticks: 30, score: 7777 });
+  assert.equal(played.status, 200);
+  assert.equal((await played.json()).score, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM high_scores WHERE score > 0").get().n, 0);
+  assert.equal((await scores('DELETE', '/flappy/1')).status, 403);
+  assert.equal((await (await scores('GET', '/flappy')).json()).canRemove, false);
 
   // Invite links redirect the same way whether or not the code exists.
   const invite = await fetch(`${base}/invite/nosuchcode`, { redirect: 'manual' });

@@ -304,6 +304,10 @@
   padding-left: calc(var(--msg-padding-left, 0.75rem) - 0.1875rem);
 }
 
+.move-selection-mode .messages .forum-topic { cursor: pointer; user-select: none; }
+.move-selection-mode .messages .forum-topic.move-selected { padding: 0.75rem; border: 1px solid var(--accent, #5865f2); box-shadow: inset 0 0 0 1px var(--accent, #5865f2); }
+.move-selection-mode .messages .forum-topic.move-selected::after { content: '✓'; position: absolute; top: 0.375rem; right: 0.375rem; width: 1.375rem; height: 1.375rem; display: flex; align-items: center; justify-content: center; font-size: 0.8125rem; font-weight: 700; color: var(--accent-text, #fff); background: var(--accent, #5865f2); border-radius: 50%; }
+.move-selection-mode .forum-select-btn { color: var(--accent-text, #fff); background: var(--accent, #5865f2); }
 /* Dim the toolbar in selection mode (don't need per-message actions) */
 .move-selection-mode .msg-toolbar,
 .move-selection-mode .msg-dots-btn {
@@ -330,6 +334,11 @@
   z-index: 100000;
   font-size: 0.875rem;
   color: var(--text-primary, #dbdee1);
+  flex-wrap: wrap;
+  justify-content: center;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
 }
 .move-msg-toolbar .btn-sm { min-width: 5rem; }
 .move-msg-toolbar .btn-sm:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -493,7 +502,7 @@
   gap: 0.5rem;
   flex-wrap: wrap;
 }
-.thread-list-author { font-weight: 600; font-size: 0.85rem; }
+.thread-list-author { color: var(--text-muted); font-size: 0.78rem; }
 .thread-list-replies {
   background: var(--bg-tertiary, var(--bg-secondary));
   color: var(--text-muted);
@@ -503,8 +512,9 @@
 }
 .thread-list-when { color: var(--text-muted); font-size: 0.72rem; margin-left: auto; }
 .thread-list-preview {
-  color: var(--text-muted);
-  font-size: 0.82rem;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -967,6 +977,10 @@
 .messages.forum-view { display: flex; flex-direction: column; padding: 0.75rem 1rem 1.5rem; }
 .forum-topic-muted { margin-right: 0.375rem; font-size: 0.8em; opacity: 0.7; }
 .forum-toolbar { position: sticky; top: 0; z-index: 3; background: var(--bg-primary); padding: 0.25rem 0.25rem 0.5rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+/* The bar sticks below the list's top padding, which left a strip above it
+   where the posts scrolling past showed through. A cap in the bar's own
+   color covers that strip. */
+.forum-toolbar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 1.5rem; background: var(--bg-primary); pointer-events: none; }
 .forum-toolbar-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .forum-toolbar-row + .forum-toolbar-row { margin-top: 0.5rem; }
 .forum-sort-view { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; }
@@ -1224,12 +1238,13 @@ html.reduce-motion .forum-unread-dot { animation: none; }
 /* ── Role tools: templates, gates, self-assign menus ───────────── */
 .tool-modal .tool-modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 .tool-modal .tool-modal-body { max-height: 60vh; overflow: auto; }
-/* Add members picker (app-channel-add-members.js) */
+/* Manage members picker (app-channel-add-members.js) */
 .am-picker { display: flex; flex-direction: column; gap: 6px; width: min(420px, 78vw); max-width: 100%; }
 .am-picker .am-search { width: 100%; max-width: none; box-sizing: border-box; }
 .am-picker label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.9rem; }
 .am-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-top: 6px; }
 .am-all { font-weight: 600; padding: 4px 0; }
+.am-picker .settings-hint { margin: 0; }
 .am-roles { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .am-users { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; max-height: 40vh; overflow-y: auto; overflow-x: hidden; }
 .am-user { padding: 3px 0; min-width: 0; }
@@ -1256,7 +1271,94 @@ html.reduce-motion .forum-unread-dot { animation: none; }
 /* A held gradient role fills the button with its gradient. */
 .role-menu-btn.held { background: var(--role-fill, var(--role-c, var(--accent))); color: #fff; }
 .role-menu-btn .rm-state { opacity: 0.8; font-weight: 700; }
+.role-menu-btn .rm-count { font-size: 0.8em; font-weight: 600; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.role-menu-btn .rm-count:empty { display: none; }
 .role-menu-btn:disabled { opacity: 0.6; cursor: wait; }
+
+/* A bot's managers and channels on the Bots page (app-bot-accounts.js) */
+.bot-account-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 0.85rem; }
+
+/* Bot embeds, buttons and dropdowns (app-bot-components.js) */
+.bot-parts { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; max-width: 520px; }
+.bot-embed { display: flex; gap: 12px; padding: 8px 12px 10px; border-left: 4px solid var(--embed-c, var(--border-light)); border-radius: var(--radius-sm); background: var(--bg-secondary); min-width: 0; }
+/* A gradient edge (color2) is painted under a see-through border, so it keeps the rounded corners. */
+.bot-embed.gradient { border-left-color: transparent; background: linear-gradient(var(--embed-c), var(--embed-c2)) 0 0 / 4px 100% no-repeat border-box, var(--bg-secondary) padding-box; }
+.bot-embed-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.bot-embed-author, .bot-embed-footer { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; }
+.bot-embed-author { font-weight: 600; color: var(--text-primary); }
+.bot-embed-footer { color: var(--text-muted); font-size: 0.72rem; }
+.bot-embed-author-icon, .bot-embed-footer-icon { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+.bot-embed-footer-icon { width: 16px; height: 16px; }
+.bot-embed-time { margin-left: auto; white-space: nowrap; }
+.bot-embed-time .chat-timestamp { background: none; padding: 0; }
+.bot-embed-title { font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.bot-embed-title a, .bot-embed-author a { color: var(--accent); }
+.bot-embed-desc, .bot-embed-field-value { font-size: 0.875rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.bot-embed-fields { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.bot-embed-field { flex: 1 1 100%; min-width: 0; }
+.bot-embed-field.inline { flex: 1 1 140px; }
+/* Widgets in an embed's text, sitting on the line with it. */
+.bot-slider { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }
+.bot-slider-input { width: 10em; max-width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.bot-slider-input:disabled, .bot-toggle:disabled { cursor: default; }
+/* A toggle is a checkbox drawn as a switch: a glowing knob in the theme's
+   accent that slides across, filling the track, when it is on. */
+.bot-toggle {
+  --knob: var(--accent);
+  --knob-glow: var(--accent-glow, transparent);
+  -webkit-appearance: none;
+  appearance: none;
+  font-size: inherit;
+  width: 2.5em;
+  height: 1.4em;
+  margin: 0;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: radial-gradient(circle, var(--knob) 0 0.5em, var(--knob-glow) 0.54em, transparent 0.68em) 0 50% / 1.4em 100% no-repeat var(--bg-tertiary);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-position 0.15s ease, background-color 0.15s ease;
+}
+.bot-toggle:checked { --knob: #fff; --knob-glow: rgba(255, 255, 255, 0.35); background-position: 100% 50%; background-color: var(--accent); border-color: var(--accent); }
+.bot-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bot-toggle:disabled { opacity: 0.5; }
+.bot-slider-value, .bot-countdown { font-variant-numeric: tabular-nums; }
+.bot-progress { display: inline-block; width: 8em; max-width: 100%; height: 0.6em; border-radius: 999px; background: var(--bg-tertiary); overflow: hidden; vertical-align: middle; }
+.bot-progress > span { display: block; width: var(--progress); height: 100%; background: var(--progress-fill, var(--accent)); }
+.bot-embed-field-name { font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin-bottom: 2px; }
+/* Also .chat-image, for its clicks; the embed keeps its own sizes over the chat ones. */
+.bot-embed img.bot-embed-image { max-width: 100%; max-height: 300px; margin: 0; border-radius: var(--radius-sm); object-fit: contain; align-self: flex-start; }
+.bot-embed img.bot-embed-thumb { width: 80px; height: 80px; margin: 0; border-radius: var(--radius-sm); object-fit: cover; flex-shrink: 0; }
+.bot-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.bot-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 14px; border: none; border-radius: var(--radius-sm); font: inherit; font-size: 0.85rem; font-weight: 500; color: #fff; cursor: pointer; text-decoration: none; transition: filter .15s, transform .1s; }
+.bot-btn:hover { filter: brightness(1.1); text-decoration: none; }
+.bot-btn:active { transform: scale(0.97); }
+.bot-btn-s1 { background: var(--accent); color: var(--accent-text, #fff); }
+.bot-btn-s2, .bot-btn-s5 { background: var(--bg-tertiary); color: var(--text-primary); }
+.bot-btn-s3 { background: var(--success, #3ba55d); }
+.bot-btn-s4 { background: var(--danger, #ed4245); }
+.bot-btn-ext { opacity: 0.7; font-size: 0.75rem; }
+.bot-btn:disabled, .bot-btn.disabled { opacity: 0.5; cursor: not-allowed; filter: none; transform: none; }
+.bot-btn.busy, .bot-select.busy { opacity: 0.6; cursor: wait; pointer-events: none; }
+.bot-select { position: relative; width: 100%; max-width: 400px; }
+.bot-select-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input, var(--bg-tertiary)); color: var(--text-secondary); font-size: 0.875rem; cursor: pointer; list-style: none; }
+.bot-select-summary::-webkit-details-marker { display: none; }
+.bot-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-select[open] .bot-select-caret { transform: rotate(180deg); }
+.bot-select.disabled .bot-select-summary { opacity: 0.5; cursor: not-allowed; }
+.bot-select-menu { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); max-height: 280px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card, var(--bg-secondary)); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+.bot-select-option { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-primary); font: inherit; font-size: 0.875rem; text-align: left; cursor: pointer; }
+.bot-select-option:hover { background: var(--bg-hover); }
+.bot-select-text { display: flex; flex-direction: column; min-width: 0; }
+.bot-select-text small, .bot-select-foot small { color: var(--text-muted); font-size: 0.75rem; }
+.bot-select-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 2px; border-top: 1px solid var(--border); margin-top: 4px; }
+.bot-select-done { padding: 4px 12px; border: none; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-text, #fff); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.bot-select-done:disabled { opacity: 0.5; cursor: not-allowed; }
+.bot-modal-label { display: block; margin: 0.75rem 0 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--text-primary); }
+.bot-modal-required { color: var(--danger); }
+.bot-modal .settings-text-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.875rem; }
+.bot-modal textarea.settings-text-input { resize: vertical; min-height: 5rem; }
+.bot-modal-error { margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--danger); }
 
 /* ── Permissions matrix ─────────────────────────────────── */
 .perm-matrix-modal {
@@ -1526,3 +1628,20 @@ html.reduce-motion .forum-unread-dot { animation: none; }
 @keyframes call-ring-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(35, 165, 90, .55); } 50% { box-shadow: 0 0 0 10px transparent; } }
 @keyframes call-ring-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 html.reduce-motion :is(.call-ring, .call-ring-pulse) { animation: none; }
+
+/* ── Merge Channel (app-channel-merge.js) ───────────────── */
+.merge-channel-modal { width: 520px; max-width: 94vw; }
+.merge-channel-scroll { max-height: 55vh; overflow-y: auto; }
+.merge-channel-scroll p { margin: 0 0 8px; font-size: .85rem; }
+.merge-channel-scroll h4 { margin: 14px 0 4px; font-size: .9rem; }
+.merge-channel-dim { opacity: .6; font-size: .78rem; }
+.merge-channel-empty { text-align: center; opacity: .5; padding: 16px; font-size: .85rem; }
+.merge-channel-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.merge-channel-ticks { display: flex; gap: 6px; margin: 6px 0; }
+.merge-repost { display: flex; gap: 8px; align-items: flex-start; padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,0.05); cursor: pointer; }
+.merge-repost input { margin-top: 3px; flex-shrink: 0; }
+.merge-repost-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.merge-repost-text { font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A bot's form says whose it is and where the answers go (#5935). */
+.bot-modal-from { margin: 0 0 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--accent); }
+.bot-modal-note { margin: 0.75rem 0 0; padding: 0.5rem 0.625rem; border: 1px solid var(--border); border-radius: 0.375rem; font-size: 0.75rem; color: var(--text-muted); }

@@ -56,6 +56,7 @@ _forumPrefs(code) {
 },
 
 _forumParseView(v) { return v === 'gallery' || v === 'feed' ? v : 'list'; },
+_forumCanSelect() { return !!(this.user?.isAdmin || this._canModerate?.()); },
 // Whoever can change the channel's settings can set and lock its layout.
 _forumCanManage() {
   return !!(this.user?.isAdmin || (this._hasPerm && this._hasPerm('manage_channel_settings')));
@@ -160,7 +161,7 @@ _forumThumbOf(msg) {
   }
   // No picture in the post: a post that opens with a link shows the link's
   // own picture, such as a video's thumbnail (#5745).
-  const lead = this._forumLeadLinkOf(msg);
+  const lead = this._hideEmbedsOn?.() ? null : this._forumLeadLinkOf(msg);
   const lp = lead ? this._forumLinkPreviewOf(lead) : null;
   return lp && typeof lp.image === 'string' && /^https?:\/\//i.test(lp.image) ? lp.image : null;
 },
@@ -181,7 +182,7 @@ _forumLinkPreviewOf(url) {
 // its title and picture (#5745).
 _forumLoadLinkPreview(msg) {
   const lead = this._forumLeadLinkOf(msg);
-  if (!lead || !this._linkPreviewData) return;
+  if (!lead || !this._linkPreviewData || this._hideEmbedsOn?.()) return;
   if (!this._forumLinkMeta) this._forumLinkMeta = new Map();
   if (!this._forumLinkAsked) this._forumLinkAsked = new Set();
   if (this._forumLinkMeta.has(lead) || this._forumLinkAsked.has(lead)) return;
@@ -229,6 +230,7 @@ _renderForum(messages) {
   const topics = this._forumSortTopics((messages || []).filter(m => m && !m.thread_id && (m.type || 'user') === 'user' && !this._forumTopicHidden(m)));
   for (const m of topics) { this._forumTopics.set(m.id, m); grid.appendChild(this._createForumTopicEl(m)); }
   container.appendChild(grid);
+  if (this._moveSelectionActive && !this._moveSourceThread) { for (const id of [...this._moveSelectedIds]) this._forumTopics.has(id) || this._moveSelectedIds.delete(id); this._updateMoveCount(); }
   if (!topics.length) {
     const hint = document.createElement('div');
     hint.className = 'forum-empty-hint';
@@ -293,6 +295,7 @@ _forumToolbarEl(code) {
           <select id="forum-shape" class="forum-select forum-select-small" aria-label="${t('forum.shape')}">${this._tileShapeOptionsHtml(p.shape)}</select>
         </label>` : ''}
         <button type="button" class="btn-sm forum-mark-read" id="forum-mark-read" title="${t('forum.mark_all_read_title')}">${t('forum.mark_all_read')}</button>
+        ${this._forumCanSelect() ? `<button type="button" class="btn-sm forum-select-btn" id="forum-select-btn" title="${t('forum.select_title')}">☑️ ${t('forum.select')}</button>` : ''}
         ${canSetDefault ? `<button type="button" class="btn-sm forum-set-default" id="forum-set-default" title="${t('forum.set_default_title')}">${t('forum.set_default')}</button>
         <button type="button" class="btn-sm forum-lock-layout" id="forum-lock-layout" title="${t(layoutLocked ? 'forum.unlock_layout_title' : 'forum.lock_layout_title')}">${layoutLocked ? '🔒' : '🔓'}</button>` : ''}
       </div>
@@ -318,6 +321,7 @@ _forumToolbarEl(code) {
     this._forumMarkAllRead(code);
     this._bzMarkThreadsRead?.(code); // Bizarre Bazaar fork: the 💬 and mentions too
   });
+  bar.querySelector('#forum-select-btn')?.addEventListener('click', () => this._moveSelectionActive ? this._exitMoveSelectionMode() : this._enterMoveSelectionMode());
   bar.querySelector('#forum-set-default')?.addEventListener('click', () => {
     const cur = this._forumPrefs(code);
     this.socket.emit('set-forum-layout', { code, view: cur.view, tile: cur.tile, shape: cur.shape, locked: layoutLocked }, (r) => {
@@ -360,7 +364,7 @@ _createForumTopicEl(msg) {
   // Someone who has switched the blur off in Settings gets the card plain,
   // with the 🔞 tag still on it (#5633).
   const blurred = !!msg.nsfw && this._blurNsfw();
-  el.className = 'forum-topic' + (msg.pinned ? ' forum-topic-pinned' : '') + (msg.closed ? ' forum-topic-closed' : '') + (unread ? ' forum-topic-unread' : '') + (msg.nsfw ? ' forum-topic-nsfw' : '') + (msg.nsfw && !blurred ? ' revealed' : '');
+  el.className = 'forum-topic' + (this._moveSelectionActive && this._moveSelectedIds.has(msg.id) ? ' move-selected' : '') + (msg.pinned ? ' forum-topic-pinned' : '') + (msg.closed ? ' forum-topic-closed' : '') + (unread ? ' forum-topic-unread' : '') + (msg.nsfw ? ' forum-topic-nsfw' : '') + (msg.nsfw && !blurred ? ' revealed' : '');
   el.dataset.msgId = msg.id;
   el.dataset.userId = msg.user_id;
   el.dataset.time = msg.created_at;
@@ -389,13 +393,14 @@ _createForumTopicEl(msg) {
         <span class="forum-topic-replies" data-thread-parent="${msg.id}">${this._forumBlogRepliesLabel?.(msg) || (count ? `💬 ${t('forum.replies', { count })}` : t('thread_runtime.reply_to_topic'))}</span>
         ${this._forumVotesHtml ? this._forumVotesHtml(msg) : ''}
         <span class="forum-topic-when" title="${this._fmtDateTime(when)}">${this._forumAgo(when)}</span>
-        ${canEdit ? `<button type="button" class="forum-topic-edit" title="${t('forum.edit_post')}">✎</button>` : ''}
+        ${canEdit ? `<span class="forum-topic-actions">${this._forumCloseButtonHtml(msg)}<button type="button" class="forum-topic-edit" title="${t('forum.edit_post')}">✎</button></span>` : ''}
       </div>
     </div>`;
   this._forumBindVotes?.(el, msg);
   this._forumLoadLinkPreview(msg);
   el.addEventListener('click', (e) => {
     if (e.target.closest('.forum-topic-edit')) { e.stopPropagation(); this._forumEditTopicMeta(msg.id); return; }
+    if (e.target.closest('.forum-close-btn')) { e.stopPropagation(); this._forumSetClosed(msg, !msg.closed); return; }
     // The first click on a blurred picture or preview shows it; the title and
     // the rest of the card open the topic as usual.
     if (msg.nsfw && !el.classList.contains('revealed') && e.target.closest('.forum-topic-thumb, .forum-topic-snippet')) { e.stopPropagation(); el.classList.add('revealed'); return; }
@@ -419,6 +424,23 @@ _createForumTopicEl(msg) {
   return el;
 },
 
+// Closing is used as often as deleting, so it gets its own labeled button on
+// the card and in the open topic's header, not only a box in the edit window.
+// The label says what a click does; the Closed tag beside the title says
+// what the topic is now.
+_forumCanEditTopic(msg) {
+  return !!(this.user && msg && (msg.user_id === this.user.id || this.user.isAdmin || (this._hasPerm && this._hasPerm('delete_message'))));
+},
+
+_forumCloseButtonHtml(msg) {
+  const label = this._escapeHtml(t(msg.closed ? 'forum.reopen_topic' : 'forum.close_topic'));
+  return `<button type="button" class="forum-close-btn" title="${label}">${msg.closed ? '🔓' : '🔒'} <span>${label}</span></button>`;
+},
+
+_forumSetClosed(msg, closed) {
+  this.socket.emit('set-topic-meta', { messageId: msg.id, title: msg.title || '', tags: Array.isArray(msg.tags) ? msg.tags : [], closed: !!closed });
+},
+
 // Right-click on a topic card. The chat menu's Edit, React and Thread do
 // not fit a card: Edit stacked a second copy of the text on it, React opened
 // the picker under the composer, and Thread is what a click already does. A
@@ -438,9 +460,10 @@ _showForumTopicContextMenu(e, msg) {
   if (canEdit) items.push(item('edit', '✏️', t('forum.edit_post')));
   if (canPin) items.push(msg.pinned ? item('unpin', '📌', t('msg_toolbar.unpin')) : item('pin', '📌', t('msg_toolbar.pin')));
   if (this._bazaarCanSetTopicBanner?.(msg)) items.push(item('bz-banner', '📜', t('bazaar_banner.set'))); // Bizarre Bazaar fork
-  if (canEdit) items.push(msg.closed ? item('reopen', '🔓', t('forum.reopen_topic')) : item('close', '✔', t('forum.close_topic')));
+  if (canEdit) items.push(msg.closed ? item('reopen', '🔓', t('forum.reopen_topic')) : item('close', '🔒', t('forum.close_topic')));
   if (canEdit) items.push(msg.nsfw ? item('unnsfw', '🔞', t('forum.unmark_nsfw')) : item('nsfw', '🔞', t('forum.mark_nsfw_menu')));
   if (this._forumMoveTargets().length && (this.user?.isAdmin || this._hasPerm('delete_message'))) items.push(item('move', '📦', t('forum.move_topic')));
+  if (this._forumCanSelect()) items.push(item('select', '☑️', t('forum.select')));
   const more = [];
   if (canShareLink) more.push(item('copy-link', '🔗', t('msg_toolbar.copy_link')));
   if (canArchive) more.push(msg.is_archived ? item('unarchive', '🛡️', t('app.messages.unprotect_btn')) : item('archive', '🛡️', t('app.messages.protect_btn')));
@@ -476,11 +499,16 @@ _showForumTopicContextMenu(e, msg) {
     } else if (action === 'bz-banner') {
       this._bazaarOpenBannerForm(this.currentChannel, msgId);
     } else if (action === 'close' || action === 'reopen') {
-      this.socket.emit('set-topic-meta', { messageId: msgId, title: msg.title || '', tags: Array.isArray(msg.tags) ? msg.tags : [], closed: action === 'close' });
+      this._forumSetClosed(msg, action === 'close');
     } else if (action === 'nsfw' || action === 'unnsfw') {
       this.socket.emit('set-topic-meta', { messageId: msgId, title: msg.title || '', tags: Array.isArray(msg.tags) ? msg.tags : [], nsfw: action === 'nsfw' });
     } else if (action === 'move') {
-      this._forumShowMovePicker(msg);
+      this._forumShowMovePicker([msg.id]);
+    } else if (action === 'select') {
+      const card = document.querySelector(`#forum-topics [data-msg-id="${msgId}"]`);
+      this._enterMoveSelectionMode();
+      card && this._toggleMoveSelect(card);
+      this._lastMoveSelectedEl = card;
     } else if (action === 'copy-link') {
       this._copyChannelLink(this.currentChannel, msgId);
     } else if (action === 'archive') {
@@ -488,7 +516,7 @@ _showForumTopicContextMenu(e, msg) {
     } else if (action === 'unarchive') {
       this.socket.emit('unarchive-message', { messageId: msgId });
     } else if (action === 'delete') {
-      if (await this._showConfirmModal(t('confirm.delete_message'), '', { danger: true, confirmLabel: t('msg_toolbar.delete') })) {
+      if (await this._showConfirmModal(t('confirm.delete_message'), await this._retentionNotice('delete', false), { danger: true, confirmLabel: t('msg_toolbar.delete') })) {
         this.socket.emit('delete-message', { messageId: msgId, attachments: this._getMessageAttachments?.(msgId) });
       }
     }
@@ -516,16 +544,14 @@ _forumMoveTargets() {
   return (this.channels || []).filter(c => c.is_forum && !c.is_dm && c.code !== this.currentChannel);
 },
 
-// Picks the forum to move a topic to, in the Move Messages window. The topic
-// brings its replies and keeps the tags the new forum also has.
-_forumShowMovePicker(msg) {
+_forumShowMovePicker(ids, done) {
   const modal = document.getElementById('move-msg-modal');
   const list = document.getElementById('move-msg-channel-list');
   if (!modal || !list) return;
   const heading = modal.querySelector('h3');
   if (heading) heading.textContent = t('forum.move_topic_title');
   const desc = document.getElementById('move-msg-desc');
-  if (desc) desc.textContent = t('forum.move_topic_desc', { title: this._forumTitleOf(msg) });
+  if (desc) desc.textContent = ids.length === 1 ? t('forum.move_topic_desc', { title: this._forumTitleOf(this._forumTopics.get(ids[0]) || {}) }) : t('forum.move_topics_desc', { n: ids.length });
   list.innerHTML = '';
   const fromCode = this.currentChannel;
   for (const ch of this._forumMoveTargets()) {
@@ -534,14 +560,35 @@ _forumShowMovePicker(msg) {
     btn.textContent = `🗂️ ${ch.name}`;
     btn.addEventListener('click', () => {
       modal.style.display = 'none';
-      this.socket.emit('move-messages', { messageIds: [msg.id], fromChannel: fromCode, toChannel: ch.code }, (resp) => {
+      this.socket.emit('move-messages', { messageIds: ids, fromChannel: fromCode, toChannel: ch.code }, (resp) => {
         if (resp && resp.error) this._showToast(resp.error, 'error');
-        else if (resp && resp.success) this._showToast(t('forum.move_topic_done', { name: ch.name }), 'success');
+        else if (resp && resp.success) this._showToast(ids.length === 1 ? t('forum.move_topic_done', { name: ch.name }) : t('forum.move_topics_done', { n: resp.moved, name: ch.name }), 'success');
+        done?.();
       });
     });
     list.appendChild(btn);
   }
   modal.style.display = 'flex';
+},
+
+_forumSelectAll() {
+  const all = this._forumAllSelected();
+  for (const el of document.querySelectorAll('#forum-topics .forum-topic')) {
+    if (!all && this._moveSelectedIds.size >= 200) return this._showToast(t('modals.move_messages.max_messages', { max: 200 }), 'error');
+    if (this._moveSelectedIds.has(parseInt(el.dataset.msgId)) === all) this._toggleMoveSelect(el);
+  }
+},
+
+_forumAllSelected() {
+  const cards = [...document.querySelectorAll('#forum-topics .forum-topic')];
+  return cards.length > 0 && cards.every(el => this._moveSelectedIds.has(parseInt(el.dataset.msgId)));
+},
+
+_forumSyncSelectAll() {
+  const btn = document.getElementById('move-msg-all-btn');
+  if (!btn) return;
+  btn.style.display = this._forumActive && !this._moveSourceThread && this._isForumChannel(this._moveSourceChannel || this.currentChannel) ? '' : 'none';
+  btn.textContent = t(this._forumAllSelected() ? 'forum.select_none' : 'forum.select_all');
 },
 
 // The body of a topic changed, from the composer or the ordinary edit path:
@@ -685,7 +732,8 @@ _forumAppendOlder(messages) {
 _openForumComposer(existing = null, draft = null) {
   const code = this.currentChannel;
   const tags = this._forumTagsOf(code);
-  const picked = new Set(existing && Array.isArray(existing.tags) ? existing.tags : (draft && draft.tags) || []);
+  draft = existing ? null : (draft || this._forumDraftGet(code));
+  const picked = new Set(existing && Array.isArray(existing.tags) ? existing.tags : ((draft && draft.tags) || []).filter(n => tags.some(tg => tg.name === n)));
   // The author can rewrite the body from here too; it goes through the
   // ordinary edit path, so it gets the same checks as any message (#5650).
   const canEditBody = !!(existing && this.user && existing.user_id === this.user.id);
@@ -712,19 +760,22 @@ _openForumComposer(existing = null, draft = null) {
         ${bodyField}
         ${tags.length ? `<div class="forum-field"><span>${t('forum.tags')} <small>${t('forum.tags_hint')}</small></span><div class="forum-tag-picker">${tags.map(tg => `<button type="button" class="forum-tag-chip${picked.has(tg.name) ? ' active' : ''}" data-tag="${this._escapeHtml(tg.name)}">${tg.emoji ? this._escapeHtml(tg.emoji) + ' ' : ''}${this._escapeHtml(tg.name)}</button>`).join('')}</div></div>` : ''}
         <label class="forum-field forum-field-closed forum-field-nsfw"><span><input type="checkbox" id="forum-post-nsfw"${(existing || draft) && (existing || draft).nsfw ? ' checked' : ''}> 🔞 ${t('forum.mark_nsfw')}</span></label>
-        ${existing ? `<label class="forum-field forum-field-closed"><span><input type="checkbox" id="forum-post-closed"${existing.closed ? ' checked' : ''}> ${t('forum.mark_closed')}</span></label>` : ''}
+        ${existing ? `<div class="forum-field forum-state-field"><span>${t('forum.state')}</span><div class="forum-state-switch" role="radiogroup" aria-label="${this._escapeHtml(t('forum.state'))}"><label><input type="radio" name="forum-post-state" value="open"${existing.closed ? '' : ' checked'}><span>🔓 ${t('forum.state_open')}</span></label><label><input type="radio" name="forum-post-state" id="forum-post-closed" value="closed"${existing.closed ? ' checked' : ''}><span>🔒 ${t('forum.closed')}</span></label></div><small>${t('forum.state_hint')}</small></div>` : ''}
       </div>
       <div class="modal-footer">${canDelete ? `<button type="button" class="btn-sm btn-danger forum-post-delete" id="forum-post-delete">🗑️ ${t('forum.delete_topic')}</button>` : ''}<button type="button" class="btn-sm" id="forum-post-cancel">${t('modals.common.cancel')}</button><button type="button" class="btn-sm btn-accent" id="forum-post-go">${existing ? t('modals.common.save') : t('forum.post')}</button></div>
     </div>`;
   document.body.appendChild(overlay);
+  let titleEl;
+  const keep = () => !existing && this._forumDraftKeep(code, { title: titleEl.value, body: overlay.querySelector('#forum-post-body')?.value, tags: [...picked], nsfw: !!overlay.querySelector('#forum-post-nsfw')?.checked });
   const close = () => overlay.remove();
   overlay.querySelector('.modal-close').addEventListener('click', close);
-  overlay.querySelector('#forum-post-cancel').addEventListener('click', close);
+  overlay.querySelector('#forum-post-cancel').addEventListener('click', () => { !existing && this._forumDraftKeep(code, null); close(); });
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   overlay.querySelectorAll('.forum-tag-chip').forEach(c => c.addEventListener('click', () => {
     const name = c.dataset.tag;
     if (picked.has(name)) picked.delete(name); else if (picked.size < 5) picked.add(name);
     c.classList.toggle('active', picked.has(name));
+    keep();
   }));
   const bodyInput = overlay.querySelector('#forum-post-body');
   if (bodyInput) {
@@ -753,12 +804,13 @@ _openForumComposer(existing = null, draft = null) {
     });
   }
   overlay.querySelector('#forum-post-delete')?.addEventListener('click', async () => {
-    if (!await this._showConfirmModal(t('confirm.delete_message'), '', { danger: true, confirmLabel: t('msg_toolbar.delete') })) return;
+    if (!await this._showConfirmModal(t('confirm.delete_message'), await this._retentionNotice('delete', false), { danger: true, confirmLabel: t('msg_toolbar.delete') })) return;
     this.socket.emit('delete-message', { messageId: existing.id, attachments: this._getMessageAttachments?.(existing.id) });
     close();
   });
-  const titleEl = overlay.querySelector('#forum-post-title');
+  titleEl = overlay.querySelector('#forum-post-title');
   titleEl.focus();
+  overlay.addEventListener('input', keep);
   overlay.querySelector('#forum-post-go').addEventListener('click', () => {
     if (bodyInput && Number(bodyInput.dataset.uploading) > 0) { this._showToast(t('forum.wait_upload'), 'info'); return; }
     const title = titleEl.value.trim();
@@ -770,6 +822,13 @@ _openForumComposer(existing = null, draft = null) {
       if (bodyEl) {
         const body = bodyEl.value.trim();
         if (body && body !== String(existing.content || '').trim()) {
+          this._lastEditDraft = { at: Date.now(), reopen: () => {
+            if (code !== this.currentChannel || document.getElementById('forum-post-modal')) return null;
+            this._openForumComposer({ ...existing, title });
+            const box = document.getElementById('forum-post-body');
+            if (box) box.value = body;
+            return box;
+          } };
           this.socket.emit('edit-message', { messageId: existing.id, content: body, channelCode: code });
         }
       }
@@ -781,6 +840,7 @@ _openForumComposer(existing = null, draft = null) {
     const nsfw = !!overlay.querySelector('#forum-post-nsfw')?.checked;
     // Kept for a moment so a refusal can reopen the post as it was (#5742).
     this._forumPostDraft = { code, title, body, tags: [...picked], nsfw, at: Date.now() };
+    this._forumDraftKeep(code, null);
     // Blog mode: several pictures or files in one new post become one piece
     // each, so every one can be tagged and commented on (#5763). The post
     // keeps its text and the first file; the rest follow as the author's own
@@ -894,9 +954,8 @@ async _forumUploadIntoBody(fileList, textarea, code) {
 _forumRestoreDraft() {
   const d = this._forumPostDraft;
   this._forumPostDraft = null;
-  if (!d || Date.now() - d.at > 15000 || d.code !== this.currentChannel) return;
-  if (document.getElementById('forum-post-modal')) return;
-  this._openForumComposer(null, d);
+  if (!d || Date.now() - d.at > 15000) return;
+  d.code !== this.currentChannel ? this._forumDraftKeep(d.code, d) : (!document.getElementById('forum-post-modal') && (this._openForumComposer(null, d), this._refusedBox = document.getElementById('forum-post-body')));
 },
 
 _forumEditTopicMeta(messageId) {
@@ -948,7 +1007,7 @@ _setupSettingsSearch() {
   };
   input.addEventListener('input', apply);
   modal.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); input.focus(); input.select(); }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && this._shortcutKey(e) === 'f') { e.preventDefault(); input.focus(); input.select(); }
     if (e.key === 'Escape' && document.activeElement === input && input.value) { e.stopPropagation(); input.value = ''; apply(); }
   });
 },
@@ -1008,9 +1067,11 @@ _forumApplyThreadChrome(parentId) {
       ${flags ? `<div class="forum-topic-tags thread-forum-tags">${flags}</div>` : ''}
       <div class="thread-forum-meta">${this._escapeHtml(topic.username || '')} · <span title="${this._escapeHtml(this._fmtDateTime(when))}">${this._forumAgo(when)}</span>${this._forumVotesHtml ? this._forumVotesHtml(topic) : ''}</div>
     </div>
+    ${this._forumCanEditTopic(topic) ? this._forumCloseButtonHtml(topic) : ''}
     <button type="button" class="btn-sm thread-forum-layout" title="${this._escapeHtml(t(full ? 'thread_runtime.forum_side_title' : 'thread_runtime.forum_full_title'))}">${t(full ? 'thread_runtime.forum_side' : 'thread_runtime.forum_full')}</button>`;
   bar.style.display = 'flex';
   this._forumBindVotes?.(bar, topic);
+  bar.querySelector('.forum-close-btn')?.addEventListener('click', () => this._forumSetClosed(topic, !topic.closed));
   bar.querySelector('.thread-forum-layout').addEventListener('click', () => {
     localStorage.setItem('haven_forum_topic_full', full ? '0' : '1');
     this._forumApplyThreadChrome(parentId);

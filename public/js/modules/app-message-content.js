@@ -50,7 +50,9 @@ _formatContent(str, opts) {
   // Control characters have no business in a message, and NUL in particular
   // is the delimiter of the placeholders below; strip them (keeping line
   // breaks and tabs) so typed text can never pose as a placeholder.
-  str = str.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '');
+  // Direction overrides and isolates go too: they can show a file name as
+  // invoiceexe.pdf when it is really an .exe.
+  str = str.replace(/[\u0000-\u0008\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '');
 
   // Spoiler image: spoiler-img:<payload> where payload is an /uploads URL or
   // an e2e-img: marker. The sender marked this image as a spoiler, so render
@@ -189,7 +191,7 @@ _formatContent(str, opts) {
     if (voiceDur !== null) {
       return `<div class="file-attachment voice-message">
         <div class="file-info"><span class="file-type-icon" aria-hidden="true">🎤</span> <span class="file-name">${t('app.messages.voice_message')}</span> <span class="file-size">(${voiceDur})</span></div>
-        <audio controls preload="metadata" src="${fileUrl}" class="file-audio"></audio>
+        <audio controls preload="${this._liteOn() ? 'none' : 'metadata'}" src="${fileUrl}" class="file-audio"></audio>
       </div>`;
     }
     // Audio/video get inline players. The extension lists are optimistic:
@@ -353,6 +355,13 @@ _formatContent(str, opts) {
     mdLinks.push((this._isImageHidden && this._isImageHidden(safeUrl))
       ? this._hiddenImagePlaceholder(safeUrl)
       : `<img ${this._imgSrcAttr(safeUrl)} class="chat-image" alt="${alt || 'image'}">`);
+    return ph('MDLINK', idx);
+  });
+  // [text](/#audit-log/ID) and [text](/#message-log/...): the app's own
+  // jump links, opened in place (app-message-logs.js).
+  html = html.replace(/\[([^\]]+)\]\((\/#(?:audit-log\/\d+|message-log\/(?:member\/\d+|\d+(?:,\d+)*)))\)/g, (full, text, href) => {
+    const idx = mdLinks.length;
+    mdLinks.push(`<a href="${this._escapeHtml(href)}" class="haven-jump-link">${text}</a>`);
     return ph('MDLINK', idx);
   });
   // [text](url)
@@ -569,7 +578,7 @@ _formatContent(str, opts) {
   html = html.replace(/\|\|(.+?)\|\|/g, '<span class="spoiler">$1</span>');
 
   // Render custom + bundled built-in image emojis :name:
-  html = html.replace(/:([a-zA-Z0-9_-]+):/g, (match, name) => {
+  html = html.replace(/:([\p{L}\p{Nd}\p{M}_-]+):/gu, (match, name) => {
     const emoji = this._findNamedEmoji(name);
     if (emoji) return `<img src="${this._escapeHtml(emoji.url)}" alt=":${this._escapeHtml(name)}:" title=":${this._escapeHtml(name)}:" class="custom-emoji">`;
     return match;
@@ -627,6 +636,7 @@ _formatContent(str, opts) {
     const level = hashes.length;
     return `${pre}<div class="chat-heading chat-h${level}">${text}</div>`;
   });
+  html = html.replace(/(^|\n)-#[ \t]+([^\n]+)/g, '$1<small class="chat-subtext">$2</small>');
 
   // ── Horizontal rules: --- or ___ on their own line (3+ chars) ──
   html = html.replace(/(^|\n)([-]{3,}|[_]{3,})\s*(?=\n|$)/g, '$1<hr class="chat-hr">');
@@ -899,7 +909,7 @@ _renderReactions(msgId, reactions) {
     const names = g.users.map(u => u.username).join(', ');
     const usersJson = this._escapeHtml(JSON.stringify(g.users.map(u => u.username)));
     // Check if it's a custom emoji
-    const customMatch = g.emoji.match(/^:([a-zA-Z0-9_-]+):$/);
+    const customMatch = g.emoji.match(/^:([\p{L}\p{Nd}\p{M}_-]+):$/u);
     let emojiDisplay = this._escapeHtml(g.emoji);
     if (customMatch && this.customEmojis) {
       const ce = this._findNamedEmoji(customMatch[1]);
@@ -983,15 +993,17 @@ _renderReplyBanner(replyCtx) {
   let color = this._getUserColor(replyCtx.username);
   const ownName = !replyCtx.is_webhook && !replyCtx.imported_from && !replyCtx.persona_username;
   const member = ownName ? this._memberById?.(replyCtx.user_id) : null;
-  if ((localStorage.getItem('haven-role-display') || 'colored-name') === 'colored-name' && member?.role?.color) {
-    color = this._safeColor(member.role.color, color);
-  }
+  const role = (localStorage.getItem('haven-role-display') || 'colored-name') === 'colored-name' && member?.role?.color ? member.role : null;
+  if (role) color = this._safeColor(role.color, color);
+  // A gradient role paints the name here as it does on the message.
+  const name = this._getNickname(replyCtx.user_id, replyCtx.username);
+  const nameHtml = role ? this._roleNameHtml(role, name) : this._escapeHtml(name);
   // Bizarre Bazaar fork: data-reply-user lets a reply to you be highlighted
   // (app-bazaar-mention-highlight.js).
   return `
     <div class="reply-banner" data-reply-msg-id="${replyCtx.id}" data-reply-user="${Number(replyCtx.user_id) || ''}">
       <span class="reply-line" style="background:${color}"></span>
-      <span class="reply-author" style="color:${color}">${this._escapeHtml(this._getNickname(replyCtx.user_id, replyCtx.username))}</span>
+      <span class="reply-author" style="color:${color}">${nameHtml}</span>
       <span class="reply-preview">${this._escapeHtml(previewText)}</span>
     </div>
   `;
@@ -1181,7 +1193,7 @@ _startEditMessage(msgEl, msgId) {
       // offers to delete the message rather than silently cancelling it.
       // Enter confirms the prompt via the shared confirm modal.
       cancel();
-      if (await this._showConfirmModal(t('confirm.delete_message'), '', { danger: true, confirmLabel: t('msg_toolbar.delete') })) {
+      if (await this._showConfirmModal(t('confirm.delete_message'), await this._retentionNotice('delete', !!msgEl.closest('#dm-pip-messages') || this._inDmChannel()), { danger: true, confirmLabel: t('msg_toolbar.delete') })) {
         const pip = msgEl.closest('#dm-pip-messages') ? this._activeDMPip : null;
         const attachments = this._getMessageAttachments?.(msgId);
         this.socket.emit('delete-message', pip
@@ -1191,6 +1203,17 @@ _startEditMessage(msgEl, msgId) {
       return;
     }
     if (newContent === rawText) return cancel();
+    const typed = textarea.value;
+    this._lastEditDraft = { at: Date.now(), reopen: () => {
+      if (!msgEl.isConnected || msgEl.classList.contains('editing')) return null;
+      this._startEditMessage(msgEl, msgId);
+      const box = msgEl.querySelector('textarea');
+      if (box) {
+        box.value = typed;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      return box;
+    } };
 
     // E2E: encrypt edited DM content. The PiP can edit a DM that isn't
     // the active channel, so resolve the partner against the container's
@@ -1217,7 +1240,7 @@ _startEditMessage(msgEl, msgId) {
     // in app-ui.js can't fire here because we stopPropagation above, so it's
     // re-handled locally; _activeEditTextarea (set above) routes the pick into
     // this textarea rather than the main composer.
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'e') {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && this._shortcutKey(e) === 'e') {
       e.preventDefault();
       this._activeEditTextarea = textarea;
       this._toggleEmojiPicker();
@@ -1236,7 +1259,7 @@ _startEditMessage(msgEl, msgId) {
         const active = mentionDd.querySelector('.mention-item.active');
         if (active) { e.preventDefault(); active.click(); return; }
       }
-      if (e.key === 'Escape') { this._hideMentionDropdown(); return; }
+      if (e.key === 'Escape') { this._dismissMention(); return; }
     }
     const emojiDd = document.getElementById('emoji-dropdown');
     if (emojiDd && emojiDd.style.display !== 'none') {

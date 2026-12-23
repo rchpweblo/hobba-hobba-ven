@@ -65,7 +65,7 @@ _listenChannelsAndMessages() {
     // Skip muted channels entirely; server has no knowledge of client-side
     // mute state, so bot/webhook messages can leave stale unread counts on
     // the server that would otherwise re-appear on every reconnect.
-    const _mutedChsAtSeed = new Set(JSON.parse(localStorage.getItem('haven_muted_channels') || '[]'));
+    const _mutedChsAtSeed = new Set(this._mutedChannelList(channels));
     for (const ch of channels) {
       if (_mutedChsAtSeed.has(ch.code)) {
         // Pre-populate with 0 so future channels-list snapshots won't re-seed.
@@ -97,31 +97,18 @@ _listenChannelsAndMessages() {
       window.history.replaceState({}, '', cleanUrl);
     }
 
-    // Channel / message deep link (?channel=CODE[&message=ID])
-    const linkChannel = urlParams.get('channel');
-    const linkMessage = urlParams.get('message');
-    if (linkChannel && !this._channelLinkHandled) {
+    // Channel / message deep link (?channel=CODE[&message=ID], or the apps'
+    // /#CODE/ID form when the app is opened with it directly)
+    const link = window.HavenMessageLinks
+      ? (HavenMessageLinks.fromSearch(window.location.search) || HavenMessageLinks.fromHash(window.location.hash))
+      : null;
+    if (link && !this._channelLinkHandled) {
       this._channelLinkHandled = true;
       sessionStorage.removeItem('haven_pending_channel');
       sessionStorage.removeItem('haven_pending_message');
-      const known = (channels || []).some(c => c.code === linkChannel);
-      const go = () => {
-        this.switchChannel(linkChannel);
-        if (linkMessage) {
-          const msgId = parseInt(linkMessage, 10);
-          if (!isNaN(msgId)) {
-            // Wait briefly for messages to load before jumping
-            setTimeout(() => this._jumpToMessage(msgId), 600);
-          }
-        }
-      };
-      if (known) {
-        go();
-      } else {
-        // Do not auto-join by deep link. Message/channel links are for members
-        // who already have channel access.
-        this._showToast?.(t('toasts.channel_link_unavailable'), 'error');
-      }
+      // Do not auto-join by deep link. Message/channel links are for members
+      // who already have channel access; _openMessageLink says so otherwise.
+      this._openMessageLink(link.channel, link.message);
       window.history.replaceState({}, '', window.location.pathname);
     }
 
@@ -129,15 +116,7 @@ _listenChannelsAndMessages() {
     if (this.currentChannel) {
       const curCh = this.channels.find(c => c.code === this.currentChannel);
       if (curCh) {
-        const msgInputArea = document.getElementById('message-input-area');
-        const _textOff = curCh.text_enabled === 0;
-        const _mediaOff = curCh.media_enabled === 0;
-        // Per-channel, same reasoning as the composer gate in app-channels.js (#5468)
-        const _isReadOnly = curCh.read_only === 1 && !this.user?.isAdmin && !curCh.canOverrideReadOnly;
-        if (msgInputArea) msgInputArea.style.display = (_isReadOnly || (_textOff && _mediaOff)) ? 'none' : '';
-        if (msgInputArea) msgInputArea.classList.toggle('media-only', _textOff && !_mediaOff);
-        this._updateReadOnlyNote(curCh);
-        this._applyReactionLock?.();
+        this._updateComposerVisibility?.(curCh);
       }
     }
 
@@ -291,7 +270,15 @@ _listenChannelsAndMessages() {
       this._appendMessages(data.messages);
       this._loadingFuture = false;
     } else if (data.around) {
-      // Jump-to-message: replace everything and scroll to target
+      // Jump-to-message: replace everything and scroll to target. A thread
+      // reply (or a reply in a forum topic) never shows in the channel: the
+      // server centres the window on its parent and names the reply in
+      // threadReply, and the thread is opened at it once the channel is drawn.
+      const asked = this._jumpAsked;
+      this._jumpAsked = null;
+      const tr = data.threadReply;
+      const ours = !!asked && (Number(data.around) === asked || Number(tr?.messageId) === asked);
+      if (ours) this._jumpTargetId = tr ? tr.parentId : asked;
       if (data.messages.length > 0) {
         this._oldestMsgId = data.messages[0].id;
         this._newestMsgId = data.messages[data.messages.length - 1].id;
@@ -304,6 +291,7 @@ _listenChannelsAndMessages() {
       this._historyAfter = null;
       // _jumpTargetId is already set by _jumpToMessage; _renderMessages reads it
       this._renderMessages(data.messages);
+      if (ours) this._afterJumpHistory(data);
     } else {
       // Initial load: replace everything
       this._noMoreFuture = true;
@@ -315,6 +303,8 @@ _listenChannelsAndMessages() {
         this._noMoreHistory = true;
       }
       this._renderMessages(data.messages, data.lastReadMessageId);
+      // A link opened into this channel jumps once its history is drawn.
+      this._runPendingLinkJump(data.channelCode);
     }
 
     // Re-append any pending E2E notice (survives message re-render after key change)
@@ -374,7 +364,8 @@ _listenChannelsAndMessages() {
 
     this._historyDebounce = 0; // timestamp of last history request
     msgContainer.addEventListener('scroll', () => {
-      if (this._suppressCoupleCheck) return;
+      // A calendar has no message history to page through.
+      if (this._suppressCoupleCheck || this._channelView) return;
       const now = Date.now();
       // A forum feed runs newest first, so its older topics load from the bottom.
       const forumFeed = !!this._isForumFeed?.();
@@ -458,7 +449,8 @@ _listenChannelsAndMessages() {
           this.socket.emit('get-messages', { code: this.currentChannel });
         } else {
           this._appendMessage(data.message, isOwnMessage);
-          this._newestMsgId = data.message.id;
+          // An ephemeral message has no stored id to page from.
+          if (Number.isInteger(data.message.id) && data.message.id > 0) this._newestMsgId = data.message.id;
         }
         if (isActivelyViewing) {
           this._markRead(data.message.id);
@@ -473,7 +465,7 @@ _listenChannelsAndMessages() {
           // count it as unread even though it's the "current" channel, so
           // the sidebar dot + taskbar badge actually fire.
           // Skip the unread bump for muted channels; muting should also silence badges.
-          const _hiddenMutedChs = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
+          const _hiddenMutedChs = this._mutedChannelList();
           if (!_hiddenMutedChs.includes(data.channelCode)) {
             this.unreadCounts[data.channelCode] = (this.unreadCounts[data.channelCode] || 0) + 1;
             this._updateBadge(data.channelCode);
@@ -481,7 +473,7 @@ _listenChannelsAndMessages() {
         }
       }
       if (data.message.user_id !== this.user.id) {
-        const _mutedChs = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
+        const _mutedChs = this._mutedChannelList();
         // Server mute and members muted for you are decided below, once it is
         // known whether this is a DM or mentions you (app-server-mute.js).
         const _isMuted = _mutedChs.includes(data.channelCode);
@@ -499,7 +491,7 @@ _listenChannelsAndMessages() {
           const _isMention = mentionRegex.test(data.message.content) || everyoneRegex.test(data.message.content) || this._mentionsMyRole?.(data.message.content);
           const _notifOpts = _isMention ? { isMention: true } : _isReplyToMe ? { isReply: true } : _isDm ? { isDm: true } : null;
           // A silent message (app-silent.js) never sounds or pops up.
-          const _quiet = !!data.message.silent || this._notifyBlockedByMutes({ senderId: data.message.user_id, isDm: !!_isDm, isMention: !!_isMention });
+          const _quiet = !!data.message.silent || this._notifyBlockedByMutes({ senderId: data.message.user_id, isDm: !!_isDm, isMention: !!_isMention, isReply: !!_isReplyToMe, channelCode: data.channelCode });
           if (_quiet) {
             // Silent message, or a muted server or member: no sound and no pop-up.
           } else if (_isMention) {
@@ -523,7 +515,7 @@ _listenChannelsAndMessages() {
         this.notifications.speak(`${this._getNickname(data.message.user_id, data.message.username)} says: ${data.message.content}`);
       }
     } else {
-      const _mutedChs2 = JSON.parse(localStorage.getItem('haven_muted_channels') || '[]');
+      const _mutedChs2 = this._mutedChannelList();
       // Muting the server quiets notifications, not the unread counts in your
       // own sidebar; that is decided below (app-server-mute.js).
       const _isMuted2 = _mutedChs2.includes(data.channelCode);
@@ -568,7 +560,7 @@ _listenChannelsAndMessages() {
         const _isDm2 = _notifCh2 && _notifCh2.is_dm;
         const _isMention2 = mentionRegex.test(data.message.content) || everyoneRegex2.test(data.message.content) || this._mentionsMyRole?.(data.message.content);
         const _notifOpts2 = _isMention2 ? { isMention: true } : _isReplyToMe2 ? { isReply: true } : _isDm2 ? { isDm: true } : null;
-        const _quiet2 = !!data.message.silent || this._notifyBlockedByMutes({ senderId: data.message.user_id, isDm: !!_isDm2, isMention: !!_isMention2 });
+        const _quiet2 = !!data.message.silent || this._notifyBlockedByMutes({ senderId: data.message.user_id, isDm: !!_isDm2, isMention: !!_isMention2, isReply: !!_isReplyToMe2, channelCode: data.channelCode });
         if (_quiet2) {
           // Silent message, or a muted server or member: no sound and no pop-up.
         } else if (_isMention2) {
@@ -590,11 +582,13 @@ _listenChannelsAndMessages() {
     const msgChannel = this.channels.find(c => c.code === data.channelCode);
     if (msgChannel && data.message.id > (msgChannel.latestMessageId || 0)) {
       msgChannel.latestMessageId = data.message.id;
-      // Re-sort sidebar if this channel's parent uses dynamic sort
+      // Re-sort sidebar if this channel's parent uses dynamic sort, or it
+      // is a DM and your DMs show the latest message first (app-dm-sort.js)
       const parent = msgChannel.parent_channel_id
         ? this.channels.find(c => c.id === msgChannel.parent_channel_id)
         : null;
-      if ((parent && parent.sort_alphabetical === 4) ||
+      if ((msgChannel.is_dm && this._dmSortMode() === 'recent') ||
+          (parent && parent.sort_alphabetical === 4) ||
           (!msgChannel.parent_channel_id && (localStorage.getItem('haven_server_sort_mode') === 'dynamic' ||
             (!localStorage.getItem('haven_server_sort_mode') && this.serverSettings?.channel_sort_mode === 'dynamic')))) {
         this._renderChannels();
@@ -608,7 +602,7 @@ _listenPresenceAndVoice() {
   // put them back so everything reading a member sees the full shape.
   const fillMember = (u) => ({
     highScore: 0, statusText: '', avatar: null, avatarShape: 'circle', border: null,
-    borderTransform: null, animateProfile: 'trigger', isGuest: false, role: null, activity: null, birthday: null,
+    borderTransform: null, animateProfile: 'trigger', isGuest: false, bot: false, role: null, activity: null, birthday: null,
     ...u,
   });
 
@@ -836,7 +830,18 @@ _listenPresenceAndVoice() {
   // viewing the channel. It's also saved server-side, so it renders in history
   // on reload (unlike the old ephemeral welcome, which was never saved).
   this.socket.on('welcome-message', (data) => {
-    if (!data || !data.message || data.channelCode !== this.currentChannel) return;
+    if (!data || !data.message) return;
+    // In a channel that is not open it counts as unread, the same as it does
+    // after a reload, when the server counts it (#5930).
+    if (data.channelCode !== this.currentChannel) {
+      const muted = this._mutedChannelList().includes(data.channelCode);
+      if (data.message.user_id === this.user.id || muted || !this.channels.some(c => c.code === data.channelCode)) return;
+      this.unreadCounts[data.channelCode] = (this.unreadCounts[data.channelCode] || 0) + 1;
+      this._updateBadge(data.channelCode);
+      this._updateTabTitle?.();
+      this._updateDesktopBadge?.();
+      return;
+    }
     // Only append live when the newest messages are actually in view; if the
     // user is scrolled up in trimmed history it will load in order on scroll.
     // The message is persisted either way, so nothing is lost.
@@ -844,6 +849,14 @@ _listenPresenceAndVoice() {
       this._appendMessage(data.message);
       if (Number.isInteger(data.message.id) && data.message.id > 0) this._newestMsgId = data.message.id;
     }
+  });
+
+  // The picture a new member picked on the sign up form, which reaches their
+  // welcome message just after it was posted (src/routes/profile.js).
+  this.socket.on('welcome-avatar', (data) => {
+    if (!data || data.channelCode !== this.currentChannel || !Number.isInteger(data.messageId)) return;
+    const el = document.querySelector(`#messages .welcome-message[data-msg-id="${data.messageId}"]`);
+    if (el && !el.querySelector('.welcome-avatar')) this._addWelcomeAvatar(el, data.avatar);
   });
 
   this.socket.on('channel-deleted', (data) => {
@@ -892,7 +905,20 @@ _listenPresenceAndVoice() {
     // this is the only chance to put the row back where it was.
     this._revertPendingChannelToggle();
     this._restoreRefusedDraft(msg);
+    /^You are in a timeout/.test(msg) && (this._forumRestoreDraft?.(), this._showTimeoutNotice(msg));
+    this._noticeRefusal?.(msg);
     this._showToast(msg, 'error');
+  });
+
+  // Auto-mod refused what was just sent (a link or word the server does not
+  // allow): the text, or the forum post, comes back to fix and send again.
+  // The notice itself follows as an error-msg.
+  this.socket.on('automod-refused', (data) => {
+    const surface = data && data.surface;
+    if (surface === 'edit') return void this._reopenRefusedEdit?.();
+    if (surface !== 'message' && surface !== 'dm') return;
+    this._restoreRefusedDraft(null, true);
+    this._forumRestoreDraft?.();
   });
 
   // New accounts wait before posting (#5742). The server says how long is
@@ -905,6 +931,7 @@ _listenPresenceAndVoice() {
       : t('automod.new_account_wait_minutes', { n });
     this._restoreRefusedDraft(null, true);
     this._forumRestoreDraft?.();
+    this._noticeRefusal?.(msg);
     this._showToast(msg, 'error');
   });
 

@@ -231,14 +231,19 @@ async _openThreadMentionFrom(code) {
   this._openMostRecentThreadMention();
 },
 
-// After a thread loads: bring the reply that mentioned you into view.
+// After a thread loads: bring the reply that mentioned you, or the reply a
+// link pointed at, into view.
 _threadJumpToMention() {
   const id = this._threadJumpTarget;
   this._threadJumpTarget = null;
   if (!id) return;
   const el = document.querySelector(`#thread-messages [data-msg-id="${Number(id)}"]`);
   if (!el) return;
-  el.scrollIntoView({ block: 'center' });
+  // Pictures and link cards above it still settle after the first pass.
+  const bring = () => el.scrollIntoView({ block: 'center' });
+  bring();
+  requestAnimationFrame(bring);
+  setTimeout(bring, 300);
   el.classList.add('highlight-flash');
   setTimeout(() => el.classList.remove('highlight-flash'), 2000);
 },
@@ -373,7 +378,7 @@ _closeThread() {
 _sendThreadMessage() {
   const input = document.getElementById('thread-input');
   if (!input) return;
-  const content = input.value.trim();
+  const content = this._autoEmoteWords(input.value.trim());
   const parentId = this._activeThreadParent;
   if (!parentId) return;
   if (this._channelBlocksPosting?.()) return this._showToast?.(t('thread_runtime.read_only_no_replies'), 'error');
@@ -436,6 +441,8 @@ _appendThreadMessage(msg, opts = {}) {
   } else {
     avatarHtml = `<div class="thread-msg-avatar thread-msg-avatar-initial${shape}" style="background:${color}">${initial}</div>`;
   }
+  // The author's picture border, as in the channel (gitty).
+  avatarHtml = this._avatarWithBorder?.(avatarHtml, msg) || avatarHtml;
 
   const reactionsHtml = this._renderReactions(msg.id, msg.reactions || []);
   // Some clients send every thread reply as a reply to the thread's own
@@ -489,7 +496,10 @@ _appendThreadMessage(msg, opts = {}) {
   const threadTagsHtml = this._renderAttachmentTags ? this._renderAttachmentTags(msg.attachmentTags) : '';
   const el = document.createElement('div');
   el.className = 'thread-message' + (threadCompact ? ' thread-compact' : '');
-  el.dataset.msgId = msg.id;
+  // An ephemeral reply's id is negative and kept off data-msg-id, as in the
+  // channel, so read marks and message actions never use it.
+  if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
+  if (msg.ephemeral && msg.id < 0) el.dataset.ephemeralId = msg.id;
   el.dataset.rawContent = msg.content;
   el.dataset.userId = msg.user_id;
   el.dataset.time = msg.created_at;
@@ -500,10 +510,14 @@ _appendThreadMessage(msg, opts = {}) {
   el.dataset.username = msg.username || '';
   if (msg.avatar) el.dataset.avatar = msg.avatar;
   if (msg.avatar_shape) el.dataset.avatarShape = msg.avatar_shape;
+  if (msg.border) el.dataset.border = msg.border;
+  if (msg.borderTransform) el.dataset.borderTransform = JSON.stringify(msg.borderTransform);
+  if (msg.animateProfile) el.dataset.animateProfile = msg.animateProfile;
   if (msg.persona_id) el.dataset.personaId = String(msg.persona_id);
   this._stampGroupSource(el, msg);
   if (msg.silent) el.dataset.silent = '1';
   const silentHtml = this._silentTagHtml?.(msg) || '';
+  const ephemeralTag = msg.ephemeral ? this._ephemeralTagHtml() : '';
   if (threadCompact) {
     const shortTime = this._fmtTime(msg.created_at);
     el.innerHTML = `
@@ -514,7 +528,7 @@ _appendThreadMessage(msg, opts = {}) {
             <div class="msg-toolbar-group">${threadCoreToolbarBtns}</div>
             ${threadOverflowHtml}
           </div>
-          <div class="thread-msg-content">${this._formatContent(msg.content)}${silentHtml}</div>
+          <div class="thread-msg-content">${ephemeralTag}${this._formatContent(msg.content)}${silentHtml}</div>${this._botPartsHtml(msg)}
           ${reactionsHtml}${threadTagsHtml}
         </div>
       </div>
@@ -525,7 +539,7 @@ _appendThreadMessage(msg, opts = {}) {
         ${avatarHtml}
         <div class="thread-msg-body">
           <div class="thread-msg-header">
-            <span class="thread-msg-author" style="color:${authorColor}">${this._roleNameHtml(authorRole, displayName)}</span>
+            <span class="thread-msg-author" style="color:${authorColor}">${this._roleNameHtml(authorRole, displayName)}</span>${msg.bot ? '<span class="bot-badge">BOT</span>' : ''}
             <span class="thread-msg-time"${this._timeAttr(msg.created_at)}>${this._formatTime(msg.created_at)}</span>
             <span class="thread-msg-header-spacer"></span>
             <div class="thread-msg-toolbar">
@@ -534,7 +548,7 @@ _appendThreadMessage(msg, opts = {}) {
             </div>
           </div>
           ${replyHtml}
-          <div class="thread-msg-content">${this._formatContent(msg.content)}${silentHtml}</div>
+          <div class="thread-msg-content">${ephemeralTag}${this._formatContent(msg.content)}${silentHtml}</div>${this._botPartsHtml(msg)}
           ${reactionsHtml}${threadTagsHtml}
         </div>
       </div>
@@ -610,9 +624,14 @@ _promoteThreadCompactToFull(compactEl) {
   const onlineUser = this._memberById(userId);
   const avatar = compactEl.dataset.avatar || (onlineUser && onlineUser.avatar) || null;
   const shape = this._threadAvatarShape(compactEl.dataset.avatarShape || (onlineUser && onlineUser.avatarShape));
-  const avatarHtml = avatar
+  const bareAvatar = avatar
     ? `<img class="thread-msg-avatar${shape}" ${this._imgSrcAttr(avatar)} alt="${initial}">`
     : `<div class="thread-msg-avatar thread-msg-avatar-initial${shape}" style="background:${color}">${initial}</div>`;
+  const border = compactEl.dataset.border || (onlineUser && onlineUser.border) || null;
+  let borderTransform = (onlineUser && onlineUser.borderTransform) || null;
+  try { if (compactEl.dataset.borderTransform) borderTransform = JSON.parse(compactEl.dataset.borderTransform); } catch { /* malformed border data: keep the member list value */ }
+  const animateProfile = compactEl.dataset.animateProfile || (onlineUser && onlineUser.animateProfile) || 'trigger';
+  const avatarHtml = this._avatarWithBorder?.(bareAvatar, { border, borderTransform, animateProfile }) || bareAvatar;
 
   compactEl.classList.remove('thread-compact');
   compactEl.innerHTML = `

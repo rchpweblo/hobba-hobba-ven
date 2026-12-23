@@ -30,6 +30,39 @@ _bindThreadAndDmPanels() {
     this._closeDMPiP?.();
     this.switchChannel(code);
   });
+  // Escape closes the DM window. A reaction picker or a reply in progress
+  // takes the first press. A message half typed keeps the window open, so a
+  // stray key does not hide the draft, and anything in front (a menu,
+  // picker, lightbox or modal) gets the key instead. With a thread open
+  // beside it, the key goes to the thread when the cursor is in the thread.
+  // Capture phase, and bound before the other Escape rules in app-ui.js, so
+  // one press never closes this window and the thread behind it.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const panel = document.getElementById('dm-pip-panel');
+    if (!panel || !panel.getClientRects().length) return;
+    if (document.querySelector('.edit-textarea')) return;
+    const thread = document.getElementById('thread-panel');
+    if (thread && thread.getClientRects().length && thread.contains(document.activeElement)) return;
+    const inFront = [...document.querySelectorAll(
+      '.modal-overlay, #quick-switcher-overlay, #theme-popup, #search-container, ' +
+      '#search-panel, #image-lightbox, .image-lightbox, #emoji-picker, ' +
+      '#gif-picker, .channel-ctx-menu, #emoji-dropdown, #slash-dropdown, ' +
+      '#mention-dropdown, #channel-dropdown, #persona-dropdown, #ferry-dropdown, #gif-slash-picker'
+    )].some(el => el.getClientRects().length > 0);
+    if (inFront) return;
+    const draft = document.getElementById('dm-pip-input');
+    if (document.querySelector('.reaction-picker, .reaction-full-picker, .quick-emoji-editor')) {
+      this._closeReactionPickers?.();
+    } else if (this._dmPipReplyingTo) {
+      this._clearDMPiPReply();
+    } else if (draft && draft.value.trim()) {
+      return;
+    } else {
+      this._closeDMPiP();
+    }
+    e.stopImmediatePropagation();
+  }, true);
   const dmPipSend = document.getElementById('dm-pip-send');
   if (dmPipSend) dmPipSend.addEventListener('click', () => this._sendDMPiPMessage?.());
   const dmPipInput = document.getElementById('dm-pip-input');
@@ -576,27 +609,12 @@ _refreshDMPipHeader(ch, partnerName) {
     // are cut with clip-path, which would cut the status dot off too.
     avatarWrap.className = 'dm-pip-avatar-wrap';
     avatarWrap.style.backgroundColor = '';
-    // Determine status: 'online' / 'away' / 'dnd' / 'invisible' / 'offline'
-    // (matches the sidebar `.user-status-dot` modifier classes: empty
-    // class = online green; 'away'/'dnd'/'invisible' for explicit states;
-    // offline users are treated as 'away' visually like the sidebar does
-    // so a self-DM (always us) doesn't render a meaningless gray dot.)
-    let statusClass = '';
-    if (ch.is_self_dm) {
-      statusClass = '';
-    } else if (onlinePartner) {
-      const s = onlinePartner.status;
-      statusClass = s === 'dnd' ? 'dnd'
-        : s === 'away' ? 'away'
-        : s === 'invisible' ? 'invisible'
-        : (onlinePartner.online === false ? 'offline' : '');
-    } else {
-      statusClass = 'offline'; // partner not in online list
-    }
-    const statusLabel = statusClass === 'dnd' ? t('app.profile.dnd')
-      : (statusClass === 'away' || statusClass === 'offline') ? t('dm_runtime.offline_away')
-      : statusClass === 'invisible' ? t('app.profile.invisible')
-      : t('app.profile.online');
+    // The same dot as the sidebar and the profile card (_statusDotClass):
+    // offline first, then Do Not Disturb, Away or Invisible, else online.
+    // A partner missing from the list is offline; a self-DM is always us.
+    const shown = ch.is_self_dm ? { online: true } : (onlinePartner || { online: false });
+    const statusClass = this._statusDotClass(shown);
+    const statusLabel = this._statusLabel(shown);
     // A group has no single partner whose status the dot could show.
     const statusDot = ch.is_group ? '' : `<span class="dm-pip-status-dot${statusClass ? ' ' + statusClass : ''}" title="${this._escapeHtml(statusLabel)}"></span>`;
     if (avatarUrl) {
@@ -961,6 +979,7 @@ _sendDMPiPMessage() {
       }
     }
 
+    content = this._autoEmoteWords(content);
     const payload = { code, content };
     if (replyTo) payload.replyTo = replyTo;
     const quoteOf = this._takePendingQuote('_dmPipPendingQuote', code, typed);

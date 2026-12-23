@@ -214,6 +214,7 @@ async _sendMessage() {
     }
   }
 
+  content = this._autoEmoteWords(content);
   const payload = { code: this.currentChannel, content };
   // Discord display names are not unique, so a "=>@Name" DM has to carry the
   // resolved Discord user id rather than leaving the server to guess.
@@ -420,6 +421,11 @@ _quoteJumpId(target) {
 },
 
 _jumpToMessage(msgId, bzLocated = false) {
+  // A forum lists its topics as cards: going to a topic opens it.
+  if (this._forumActive && this._forumTopics?.has(Number(msgId))) {
+    this._openThread(Number(msgId));
+    return;
+  }
   const existing = document.querySelector(`#messages [data-msg-id="${msgId}"]`);
   if (existing) {
     this._coupledToBottom = false;
@@ -431,9 +437,61 @@ _jumpToMessage(msgId, bzLocated = false) {
   // Bizarre Bazaar fork: a reply in a thread opens in its thread
   // (app-bazaar-thread-menu.js), which comes back here if it is not one.
   if (!bzLocated && this._bazaarJumpToReply) return this._bazaarJumpToReply(msgId);
-  // Message not in DOM: fetch messages around it
+  // Message not in DOM: fetch messages around it. _jumpAsked remembers which
+  // jump the reply answers: a re-render of the current page (members
+  // arriving, say) can use up _jumpTargetId before the window comes back.
   this._jumpTargetId = msgId;
+  this._jumpAsked = Number(msgId);
   this.socket.emit('get-messages', { code: this.currentChannel, around: msgId });
+},
+
+// Open a link to a channel or a message on this server (deep link, or a
+// click on one in chat). A message in another channel waits for that
+// channel's history before jumping, so the jump is not overwritten by it.
+_openMessageLink(code, msgId = 0) {
+  const ch = (this.channels || []).find(c => c.code === code || (c.code || '').toLowerCase() === String(code).toLowerCase());
+  if (!ch) {
+    this._showToast?.(t('toasts.channel_link_unavailable'), 'error');
+    return false;
+  }
+  msgId = parseInt(msgId, 10) || 0;
+  if (ch.code !== this.currentChannel) {
+    this._pendingLinkJump = msgId ? { code: ch.code, msgId } : null;
+    this.switchChannel(ch.code);
+  } else if (msgId) {
+    this._jumpToMessage(msgId);
+  }
+  return true;
+},
+
+_runPendingLinkJump(code) {
+  const pending = this._pendingLinkJump;
+  if (!pending || pending.code !== code) return;
+  this._pendingLinkJump = null;
+  this._jumpToMessage(pending.msgId);
+},
+
+// After a jump's history window is drawn: open the thread or forum topic the
+// message lives in, at the reply when it is one (message-links.js jumpPlan).
+_afterJumpHistory(data) {
+  const forum = !!this._forumActive;
+  // A forum view does not read _jumpTargetId, so it must not linger for the
+  // next channel to pick up.
+  if (forum) this._jumpTargetId = null;
+  if (!window.HavenMessageLinks) return;
+  const tr = data.threadReply || null;
+  const plan = HavenMessageLinks.jumpPlan({
+    forum,
+    around: Number(data.around) || 0,
+    threadParent: tr ? Number(tr.parentId) || 0 : 0,
+    threadReply: tr ? Number(tr.messageId) || 0 : 0,
+  });
+  if (!plan.thread) return;
+  // A forum topic that did not come back (deleted, or hidden by a filter)
+  // has nothing to open.
+  if (forum && !this._forumTopics?.has(plan.thread)) return;
+  this._threadJumpTarget = plan.reply || null;
+  this._openThread(plan.thread);
 },
 
 // Opening a channel draws its history before the member list with everyone's
@@ -459,9 +517,9 @@ _restyleMessageAuthors() {
     const title = all.length > 1 ? all.map(r => r.name).join('\n') : u.role.name;
     const badge = document.createElement('span');
     badge.className = 'user-role-badge msg-role-badge';
-    badge.style.color = this._safeColor(u.role.color, 'var(--text-muted)');
+    badge.style.color = this._safeColor(this._roleOwn(u.role).color, 'var(--text-muted)');
     badge.title = title;
-    badge.innerHTML = this._roleNameHtml(u.role, u.role.name)
+    badge.innerHTML = this._roleNameHtml(this._roleOwn(u.role), u.role.name)
       + (all.length > 1 ? ` <span class="msg-role-extra-count">+${all.length - 1}</span>` : '');
     const time = header.querySelector('.message-time');
     header.insertBefore(badge, time || null);
@@ -491,6 +549,13 @@ _renderMessages(messages, lastReadMessageId) {
   container.style.removeProperty('--forum-tile');
   delete container.dataset.forumTile;
   this._forumActive = false;
+  container.classList.remove('calendar-view');
+  this._channelView = null;
+  // A calendar channel shows its month of events instead of messages.
+  if (this._isCalendarChannel?.(this.currentChannel)) {
+    this._renderCalendar();
+    return;
+  }
   if (this._isForumChannel && this._isForumChannel(this.currentChannel)) {
     this._renderForum(messages);
     return;
@@ -907,6 +972,7 @@ _forumFeedTopSlot(container, el) {
 
 _appendMessage(message, forceScroll = false) {
   const container = document.getElementById('messages');
+  if (this._channelView) return;
   if (this._forumActive && this._forumInsertTopic) { this._forumInsertTopic(message); return; }
   const lastMsg = container.lastElementChild;
 
@@ -1002,17 +1068,39 @@ _renderAttachmentTags(tags) {
   return `<div class="message-tags">${icon}<span class="message-tags-label">${t('tags.attachment_tags')}</span>${chips}</div>`;
 },
 
+// The picture on a welcome message, in the member's avatar shape, holding
+// still in Lite mode like every other avatar.
+_addWelcomeAvatar(el, url, msg = {}) {
+  const shape = ['circle', 'rounded', 'squircle', 'hex', 'diamond'].includes(msg.avatar_shape) ? msg.avatar_shape : 'circle';
+  el.insertAdjacentHTML('afterbegin', `<img class="welcome-avatar avatar-${shape}"${this._animAttr(msg.animateProfile)} ${this._imgSrcAttr(url)} alt="">`);
+  this._freezePfpImg(el.querySelector('.welcome-avatar'));
+},
+
 _createMessageEl(msg, prevMsg) {
-  // Persisted welcome message (new-member greeting). Rendered as a simple,
-  // non-interactive system line reusing the .welcome-message styling: no
-  // avatar, toolbar, reactions, or grouping. Covers history load and live
-  // append alike. Uses textContent so the name/template can't inject HTML.
+  // Persisted welcome message (new-member greeting). Rendered as a simple
+  // system line reusing the .welcome-message styling: no toolbar, reactions,
+  // or grouping. Covers history load and live append alike. Built from text
+  // nodes so the name/template can't inject HTML. The greeted name opens the
+  // member's profile card while the account exists, and the picture they
+  // picked at sign up sits above it when the admin attaches pictures.
   if (msg && msg.type === 'welcome') {
     const el = document.createElement('div');
     el.className = 'welcome-message';
     el.dataset.type = 'welcome';
     if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
-    el.textContent = msg.content;
+    const name = msg.user_id && msg.welcomeName ? String(msg.welcomeName) : '';
+    const parts = name
+      ? String(msg.content).split(new RegExp(`(?<!\\w)(${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?!\\w)`))
+      : [String(msg.content)];
+    parts.forEach((part, i) => {
+      if (i % 2 === 0) { if (part) el.append(part); return; }
+      const link = document.createElement('span');
+      link.className = 'mention';
+      link.dataset.mentionUser = msg.user_id;
+      link.textContent = part;
+      el.append(link);
+    });
+    if (msg.persona_avatar) this._addWelcomeAvatar(el, msg.persona_avatar, msg);
     return el;
   }
   // A group DM's "invited" / "joined" / "left" line, drawn from ids.
@@ -1022,6 +1110,15 @@ _createMessageEl(msg, prevMsg) {
     el.dataset.type = 'notice';
     if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
     el.textContent = this._groupNoticeText?.(msg.content) || '';
+    return el;
+  }
+  if (msg && msg.type === 'missed_call') {
+    const el = document.createElement('div');
+    el.className = 'system-message missed-call-notice';
+    el.dataset.type = 'missed_call';
+    if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
+    const mine = msg.user_id === this.user?.id;
+    el.textContent = `${mine ? t('calls.missed_own') : t('calls.missed', { name: this._getNickname(msg.user_id, msg.real_username || msg.username) })} · ${this._formatTime(msg.created_at)}`;
     return el;
   }
   const isImage = this._isImageUrl(msg.content);
@@ -1048,6 +1145,7 @@ _createMessageEl(msg, prevMsg) {
 
   // The role menu first: it decides which reactions and lines it stands in for.
   const roleMenuHtml = msg.roleMenu ? this._renderRoleMenu(msg.id, msg.roleMenu) : '';
+  const botPartsHtml = this._botPartsHtml(msg);
   const reactionsHtml = this._renderReactions(msg.id, msg.reactions || []);
   const tagsHtml = this._renderAttachmentTags(msg.attachmentTags);
   const pollHtml = msg.poll ? this._renderPollWidget(msg.id, msg.poll) : '';
@@ -1059,7 +1157,7 @@ _createMessageEl(msg, prevMsg) {
     + this._silentTagHtml(msg);
   const pinnedTag = msg.pinned ? `<span class="pinned-tag" title="${t('app.messages.pinned')}">📌</span>` : '';
   const archivedTag = msg.is_archived ? `<span class="archived-tag" title="${t('app.messages.protected')}">🛡️</span>` : '';
-  const ephemeralTag = msg.ephemeral ? `<span class="ephemeral-tag" title="${t('app.messages.only_visible_to_you')}">${t('app.messages.only_visible_to_you')}</span>` : '';
+  const ephemeralTag = msg.ephemeral ? this._ephemeralTagHtml() : '';
   const e2eTag = msg._e2e ? `<span class="e2e-tag" title="${t('app.messages.e2e_encrypted')}">🔒</span>` : '';
   const needsStatusSlot = !!e2eTag || !!(msg.burn_seconds && msg.burn_seconds > 0);
   const statusSlotHtml = needsStatusSlot ? `<span class="message-inline-status">${e2eTag}</span>` : '';
@@ -1177,6 +1275,7 @@ _createMessageEl(msg, prevMsg) {
     el.dataset.time = msg.created_at;
     el.dataset.timeShort = this._fmtTime(msg.created_at);
     if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
+    if (msg.ephemeral && msg.id < 0) el.dataset.ephemeralId = msg.id;
     el.dataset.rawContent = msg.content;
     if (Number.isInteger(msg.quoteOf)) el.dataset.quoteOf = msg.quoteOf;
     if (msg.persona_id) el.dataset.personaId = String(msg.persona_id);
@@ -1206,7 +1305,7 @@ _createMessageEl(msg, prevMsg) {
       <span class="compact-time">${this._fmtTime(msg.created_at)}</span>
       <div class="message-body">
         <div class="message-content">${pinnedTag}${archivedTag}${ephemeralTag}${this._formatContent(this._roleMenuText(msg.id, msg.content), { e2e: !!msg._e2e })}${editedHtml}${statusSlotHtml}</div>
-        ${pollHtml}${roleMenuHtml}${destructHtml}
+        ${pollHtml}${roleMenuHtml}${botPartsHtml}${destructHtml}
         ${reactionsHtml}
         ${tagsHtml}
         ${threadHtml}
@@ -1252,7 +1351,7 @@ _createMessageEl(msg, prevMsg) {
     ? _allRoles.map(r => r.name).join('\n')
     : (onlineUser && onlineUser.role ? onlineUser.role.name : '');
   const msgRoleBadge = onlineUser && onlineUser.role
-    ? `<span class="user-role-badge msg-role-badge" style="color:${this._safeColor(onlineUser.role.color, 'var(--text-muted)')}" title="${this._escapeHtml(_roleTitle)}">${this._roleNameHtml(onlineUser.role, onlineUser.role.name)}${_allRoles.length > 1 ? ` <span class="msg-role-extra-count">+${_allRoles.length - 1}</span>` : ''}</span>`
+    ? `<span class="user-role-badge msg-role-badge" style="color:${this._safeColor(this._roleOwn(onlineUser.role).color, 'var(--text-muted)')}" title="${this._escapeHtml(_roleTitle)}">${this._roleNameHtml(this._roleOwn(onlineUser.role), onlineUser.role.name)}${_allRoles.length > 1 ? ` <span class="msg-role-extra-count">+${_allRoles.length - 1}</span>` : ''}</span>`
     : '';
 
   // Role icon in chat
@@ -1277,7 +1376,7 @@ _createMessageEl(msg, prevMsg) {
 
   const botBadge = msg.imported_from === 'discord'
     ? '<span class="discord-badge">DISCORD</span>'
-    : msg.is_webhook ? '<span class="bot-badge">BOT</span>' : '';
+    : msg.is_webhook || msg.bot ? '<span class="bot-badge">BOT</span>' : '';
 
   // Persona badge (#86, #5349), shown when message was sent via a user persona
   const personaBadge = msg.persona_id
@@ -1314,6 +1413,7 @@ _createMessageEl(msg, prevMsg) {
   el.dataset.time = msg.created_at;
   el.dataset.timeShort = this._fmtTime(msg.created_at);
   if (Number.isInteger(msg.id) && msg.id > 0) el.dataset.msgId = msg.id;
+  if (msg.ephemeral && msg.id < 0) el.dataset.ephemeralId = msg.id;
   el.dataset.rawContent = msg.content;
   if (Number.isInteger(msg.quoteOf)) el.dataset.quoteOf = msg.quoteOf;
   if (msg.persona_id) el.dataset.personaId = String(msg.persona_id);
@@ -1355,7 +1455,7 @@ _createMessageEl(msg, prevMsg) {
           <span class="message-header-spacer"></span>
         </div>
         <div class="message-content">${this._formatContent(this._roleMenuText(msg.id, msg.content), { e2e: !!msg._e2e })}${editedHtml}</div>
-        ${pollHtml}${roleMenuHtml}${destructHtml}
+        ${pollHtml}${roleMenuHtml}${botPartsHtml}${destructHtml}
         ${reactionsHtml}
         ${tagsHtml}
         ${threadHtml}
@@ -1429,7 +1529,7 @@ _promoteCompactToFull(compactEl) {
     ? _allRoles2.map(r => r.name).join('\n')
     : (onlineUser && onlineUser.role ? onlineUser.role.name : '');
   const msgRoleBadge = onlineUser && onlineUser.role
-    ? `<span class="user-role-badge msg-role-badge" style="color:${this._safeColor(onlineUser.role.color, 'var(--text-muted)')}" title="${this._escapeHtml(_roleTitle2)}">${this._roleNameHtml(onlineUser.role, onlineUser.role.name)}${_allRoles2.length > 1 ? ` <span class="msg-role-extra-count">+${_allRoles2.length - 1}</span>` : ''}</span>`
+    ? `<span class="user-role-badge msg-role-badge" style="color:${this._safeColor(this._roleOwn(onlineUser.role).color, 'var(--text-muted)')}" title="${this._escapeHtml(_roleTitle2)}">${this._roleNameHtml(this._roleOwn(onlineUser.role), onlineUser.role.name)}${_allRoles2.length > 1 ? ` <span class="msg-role-extra-count">+${_allRoles2.length - 1}</span>` : ''}</span>`
     : '';
 
   // Role icon in chat (compact-to-full)

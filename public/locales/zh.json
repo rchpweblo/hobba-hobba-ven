@@ -591,6 +591,14 @@
     "pinned_by": "由 {{user}} 置顶"
   },
   "voice": {
+    "link_down": "无法连接到 {{name}}。你们之间的语音和屏幕共享可能无法使用。",
+    "link_details": "详情",
+    "link_local": "你的应用无法与对方建立直接连接。",
+    "link_remote": "{{name}} 报告无法连接到你。",
+    "link_state": "连接：{{connection}}，ICE：{{ice}}，信令：{{signaling}}",
+    "link_routes": "找到的网络路径。你的：{{mine}}。对方的：{{theirs}}。",
+    "link_hint_no_turn": "此服务器未设置中继 (TURN) 服务器。请让服务器管理员在 设置 → 语音与连接 中添加。",
+    "link_hint_turn": "已设置中继 (TURN) 服务器，但连接仍然失败。请让服务器管理员在 设置 → 语音与连接 中进行测试。任一端的严格防火墙或 VPN 也可能阻止连接。",
     "requesting_stream": "正在请求推流…",
     "join": "🎤 加入语音",
     "join_ctx": "加入语音",
@@ -1824,8 +1832,6 @@
     },
     "embed_display": {
       "title": "链接预览",
-      "off": "关闭",
-      "off_hint": "关闭：隐藏所有链接预览",
       "small": "小",
       "small_hint": "小：带小媒体的紧凑卡片",
       "medium": "中",
@@ -4352,6 +4358,7 @@
     "all_emojis_title": "全部表情",
     "customize_quick_title": "自定义快捷回应",
     "customize_quick_hint": "点击一个槽位，然后选择表情进行替换。",
+    "customize_quick_reset": "恢复为自动",
     "skin_tone": "肤色",
     "skin_tones": {
       "default": "默认",

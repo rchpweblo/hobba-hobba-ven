@@ -6,7 +6,8 @@
 // copied from Discord hold up to 48,000 replies, so a list that grows with
 // the data (every reply of a topic, every message of a channel) must be bound
 // as one JSON array instead (src/bazaarSqlList.js). Every "IN (${...})" list
-// left in the server was checked on 2026-11-18 and is bounded: a page of
+// left in the server was checked on 2026-11-18 (and those of 4.32.1 on
+// 2026-12-22) and is bounded: a page of
 // history (100 at most), a client selection capped at 500 or less, the
 // newest 1,000 replies of a topic, the users, roles or channels of the server,
 // a fixed set of setting keys, or the people in one voice room. A few are subqueries with no parameters.
@@ -26,10 +27,18 @@ const LIST = /IN \(\$\{/g;
 const ALLOWED = {
   'src/bazaarEvents.js': 1,
   'src/bazaarRoleExclude.js': 1,
+  'src/botAccounts.js': 1,
+  'src/db/channelSettings.js': 1,
+  'src/db/messageManagement.js': 1,
+  'src/db/messageThreads.js': 2,
   'src/db/postgres/register.js': 1,
-  'src/db/readPositions.js': 1,
+  'src/db/readPositions.js': 2,
+  'src/db/userProfiles.js': 1,
+  'src/deletedAttachments.js': 1, // a subquery
   'src/forumBlog.js': 1,
   'src/forumUnread.js': 1,
+  'src/messageLog.js': 2, // one list used twice, in chunks
+  'src/messageLogStore.js': 4,
   'src/messageQuotes.js': 1,
   'src/moveMessages.js': 10,
   'src/moveOutOfThread.js': 2,
@@ -37,20 +46,22 @@ const ALLOWED = {
   'src/permissionThresholds.js': 1,
   'src/protectedMessages.js': 4,
   'src/pushMutes.js': 2,
+  'src/roleDefaults.js': 1,
   'src/routes/maintenance.js': 5,
-  'src/socketHandlers/admin.js': 2,
+  'src/socketHandlers/admin.js': 1,
   'src/socketHandlers/asyncPermissions.js': 3,
   'src/socketHandlers/bazaarRoleExclude.js': 1,
-  'src/socketHandlers/channelList.js': 7,
-  'src/socketHandlers/channels.js': 3,
+  'src/socketHandlers/channelList.js': 5,
+  'src/socketHandlers/channels.js': 2,
   'src/socketHandlers/groupE2E.js': 4,
   'src/socketHandlers/index.js': 3, // + voiceAvatars: the people in one voice room
-  'src/socketHandlers/messages.js': 19,
+  'src/socketHandlers/messages.js': 17,
   'src/socketHandlers/moderation.js': 1,
   'src/socketHandlers/permissions.js': 4,
+  'src/socketHandlers/postgresPreview.js': 1,
   'src/socketHandlers/roles.js': 8,
   'src/socketHandlers/users.js': 1,
-  'src/threadNotify.js': 2,
+  'src/threadNotify.js': 1,
   'src/uploadTagRoles.js': 2,
 };
 

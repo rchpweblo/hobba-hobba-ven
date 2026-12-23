@@ -98,7 +98,8 @@
       highContrast: get('haven-contrast') === 'high',
       motion: _a11yPick(get('haven-reduce-motion'), A11Y_CHOICES.motion),
       underlineLinks: get('haven-underline-links') === '1',
-      largeTargets: get('haven-large-targets') === '1'
+      largeTargets: get('haven-large-targets') === '1',
+      lite: get('haven-lite-mode') === '1'
     };
   }
   var _motionQuery = null;
@@ -116,15 +117,22 @@
     root.setAttribute('data-reduce-motion', prefs.motion);
     root.setAttribute('data-underline-links', prefs.underlineLinks ? 'on' : 'off');
     root.setAttribute('data-large-targets', prefs.largeTargets ? 'on' : 'off');
-    var reduce = prefs.motion === 'on' || (prefs.motion === 'system' && !!(_motionQuery && _motionQuery.matches));
+    root.setAttribute('data-lite-mode', prefs.lite ? 'on' : 'off');
+    var reduce = !!prefs.lite || prefs.motion === 'on' || (prefs.motion === 'system' && !!(_motionQuery && _motionQuery.matches));
     var was = _a11yState ? _a11yState.reduce : null;
+    var wasLite = _a11yState ? _a11yState.lite : null;
     if (reduce) root.classList.add('reduce-motion');
     else if (root.classList.remove) root.classList.remove('reduce-motion');
-    _a11yState = { prefs: prefs, reduce: reduce };
+    if (prefs.lite) root.classList.add('lite-mode');
+    else if (root.classList.remove) root.classList.remove('lite-mode');
+    _a11yState = { prefs: prefs, reduce: reduce, lite: !!prefs.lite };
     // Theme effects, animated pictures and the like are JavaScript, so they
     // hear about a change instead of reading the class on their own schedule.
     if (was !== null && was !== reduce && typeof CustomEvent === 'function') {
       document.dispatchEvent(new CustomEvent('haven:reduce-motion-change', { detail: { reduce: reduce } }));
+    }
+    if (wasLite !== null && wasLite !== !!prefs.lite && typeof CustomEvent === 'function') {
+      document.dispatchEvent(new CustomEvent('haven:lite-mode-change', { detail: { lite: !!prefs.lite } }));
     }
     return reduce;
   }
@@ -135,7 +143,8 @@
       return _readA11y(storage);
     },
     apply: _applyA11y,
-    reducedMotion: function() { return !!(_a11yState && _a11yState.reduce); }
+    reducedMotion: function() { return !!(_a11yState && _a11yState.reduce); },
+    lite: function() { return !!(_a11yState && _a11yState.lite); }
   };
   try { _applyA11y(window.HavenA11y.read()); } catch (e) { /* the page still renders with the theme's own settings */ }
   // "Follow system" keeps following it while the page is open.
@@ -284,6 +293,7 @@
       var hsv = JSON.parse(localStorage.getItem('haven_custom_hsv'));
       if (hsv && typeof hsv.h === 'number') {
         var h = hsv.h, s = hsv.s, v = hsv.v;
+        var ac = hsv.a && typeof hsv.a.h === 'number' && typeof hsv.a.s === 'number' && typeof hsv.a.v === 'number' ? hsv.a : hsv;
         function _hsvRgb(h,s,v) {
           h=((h%360)+360)%360; var c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c,r,g,b;
           if(h<60){r=c;g=x;b=0}else if(h<120){r=x;g=c;b=0}else if(h<180){r=0;g=c;b=x}
@@ -295,10 +305,10 @@
         var vib = s; // vibrancy follows saturation for dramatic bg changes
         var bgSat = 0.05 + vib * 0.30;
         var bdrSat = 0.05 + vib * 0.25;
-        el.style.setProperty('--accent', _hex(h,s,v));
-        el.style.setProperty('--accent-hover', _hex(h,Math.max(s-.15,0),Math.min(v+.15,1)));
-        el.style.setProperty('--accent-dim', _hex(h,Math.min(s+.1,1),Math.max(v-.2,0)));
-        var rgb=_hsvRgb(h,s,v);
+        el.style.setProperty('--accent', _hex(ac.h,ac.s,ac.v));
+        el.style.setProperty('--accent-hover', _hex(ac.h,Math.max(ac.s-.15,0),Math.min(ac.v+.15,1)));
+        el.style.setProperty('--accent-dim', _hex(ac.h,Math.min(ac.s+.1,1),Math.max(ac.v-.2,0)));
+        var rgb=_hsvRgb(ac.h,ac.s,ac.v);
         el.style.setProperty('--accent-glow', 'rgba('+rgb.join(',')+',0.25)');
         el.style.setProperty('--bg-primary', _hex(h,bgSat,0.07+vib*0.03));
         el.style.setProperty('--bg-secondary', _hex(h,bgSat*0.85,0.09+vib*0.04));
@@ -309,7 +319,7 @@
         el.style.setProperty('--bg-card', _hex(h,bgSat*0.85,0.08+vib*0.04));
         el.style.setProperty('--border', _hex(h,bdrSat,0.16+vib*0.06));
         el.style.setProperty('--border-light', _hex(h,bdrSat,0.21+vib*0.06));
-        el.style.setProperty('--text-link', _hex((h+180)%360,.7,.95));
+        el.style.setProperty('--text-link', _hex((ac.h+180)%360,.7,.95));
       }
     } catch(e) { /* corrupt saved colours: keep the base theme */ }
   }

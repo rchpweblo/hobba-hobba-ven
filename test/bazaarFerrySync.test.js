@@ -283,7 +283,8 @@ test('edits and deletes cross both ways', async (t) => {
     discord.dispatch('MESSAGE_CREATE', discordMessage(MID, TEXT_ID, link));
     const row = await until(() => db.prepare("SELECT id, content FROM messages WHERE discord_message_id = ? AND content LIKE '/uploads/%'").get(MID), 10000);
     assert.ok(row, 'the link became its Haven copy');
-    assert.match(row.content, /^\/uploads\/\d+-[0-9a-f]{16}\.gif$/);
+    // The stand-in for Discord answers with a PNG: it is named by what it is.
+    assert.match(row.content, /^\/uploads\/\d+-[0-9a-f]{16}\.png$/);
 
     // Discord unfurls the link a moment later: an update with no edit in it.
     discord.dispatch('MESSAGE_UPDATE', discordMessage(MID, TEXT_ID, link.replace('ex=1', 'ex=5'), {

@@ -82,10 +82,7 @@ test('joining with the saved mic unplugged keeps the choice; the picker shows it
   assert.doesNotMatch(fallback, /removeItem\('haven_input_device'\)/, 'the saved mic is not erased');
   assert.match(voice, /_watchMic\(stream\) \{\s*this\._watchSavedMic\(\);/, 'every opened mic starts the watch');
 
-  const picker = read('public/js/modules/app-voice.js');
-  assert.match(picker, /if \(savedInput && !inputs\.some\(d => d\.deviceId === savedInput\)\)/);
-  assert.match(picker, /bazaar_voice\.mic_not_connected/);
-  assert.match(read('public/js/modules/app-voice-controls.js'), /haven_input_device_label/);
+  // The picker itself: test/callSettingsPanel.test.js.
   const en = JSON.parse(read('public/locales/en.json'));
   assert.equal(en.bazaar_voice.mic_not_connected, '{{name}} (not connected)');
 });

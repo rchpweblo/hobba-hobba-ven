@@ -525,6 +525,14 @@
     "pinned_by": "{{user}} がピン留め"
   },
   "voice": {
+    "link_down": "{{name}} に接続できません。お互いの音声や画面共有が動作しない可能性があります。",
+    "link_details": "詳細",
+    "link_local": "このアプリは相手との直接接続を確立できませんでした。",
+    "link_remote": "{{name}} から、あなたに接続できないと報告がありました。",
+    "link_state": "接続: {{connection}}、ICE: {{ice}}、シグナリング: {{signaling}}",
+    "link_routes": "見つかった経路。自分: {{mine}}。相手: {{theirs}}。",
+    "link_hint_no_turn": "このサーバーには中継 (TURN) サーバーが設定されていません。設定 → 音声と接続 で追加するようサーバー管理者に依頼してください。",
+    "link_hint_turn": "中継 (TURN) サーバーは設定されていますが、接続に失敗しました。設定 → 音声と接続 でテストするようサーバー管理者に依頼してください。どちらかの厳しいファイアウォールや VPN が原因の場合もあります。",
     "requesting_stream": "配信をリクエストしています…",
     "join": "🎤 ボイスに参加",
     "join_ctx": "ボイスに参加",
@@ -1314,7 +1322,8 @@
   "notifications_runtime": {
     "title": "{{channel}} の {{sender}}",
     "burn_message": "🔥 自動消滅メッセージを送信しました",
-    "sent_message": "メッセージを送信しました"
+    "sent_message": "メッセージを送信しました",
+    "more_rows": "ほか {{count}} 行"
   },
   "activities_registry": {
     "flappy": "コンテナを避けてハイスコアを目指そう！",
@@ -2691,6 +2700,7 @@
     "all_emojis_title": "すべての絵文字",
     "customize_quick_title": "クイックリアクションをカスタマイズ",
     "customize_quick_hint": "枠をクリックしてから、置き換える絵文字を選んでください。",
+    "customize_quick_reset": "自動に戻す",
     "skin_tone": "肌の色",
     "skin_tones": {
       "default": "デフォルト",

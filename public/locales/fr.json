@@ -616,6 +616,14 @@
     "pinned_by": "Épinglé par {{user}}"
   },
   "voice": {
+    "link_down": "Impossible de se connecter à {{name}}. La voix et le partage d’écran entre vous risquent de ne pas fonctionner.",
+    "link_details": "Détails",
+    "link_local": "Votre application n’a pas pu établir de liaison directe avec cette personne.",
+    "link_remote": "{{name}} signale ne pas pouvoir se connecter à vous.",
+    "link_state": "Connexion : {{connection}}, ICE : {{ice}}, signalisation : {{signaling}}",
+    "link_routes": "Routes réseau trouvées. Les vôtres : {{mine}}. Les siennes : {{theirs}}.",
+    "link_hint_no_turn": "Aucun serveur relais (TURN) n’est configuré sur ce serveur. Demandez à un administrateur d’en ajouter un dans Paramètres → Voix et connectivité.",
+    "link_hint_turn": "Un serveur relais (TURN) est configuré, mais la liaison a quand même échoué. Demandez à un administrateur de le tester dans Paramètres → Voix et connectivité. Un pare-feu strict ou un VPN d’un côté ou de l’autre peut aussi la bloquer.",
     "requesting_stream": "Demande du flux…",
     "join": "🎤 Rejoindre le vocal",
     "join_ctx": "Rejoindre le vocal",
@@ -1850,8 +1858,6 @@
     },
     "embed_display": {
       "title": "Aperçus de liens",
-      "off": "Désactivés",
-      "off_hint": "Désactivés : masquer tous les aperçus de liens",
       "small": "Petits",
       "small_hint": "Petits : carte compacte avec un petit média",
       "medium": "Moyens",
@@ -4396,6 +4402,7 @@
     "all_emojis_title": "Tous les emojis",
     "customize_quick_title": "Personnaliser les réactions rapides",
     "customize_quick_hint": "Cliquez sur un emplacement, puis choisissez un emoji pour le remplacer.",
+    "customize_quick_reset": "Revenir au mode automatique",
     "skin_tone": "Teint",
     "skin_tones": {
       "default": "Par défaut",

@@ -277,6 +277,13 @@ _applyOidcSettings() {
   set('oidc-button-label', s.oidc_button_label);
   check('oidc-enabled', s.oidc_enabled === '1');
   check('oidc-create-users', s.oidc_create_users !== '0');
+  // Only the admin changes these (the server refuses anyone else), so a
+  // server manager sees them greyed out instead of getting an error on save.
+  const adminOnly = !this.user?.isAdmin;
+  for (const id of ['oidc-issuer-url', 'oidc-client-id', 'oidc-scopes', 'oidc-button-label', 'oidc-enabled', 'oidc-create-users']) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = adminOnly;
+  }
 
   const warn = document.getElementById('oidc-secret-warning');
   if (!warn) return;
@@ -397,6 +404,8 @@ _applyServerSettings() {
     if (welcomeInput) {
       welcomeInput.value = this.serverSettings.welcome_message || '';
     }
+    const welcomeAvatar = document.getElementById('welcome-attach-avatar');
+    if (welcomeAvatar) welcomeAvatar.checked = this.serverSettings.welcome_attach_avatar === 'true';
     this._fillLoginBranding?.();
     const cleanupEnabled = document.getElementById('cleanup-enabled');
     if (cleanupEnabled) {
@@ -416,6 +425,7 @@ _applyServerSettings() {
     if (deletedRet) deletedRet.value = this.serverSettings.deleted_retention_days || '7';
     const keepSd = document.getElementById('keep-self-destructed');
     if (keepSd) keepSd.checked = this.serverSettings.keep_self_destructed_attachments !== 'false';
+    this._applyLoggingOverride();
     const maxUpload = document.getElementById('max-upload-mb');
     if (maxUpload) {
       maxUpload.value = this.serverSettings.max_upload_mb || '25';
@@ -439,6 +449,8 @@ _applyServerSettings() {
     }
     const maxAvatarMb = document.getElementById('max-avatar-mb');
     if (maxAvatarMb) maxAvatarMb.value = this.serverSettings.max_avatar_mb || '2';
+    const maxBannerMb = document.getElementById('max-banner-mb');
+    if (maxBannerMb) maxBannerMb.value = this.serverSettings.max_banner_mb || '5';
     const maxEmojiKb = document.getElementById('max-emoji-kb');
     if (maxEmojiKb) {
       maxEmojiKb.value = this.serverSettings.max_emoji_kb || '256';
@@ -770,6 +782,7 @@ _syncSettingsNav() {
     'section-large-server': [],   // admin only: the relay opens ports on the host
     'section-tunnel':       ['manage_server'],
     'section-bots':         ['manage_server', 'manage_webhooks'],
+    'section-bot-accounts': ['manage_bots'],
     'section-ferry':        [],
     'section-custom-tos':   [],
     'section-import':       ['manage_server'],
@@ -780,7 +793,10 @@ _syncSettingsNav() {
     'section-sounds-admin': ['manage_soundboard'],
     'section-roles':        ['manage_roles'],
     'section-badges':       ['manage_badges'],
-    'section-audit-log':    ['view_audit_log']
+    'section-audit-log':    ['view_audit_log'],
+    'section-message-logs': ['view_audit_log'],
+    'section-logging':      [], // admin only, as the server enforces
+    'section-audit-events': []  // admin only, as the server enforces
   };
   
   // Use the canonical authoritative flag from the server, not DOM visibility.
@@ -794,6 +810,8 @@ _syncSettingsNav() {
     const access = settingsSectionsAccess[target];
 
     if (isAdmin) return '*';
+    // A bot's Bot Creators see the Bots page, with only their bots on it.
+    if (target === 'section-bot-accounts' && this.user?.botCreator) return '*';
     if (!access) return null;
 
     // Simple permission list: any matching permission grants full access.
@@ -900,6 +918,32 @@ _syncSettingsNav() {
   }
 },
 
+// Days deleted and edited messages are logged for; 0 when off.
+_loggingDays() {
+  const n = parseInt(this.serverSettings?.message_log_days, 10);
+  return Number.isInteger(n) && n > 0 && n <= 90 ? n : 0;
+},
+
+// While messages are logged, deleted files are kept as long as the log
+// keeps the message, and self destructed files are always kept: both
+// options are grayed out showing that, with a note under each.
+_applyLoggingOverride() {
+  const days = this._loggingDays();
+  const ret = document.getElementById('deleted-retention-days');
+  const keep = document.getElementById('keep-self-destructed');
+  const lock = (input, hintId, on) => {
+    if (!input) return;
+    input.disabled = on;
+    input.closest('label')?.classList.toggle('logging-locked', on);
+    const hint = document.getElementById(hintId);
+    if (hint) hint.style.display = on ? '' : 'none';
+  };
+  if (ret) ret.value = days || this.serverSettings.deleted_retention_days || '7';
+  if (keep) keep.checked = days ? true : this.serverSettings.keep_self_destructed_attachments !== 'false';
+  lock(ret, 'deleted-retention-logging-hint', !!days);
+  lock(keep, 'keep-self-destructed-logging-hint', !!days);
+},
+
 _snapshotAdminSettings() {
   this._adminSnapshot = {
     // Empty means "nothing stored", which is what lets SERVER_NAME (or the
@@ -908,6 +952,7 @@ _snapshotAdminSettings() {
     server_name: this.serverSettings.server_name || '',
     server_title: this.serverSettings.server_title || '',
     welcome_message: this.serverSettings.welcome_message || '',
+    welcome_attach_avatar: this.serverSettings.welcome_attach_avatar || 'false',
     member_visibility: this.serverSettings.member_visibility || 'online',
     referrer_policy: this.serverSettings.referrer_policy || 'same-origin', // must match DEFAULT_REFERRER_POLICY in server.js
     cleanup_enabled: this.serverSettings.cleanup_enabled || 'false',
@@ -924,6 +969,7 @@ _snapshotAdminSettings() {
     max_tag_len: this.serverSettings.max_tag_len || '20',
     max_sound_kb: this.serverSettings.max_sound_kb || '1024',
     max_avatar_mb: this.serverSettings.max_avatar_mb || '2',
+    max_banner_mb: this.serverSettings.max_banner_mb || '5',
     max_emoji_kb: this.serverSettings.max_emoji_kb || '256',
     max_sticker_kb: this.serverSettings.max_sticker_kb || '1024',
     max_poll_options: this.serverSettings.max_poll_options || '10',
@@ -1005,6 +1051,11 @@ _saveAdminSettings() {
     this.socket.emit('update-server-setting', { key: 'welcome_message', value: welcomeMsg });
     changed = true;
   }
+  const welcomeAvatar = document.getElementById('welcome-attach-avatar')?.checked ? 'true' : 'false';
+  if (welcomeAvatar !== (snap.welcome_attach_avatar || 'false')) {
+    this.socket.emit('update-server-setting', { key: 'welcome_attach_avatar', value: welcomeAvatar });
+    changed = true;
+  }
 
   const vis = document.getElementById('member-visibility-select')?.value;
   if (vis && vis !== snap.member_visibility) {
@@ -1062,14 +1113,17 @@ _saveAdminSettings() {
     changed = true;
   }
 
+  // While message logging overrides these two they show its values, which
+  // are not theirs to save.
+  const locked = this._loggingDays() > 0;
   const deletedRet = String(Math.max(1, Math.min(3650, parseInt(document.getElementById('deleted-retention-days')?.value) || 7)));
-  if (deletedRet !== (snap.deleted_retention_days || '7')) {
+  if (!locked && deletedRet !== (snap.deleted_retention_days || '7')) {
     this.socket.emit('update-server-setting', { key: 'deleted_retention_days', value: deletedRet });
     changed = true;
   }
 
   const keepSd = document.getElementById('keep-self-destructed')?.checked ? 'true' : 'false';
-  if (keepSd !== snap.keep_self_destructed_attachments) {
+  if (!locked && keepSd !== snap.keep_self_destructed_attachments) {
     this.socket.emit('update-server-setting', { key: 'keep_self_destructed_attachments', value: keepSd });
     changed = true;
   }
@@ -1115,6 +1169,12 @@ _saveAdminSettings() {
   const maxAvatarMb = String(Math.max(1, Math.min(10, parseInt(document.getElementById('max-avatar-mb')?.value) || 2)));
   if (maxAvatarMb !== (snap.max_avatar_mb || '2')) {
     this.socket.emit('update-server-setting', { key: 'max_avatar_mb', value: maxAvatarMb });
+    changed = true;
+  }
+
+  const maxBannerMb = String(Math.max(1, Math.min(20, parseInt(document.getElementById('max-banner-mb')?.value) || 5)));
+  if (maxBannerMb !== (snap.max_banner_mb || '5')) {
+    this.socket.emit('update-server-setting', { key: 'max_banner_mb', value: maxBannerMb });
     changed = true;
   }
 
@@ -1365,6 +1425,7 @@ _cancelAdminSettings() {
     if (dr) dr.value = snap.deleted_retention_days;
     const ks = document.getElementById('keep-self-destructed');
     if (ks) ks.checked = snap.keep_self_destructed_attachments !== 'false';
+    this._applyLoggingOverride();
     const wl = document.getElementById('whitelist-enabled');
     if (wl) wl.checked = snap.whitelist_enabled === 'true';
     const mu = document.getElementById('max-upload-mb');
@@ -1380,6 +1441,8 @@ _cancelAdminSettings() {
     if (msk) msk.value = snap.max_sound_kb || '1024';
     const mam = document.getElementById('max-avatar-mb');
     if (mam) mam.value = snap.max_avatar_mb || '2';
+    const mbm = document.getElementById('max-banner-mb');
+    if (mbm) mbm.value = snap.max_banner_mb || '5';
     const mek = document.getElementById('max-emoji-kb');
     if (mek) mek.value = snap.max_emoji_kb || '256';
     const mstk = document.getElementById('max-sticker-kb');
