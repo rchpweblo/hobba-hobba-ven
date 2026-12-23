@@ -763,3 +763,9 @@ upstream's `?v=` numbers.
 - **The crash log says what a freeze was (release 73).** "Event loop lag" lines give the exact length, and name the event and the database query that took longest, never their values. Shorter freezes that the two-second check used to miss are seen too.
   Files: `src/bazaarFreezeLog.js`, `src/socketHandlers/index.js`, `server.js`.
   Test: `test/bazaarReadThread.test.js`.
+- **Fast scrolling no longer gets stuck at the top (release 74).** The next page of a channel was only asked for by a scroll event, and events were ignored while a page was loading or going in. A reader who hit the top in that moment had to scroll down and up again. The list now looks again by itself once a page is in.
+  Files: `public/js/modules/app-bazaar-history-pages.js`, `public/js/modules/app-socket-channels.js`.
+  Test: `test/bazaarScrollPages.test.js`.
+- **Forum posts and threads load older replies ahead of the reader (release 74).** They were asked for only at the very top, drawn 150 at a time with the panel measured for each one, and the server sorted the whole thread for every page. Now 80 come first and then 50 at a time, two and a half panels ahead, drawn in one go, with an index for the server. Each page also made the page recount every forum, which used up the request allowance, so that a later page was refused and "Loading" stayed; that recount now happens only when a topic is opened, and a page that does not come is asked for again.
+  Files: `public/js/modules/app-bazaar-thread-pages.js`, `public/js/modules/app-threads.js`, `public/js/modules/app-socket-events.js`, `public/js/modules/app-forum-unread.js`, `src/socketHandlers/messages.js`, `src/bazaarMentionIndexes.js`, `src/database.js`.
+  Tests: `test/bazaarScrollPages.test.js`, `test/bazaarThreadPages.test.js`, `test/bazaarMentionIndexes.test.js`.

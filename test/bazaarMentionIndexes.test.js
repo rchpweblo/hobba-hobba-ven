@@ -9,7 +9,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const Database = require('better-sqlite3');
-const { migrateBazaarMentionIndexes } = require('../src/bazaarMentionIndexes');
+const { migrateBazaarMentionIndexes, migrateBazaarThreadIndex } = require('../src/bazaarMentionIndexes');
 const { mentionsMeCondition } = require('../src/mentionFilter');
 
 function db() {
@@ -41,6 +41,20 @@ test('the mentions search uses them, even inside the channel access filter', () 
   assert.doesNotMatch(plan, /SCAN m\b(?! USING)/, 'never reads the whole messages table');
 });
 
+test('a page of a thread is read in order from the index, not sorted out of the whole thread', () => {
+  const d = db();
+  d.exec('CREATE INDEX idx_messages_thread ON messages(thread_id) WHERE thread_id IS NOT NULL'); // Haven's own
+  migrateBazaarThreadIndex(d);
+  migrateBazaarThreadIndex(d);
+  for (const [cmp, dir] of [['<', 'DESC'], ['>', 'ASC']]) {
+    const plan = d.prepare(`EXPLAIN QUERY PLAN SELECT m.content FROM messages m WHERE m.thread_id = ?
+      AND (m.created_at, m.id) ${cmp} (SELECT created_at, id FROM messages WHERE id = ?)
+      ORDER BY m.created_at ${dir}, m.id ${dir} LIMIT ?`).all(1, 2, 51).map(r => r.detail).join(' | ');
+    assert.match(plan, /idx_bazaar_messages_thread_at \(thread_id=\? AND created_at[<>]\?\)/);
+    assert.doesNotMatch(plan, /TEMP B-TREE/);
+  }
+});
+
 test('same matches as before: @you, replies to you, not your own', () => {
   const d = db();
   migrateBazaarMentionIndexes(d);
@@ -60,5 +74,6 @@ test('same matches as before: @you, replies to you, not your own', () => {
 test('the database runs the migration', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'database.js'), 'utf8');
   assert.match(src, /require\('\.\/bazaarMentionIndexes'\)/);
+  assert.match(src, /migrateBazaarThreadIndex\(db\);/);
   assert.match(src, /migrateBazaarMentionIndexes\(db\);/);
 });

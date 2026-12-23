@@ -85,13 +85,13 @@ test('huge topics and channels', async (t) => {
     assert.deepEqual(d.messages[999].reactions.map((r) => r.emoji), ['🎉']);
   });
 
-  await t.test('a paging client still gets 150 at a time', async () => {
-    const got = h.next(S, 'thread-messages', (d) => d && d.parentId === topic && d.messages.length === 150, SLOW_MS);
+  await t.test('a paging client still gets its first 80', async () => {
+    const got = h.next(S, 'thread-messages', (d) => d && d.parentId === topic && d.messages.length === 80, SLOW_MS);
     S.emit('get-thread-messages', { parentId: topic, paged: true });
     const d = await got;
     assert.ok(d);
     assert.equal(d.hasMore, true);
-    assert.equal(d.messages[149].content, 'reply 50000');
+    assert.equal(d.messages[79].content, 'reply 50000');
   });
 
   await t.test('a blog topic comes whole, at any size', async () => {

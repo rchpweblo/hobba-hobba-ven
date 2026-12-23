@@ -25,7 +25,7 @@ const { migrateBazaarFerryThreads } = require('./bazaarFerryThreads');
 const { migrateBazaarFerrySync } = require('./bazaarFerrySync');
 const { migrateBazaarStickers } = require('./bazaarStickers');
 const { migrateBazaarBanners } = require('./bazaarBanners');
-const { migrateBazaarMentionIndexes } = require('./bazaarMentionIndexes'); // Bizarre Bazaar fork
+const { migrateBazaarMentionIndexes, migrateBazaarThreadIndex } = require('./bazaarMentionIndexes'); // Bizarre Bazaar fork
 const { migrateBazaarNewItems } = require('./bazaarNewItems'); // Bizarre Bazaar fork
 const { migrateMessageNsfw } = require('./messageNsfw');
 const { convertPermissionThresholds } = require('./permissionThresholds');
@@ -1701,6 +1701,7 @@ function initDatabase() {
   // ── Migration: chat threads (thread_id on messages) ─────
   addColumn('messages', 'thread_id', "INTEGER DEFAULT NULL REFERENCES messages(id) ON DELETE CASCADE");
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id) WHERE thread_id IS NOT NULL");
+  migrateBazaarThreadIndex(db); // Bizarre Bazaar fork: one page of a long thread
   // Latest top-level message per channel (channel list, unread counts). Without
   // it a GROUP BY over a few large channels scans every row: 15.7 s -> 0.5 s on
   // ~1M messages.

@@ -43,7 +43,11 @@ _setupForumUnread() {
   this.socket.on('thread-read', (data) => data && this._requestForumUnread(data.channelCode));
   // Opening a topic marks it read; the reply does not say which forum it is
   // in, so every forum recounts (people are in one or two).
-  this.socket.on('thread-messages', () => {
+  // Bizarre Bazaar fork: only opening it. A further page of the topic reads
+  // nothing new, and a recount of every forum for each one used up the
+  // server's request allowance, so the next page was refused.
+  this.socket.on('thread-messages', (data) => {
+    if (data && (data.before || data.after)) return;
     Object.keys(this.forumUnread || {}).forEach(code => this._requestForumUnread(code));
   });
   this.socket.on('topic-muted', (data) => {

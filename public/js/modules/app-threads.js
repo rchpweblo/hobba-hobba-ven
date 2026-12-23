@@ -417,14 +417,17 @@ _sendThreadMessage() {
   }
 },
 
+// `opts.added` (Bizarre Bazaar fork, _bazaarThreadDraw): one of a page of
+// replies. It is put in `opts.into` and on that list, and the page is scrolled
+// and finished once, not reply by reply.
 _appendThreadMessage(msg, opts = {}) {
   const container = document.getElementById('thread-messages');
   if (!container) return;
   // Where the reader was before this reply went in (app-thread-scroll.js).
-  const gapBefore = container.scrollHeight - container.scrollTop - container.clientHeight;
+  const gapBefore = opts.live ? container.scrollHeight - container.scrollTop - container.clientHeight : 0;
   // In a blog-mode forum a reply goes to the post's own section or to the
   // comments under it (#5742); otherwise straight into the thread.
-  const target = this._forumBlogTargetFor?.(msg) || container;
+  const target = this._forumBlogTargetFor?.(msg) || opts.into || container;
 
   // Apply the local user's nickname assignment so thread messages match
   // everywhere else nicknames are honored. (#5291)
@@ -558,17 +561,23 @@ _appendThreadMessage(msg, opts = {}) {
   if (msg.pinned) this._bazaarMarkThreadPin?.(el, true); // Bizarre Bazaar fork
   this._bazaarDressThreadReply?.(el, msg); // Bizarre Bazaar fork: protected, official
   target.appendChild(el);
+  if (opts.added) { opts.added.push(el); return; }
   if (target !== container) this._forumBlogRecount?.();
+  this._finishThreadReply(el);
+  // Loading the thread lands at its end; a reply arriving later moves the
+  // view only for a reader who is already there.
+  if (opts.live && this._threadAfterLiveReply) this._threadAfterLiveReply(container, gapBefore, msg);
+  else container.scrollTop = container.scrollHeight;
+},
+
+// What a reply needs once it is in the page.
+_finishThreadReply(el) {
   // Link cards in threads, the same as in the channel (#5620).
   this._fetchLinkPreviews(el);
   try { this._decryptE2EImages?.(el); } catch (err) { console.warn('[Thread] _decryptE2EImages failed', err); }
   try { this._decryptE2EFiles?.(el); } catch (err) { console.warn('[Thread] _decryptE2EFiles failed', err); }
   try { if (this._isDmContainer(el)) this._enforceDmLinkPolicy?.(el); } catch (err) { console.warn('[Thread] _enforceDmLinkPolicy failed', err); }
   try { this._setupVideos?.(el); } catch (err) { console.warn('[Thread] _setupVideos failed', err); }
-  // Loading the thread lands at its end; a reply arriving later moves the
-  // view only for a reader who is already there.
-  if (opts.live && this._threadAfterLiveReply) this._threadAfterLiveReply(container, gapBefore, msg);
-  else container.scrollTop = container.scrollHeight;
 },
 
 // Up in the empty reply box: edit your newest reply in the open thread,

@@ -88,7 +88,7 @@ test('wired after every first page of a thread', () => {
     /this\._threadJumpToMention\?\.\(\);\s*this\._bazaarThreadHoldBottom\?\.\(\);/);
   const js = read('public/js/app.js');
   assert.match(js, /app-socket-events\.js\?v=[\d.]+-bazaar-\d+'/);
-  assert.match(js, /app-bazaar-thread-pages\.js\?v=bazaar-4'/);
+  assert.match(js, /app-bazaar-thread-pages\.js\?v=bazaar-\d+'/);
 });
 
 test("Events' and Game Servers' + buttons are the same size", () => {

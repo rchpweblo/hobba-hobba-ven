@@ -121,7 +121,9 @@ test('members are asked for before messages, so the first channel is drawn once'
 test('a step of scrolling asks for as many messages as the list keeps', () => {
   const src = read('public/js/modules/app-socket-channels.js');
   assert.match(src, /const HISTORY_PAGE = 50;/);
-  assert.match(src, /before: this\._oldestMsgId,\s*limit: HISTORY_PAGE/);
-  assert.match(src, /after: this\._newestMsgId,\s*limit: HISTORY_PAGE/);
+  const pages = read('public/js/modules/app-bazaar-history-pages.js');
+  assert.match(pages, /const PAGE = 50;/);
+  assert.match(pages, /before: this\._oldestMsgId, limit: PAGE/);
+  assert.match(pages, /after: this\._newestMsgId, limit: PAGE/);
   assert.equal(src.match(/data\.messages\.length < HISTORY_PAGE/g).length, 2, 'a short page is the end of the history');
 });

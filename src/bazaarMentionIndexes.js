@@ -14,4 +14,12 @@ function migrateBazaarMentionIndexes(db) {
   `);
 }
 
-module.exports = { migrateBazaarMentionIndexes };
+// Bizarre Bazaar fork: a thread's replies in order, for one page of them
+// (get-thread-messages). A forum topic copied from Discord holds 48,000
+// replies, and every page used to read and sort them all. Runs after the
+// thread_id column is there. About a second on the live database, once.
+function migrateBazaarThreadIndex(db) {
+  db.exec('CREATE INDEX IF NOT EXISTS idx_bazaar_messages_thread_at ON messages(thread_id, created_at, id) WHERE thread_id IS NOT NULL');
+}
+
+module.exports = { migrateBazaarMentionIndexes, migrateBazaarThreadIndex };

@@ -11,8 +11,10 @@ const { applyTagsToMessage, applyTagsToFiles, fileTags, messageTags, setMessageT
 const { votesFor, pieceVotesFor } = require('../forumVotes');
 const forumBlog = require('../forumBlog');
 const bazaarForum = require('../bazaarForum');
-// Bizarre Bazaar fork: how many thread replies come per page (get-thread-messages).
-const BAZAAR_THREAD_PAGE = 150;
+// Bizarre Bazaar fork: how many thread replies come when a thread opens, and
+// per page after that (get-thread-messages): as many as a channel gets.
+const BAZAAR_THREAD_FIRST = 80;
+const BAZAAR_THREAD_PAGE = 50;
 // Bizarre Bazaar fork: a client that cannot page (the Android app) gets the
 // newest this many replies of a topic, not all of them.
 const BAZAAR_UNPAGED_CAP = 1000;
@@ -3207,7 +3209,7 @@ module.exports = function register(socket, ctx) {
         LIMIT ?
       `).all(parentId, id, limit);
     if (around) {
-      const half = Math.floor(BAZAAR_THREAD_PAGE / 2);
+      const half = Math.floor(BAZAAR_THREAD_FIRST / 2);
       const older = sideOf('older', around, half + 1);
       const newer = sideOf('newer', around, half + 1);
       const target = db.prepare(`SELECT ${threadCols} FROM messages m LEFT JOIN users u ON m.user_id = u.id WHERE m.id = ?`).all(around);
@@ -3218,6 +3220,12 @@ module.exports = function register(socket, ctx) {
       const newer = sideOf('newer', after, BAZAAR_THREAD_PAGE + 1);
       hasNewer = newer.length > BAZAAR_THREAD_PAGE;
       messages = newer.slice(0, BAZAAR_THREAD_PAGE);
+    } else if (before) {
+      // A query of its own, so it reads one page from the index
+      // (migrateBazaarThreadIndex) and not the whole thread.
+      const older = inThread(before) ? sideOf('older', before, BAZAAR_THREAD_PAGE + 1) : [];
+      hasMore = older.length > BAZAAR_THREAD_PAGE;
+      messages = older.slice(0, BAZAAR_THREAD_PAGE).reverse();
     } else if (!paged && blogParts) {
       // A blog post's pictures are its first replies: the topic stays whole.
       messages = threadMessages(db, parentId);
@@ -3239,12 +3247,11 @@ module.exports = function register(socket, ctx) {
         SELECT ${threadCols}
         FROM messages m LEFT JOIN users u ON m.user_id = u.id
         WHERE m.thread_id = ?
-          AND (? IS NULL OR (m.created_at, m.id) < (SELECT created_at, id FROM messages WHERE id = ? AND thread_id = ?))
         ORDER BY m.created_at DESC, m.id DESC
         LIMIT ?
-      `).all(parentId, before, before, parentId, BAZAAR_THREAD_PAGE + 1);
-      hasMore = page.length > BAZAAR_THREAD_PAGE;
-      messages = page.slice(0, BAZAAR_THREAD_PAGE).reverse();
+      `).all(parentId, BAZAAR_THREAD_FIRST + 1);
+      hasMore = page.length > BAZAAR_THREAD_FIRST;
+      messages = page.slice(0, BAZAAR_THREAD_FIRST).reverse();
     }
 
     // Enrich with reactions and reply context

@@ -17,7 +17,7 @@ const h = createHarness(3533, 'bazaar-thread-pages');
 test.before(() => h.start());
 test.after(() => h.stop());
 
-test('a long thread comes in pages of 150, oldest page last', async () => {
+test('a long thread opens on its newest 80 and goes back 50 at a time', async () => {
   const admin = await h.register('admin');
   const S = await h.connect(admin.token);
   const made = h.next(S, 'channels-list', (chs) => Array.isArray(chs) && chs.some((c) => c.name === 'long'));
@@ -44,20 +44,24 @@ test('a long thread comes in pages of 150, oldest page last', async () => {
   const ids = (d) => d.messages.map((m) => m.content);
 
   const first = await page();
-  assert.equal(first.messages.length, 150);
+  assert.equal(first.messages.length, 80);
   assert.equal(first.hasMore, true);
-  assert.equal(first.messages[0].content, 'reply 171', 'the newest 150, oldest of them first');
-  assert.equal(first.messages[149].content, 'reply 320');
+  assert.equal(first.messages[0].content, 'reply 241', 'the newest 80, oldest of them first');
+  assert.equal(first.messages[79].content, 'reply 320');
 
-  const second = await page(first.messages[0].id);
-  assert.deepStrictEqual(ids(second).slice(0, 2), ['reply 21', 'reply 22']);
-  assert.equal(second.messages[149].content, 'reply 170', 'carries straight on from the first page');
-  assert.equal(second.hasMore, true);
-
-  const third = await page(second.messages[0].id);
-  assert.equal(third.messages.length, 20);
-  assert.equal(third.messages[0].content, 'reply 1');
-  assert.equal(third.hasMore, false, 'nothing older');
+  let upto = 240;
+  let from = first.messages[0].id;
+  for (;;) {
+    const d = await page(from);
+    const size = Math.min(50, upto);
+    assert.equal(d.messages.length, size);
+    assert.equal(d.messages[size - 1].content, `reply ${upto}`, 'carries straight on from the page before');
+    upto -= size;
+    assert.equal(d.hasMore, upto > 0);
+    if (!d.hasMore) break;
+    from = d.messages[0].id;
+  }
+  assert.equal(upto, 0, 'down to the first reply');
 
   // An id that is not a reply in this thread pages nothing.
   const stray = await page(parentId);
@@ -77,20 +81,27 @@ test('a long thread comes in pages of 150, oldest page last', async () => {
   const near = h.next(S, 'thread-messages', (d) => d && d.parentId === parentId && d.around === target.id);
   S.emit('get-thread-messages', { parentId, around: target.id });
   const win = await near;
-  assert.equal(win.messages.length, 151, '75 either side of it, and it');
-  assert.equal(win.messages[0].content, 'reply 25');
-  assert.equal(win.messages[75].content, 'reply 100');
-  assert.equal(win.messages[150].content, 'reply 175');
+  assert.equal(win.messages.length, 81, '40 either side of it, and it');
+  assert.equal(win.messages[0].content, 'reply 60');
+  assert.equal(win.messages[40].content, 'reply 100');
+  assert.equal(win.messages[80].content, 'reply 140');
   assert.equal(win.hasMore, true, 'older remain');
   assert.equal(win.hasNewer, true, 'newer remain');
 
-  const down = h.next(S, 'thread-messages', (d) => d && d.parentId === parentId && d.after === win.messages[150].id);
-  S.emit('get-thread-messages', { parentId, after: win.messages[150].id });
+  const down = h.next(S, 'thread-messages', (d) => d && d.parentId === parentId && d.after === win.messages[80].id);
+  S.emit('get-thread-messages', { parentId, after: win.messages[80].id });
   const next = await down;
-  assert.equal(next.messages.length, 145);
-  assert.equal(next.messages[0].content, 'reply 176');
-  assert.equal(next.messages[144].content, 'reply 320');
-  assert.equal(next.hasNewer, false, 'that is the newest');
+  assert.equal(next.messages.length, 50);
+  assert.equal(next.messages[0].content, 'reply 141');
+  assert.equal(next.messages[49].content, 'reply 190');
+  assert.equal(next.hasNewer, true);
+
+  const near2 = all.messages.find((m) => m.content === 'reply 300');
+  const last = h.next(S, 'thread-messages', (d) => d && d.parentId === parentId && d.after === near2.id);
+  S.emit('get-thread-messages', { parentId, after: near2.id });
+  const end = await last;
+  assert.equal(end.messages.length, 20);
+  assert.equal(end.hasNewer, false, 'that is the newest');
 
   // Near the start, the window is short on the older side.
   const early = all.messages.find((m) => m.content === 'reply 3');
