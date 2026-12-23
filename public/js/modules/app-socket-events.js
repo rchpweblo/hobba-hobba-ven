@@ -67,8 +67,11 @@ _listenFeatureEvents() {
     // Blog mode: the post's own section, then Comments (#5742).
     this._forumBlogPrepareThread?.(data);
     // Bizarre Bazaar fork: drawn as one page, then scrolled to the end once.
-    this._bazaarThreadDraw(data.messages || []);
-    container.scrollTop = container.scrollHeight;
+    // A topic with no replies stays at the top of its own post.
+    if (data.messages?.length) {
+      this._bazaarThreadDraw(data.messages);
+      container.scrollTop = container.scrollHeight;
+    }
     this._forumBlogAfterLoad?.();
     this._bazaarThreadPaged?.(data); // Bizarre Bazaar fork
     this._bazaarThreadPinsLoaded?.(data); // Bizarre Bazaar fork

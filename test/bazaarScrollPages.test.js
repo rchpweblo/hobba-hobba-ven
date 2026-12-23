@@ -207,5 +207,5 @@ test('a page of replies is measured and scrolled once, not reply by reply', () =
   const src = read('app-threads.js');
   assert.match(src, /if \(opts\.added\) \{ opts\.added\.push\(el\); return; \}/);
   assert.match(src, /const gapBefore = opts\.live \? /);
-  assert.match(read('app-socket-events.js'), /this\._bazaarThreadDraw\(data\.messages \|\| \[\]\);\n\s*container\.scrollTop = container\.scrollHeight;/);
+  assert.match(read('app-socket-events.js'), /if \(data\.messages\?\.length\) \{\n\s*this\._bazaarThreadDraw\(data\.messages\);\n\s*container\.scrollTop = container\.scrollHeight;\n\s*\}/, 'a topic with no replies opens at the top of its post');
 });
