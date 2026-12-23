@@ -45,7 +45,9 @@ module.exports = function register(socket, ctx) {
       if (!sound) return done({ error: 'no such sound' });
       if (!allowPlay(user.id)) return done({ error: 'too fast' });
       if (someoneCannot(room)) return done({ ok: true, name: sound.name, url: sound.url, mix: true });
-      socket.to(`voice:${code}`).emit('bazaar-soundboard-play', { code, userId: user.id, name: sound.name, url: sound.url });
+      // People the player has deafened hear nothing from them (bazaarDeafen.js).
+      const deafened = [...room.values()].filter((m) => m.socketId && socket.bazaarDeafened?.has(m.id)).map((m) => m.socketId);
+      socket.to(`voice:${code}`).except(deafened).emit('bazaar-soundboard-play', { code, userId: user.id, name: sound.name, url: sound.url });
       done({ ok: true, name: sound.name, url: sound.url });
     } catch (err) {
       console.error('[soundboard] could not play a sound:', err.message);

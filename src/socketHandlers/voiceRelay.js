@@ -73,7 +73,7 @@ module.exports = function registerVoiceRelay(socket, ctx) {
         socket.to(`voice:${code}`).emit('relay:producer-closed', { channelCode: code, producerId, userId: socket.user.id });
       }
     }
-    return voiceRelay.join(code, peerId(), socket.user.id);
+    return voiceRelay.join(code, peerId(), socket.user.id, socket.bazaarDeafened);
   });
 
   handle('relay:connect', async ({ code, transportId, dtlsParameters }) => {

@@ -79,6 +79,7 @@ const registerBazaarEvents = require('./bazaarEvents');
 const registerBazaarGameServers = require('./bazaarGameServers'); // Bizarre Bazaar fork
 const registerBazaarMarkRead = require('./bazaarMarkRead'); // Bizarre Bazaar fork
 const registerBazaarSoundboard = require('./bazaarSoundboard'); // Bizarre Bazaar fork
+const registerBazaarDeafen = require('./bazaarDeafen'); // Bizarre Bazaar fork
 const registerBazaarBanners = require('./bazaarBanners');
 const modCases = require('../modCases');
 const { quietRecipients, pingedRecipients } = require('../pushMutes');
@@ -2834,6 +2835,7 @@ function setupSocketHandlers(io, db, opts = {}) {
     registerBazaarEvents(socket, ctx);
     registerBazaarGameServers(socket, ctx); // Bizarre Bazaar fork
     registerBazaarMarkRead(socket, ctx); // Bizarre Bazaar fork
+    registerBazaarDeafen(socket, ctx); // Bizarre Bazaar fork: after registerVoice
     registerBazaarSoundboard(socket, ctx); // Bizarre Bazaar fork
     registerBazaarBanners(socket, ctx);
     registerAdmin(socket, ctx);

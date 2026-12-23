@@ -651,13 +651,12 @@ _applyServerSettings() {
     if (hasBanner) {
       bannerImg.src = this.serverSettings.server_banner;
       bannerDisplay.style.display = '';
-      bannerDisplay.style.height = bannerHeight + 'px';
       bannerImg.style.objectPosition = 'center ' + bannerOffset + '%';
       mainEl?.classList.add('has-banner');
+      // Bizarre Bazaar fork: the banner is part of the top bar, so its height
+      // and the header styles no longer apply.
       mainEl?.classList.remove('banner-mode-shaded', 'banner-mode-minimal', 'banner-mode-transparent');
-      if (headerMode !== 'full') {
-        mainEl?.classList.add('banner-mode-' + headerMode);
-      }
+      this._bazaarFitTopBanner?.();
     } else {
       bannerDisplay.style.display = 'none';
       bannerImg.src = '';

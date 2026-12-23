@@ -432,6 +432,34 @@
   background: var(--bg-tertiary);
   flex-shrink: 0;
 }
+/* Bizarre Bazaar fork: your own Mute and Deafen, across the top of the voice
+   controls. .voice-panel wraps so they get a row to themselves. */
+.voice-panel { flex-wrap: wrap; }
+.bz-voice-main { flex: 1 0 100%; display: flex; gap: 6px; }
+.bz-voice-main:not(:has(button)) { display: none; }
+.bz-voice-main-btn {
+  flex: 1 1 calc(50% - 6px); min-width: 0; min-height: 40px; /* half each also in Braid, which takes them out of the row */ padding: 4px 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 14px; font-weight: 600; line-height: 1;
+  background: var(--bg-secondary); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.bz-voice-main-icon { position: relative; font-size: 18px; }
+.bz-voice-main-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bz-voice-main-btn:hover { background: var(--bg-hover); border-color: var(--accent); }
+.bz-voice-main-btn.muted { background: var(--warning); color: var(--warning-text); border-color: var(--warning); }
+#voice-mute-btn-header.muted .bz-voice-main-icon::after, #voice-mute-btn.muted .bz-voice-main-icon::after {
+  content: ''; position: absolute; top: 50%; left: 0; width: 100%; height: 2px;
+  background: #c00; transform: rotate(-45deg); pointer-events: none;
+}
+.bz-voice-main-btn.ptm-held { box-shadow: 0 0 0 2px var(--danger, #e74c3c); }
+[data-theme="win95"] .bz-voice-main-btn { background: #bfbfbf; color: #000; border: 3px outset #fff; border-radius: 0; }
+[data-theme="win95"] .bz-voice-main-btn.muted { border: 3px inset #808080; }
+/* The same two in the left sidebar (Settings > Sounds > Sidebar Voice Controls). */
+.sidebar-bottom-bar { flex-wrap: wrap; }
+.sidebar-bottom-btn.voice-header-btn.muted::after { content: none; } /* the slash is on the icon */
+.sidebar-bottom-btn.voice-header-btn { order: -1; width: auto; height: auto; padding: 4px 8px; font-size: 14px; border-radius: 8px; }
 .voice-panel-btn {
   width: 34px;
   height: 34px;

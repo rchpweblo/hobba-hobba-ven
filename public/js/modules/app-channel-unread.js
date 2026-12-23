@@ -445,7 +445,7 @@ _updateNestedIndicators() {
     if (!subs || !subs.length) continue;
     const parentEl = document.querySelector(`.channel-item[data-code="${c.code}"]`);
     if (!parentEl) continue;
-    const isCollapsed = localStorage.getItem(`haven_subs_collapsed_${c.code}`) === 'true';
+    const isCollapsed = localStorage.getItem(`haven_subs_collapsed_${c.code}`) !== 'false'; // Bizarre Bazaar fork: folded until opened
     if (isCollapsed) { setDot(parentEl, false); continue; }
     const subTotal = subs.reduce((sum, s) => sum + (this.unreadCounts[s.code] || 0), 0);
     setDot(parentEl, subTotal > 0);

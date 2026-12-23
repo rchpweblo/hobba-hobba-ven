@@ -499,14 +499,20 @@
   flex: 1 1 auto;
 }
 
-/* ── Server Banner Display (always behind all content) ─── */
+/* ── Server Banner Display ───
+   Bizarre Bazaar fork: the right side of the top bar, behind its buttons. It
+   fades out towards the last thing on the left (the update notice, when there
+   is one): app-bazaar-top-bar.js sets --bz-banner-left to where that ends. */
 .server-banner-display {
   position: absolute;
   top: 0;
-  left: 0;
+  bottom: 0;
+  left: var(--bz-banner-left, 50%);
   right: 0;
-  height: 11.25rem;
-  z-index: 0;
+  height: auto !important;
+  z-index: -1;
+  -webkit-mask-image: linear-gradient(to left, #000 45%, transparent);
+  mask-image: linear-gradient(to left, #000 45%, transparent);
   overflow: hidden;
   pointer-events: none;
 }
@@ -518,18 +524,6 @@
   display: block;
   opacity: 0.8;
 }
-/* Gradient fade at the bottom */
-.server-banner-display::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 5rem;
-  background: linear-gradient(to bottom, transparent, var(--bg-primary));
-  pointer-events: none;
-}
-
 /* Banner visible (base): header & topic above banner */
 .main.has-banner .channel-topic-bar,
 /* The banner is absolutely positioned at z-index 0, so it paints over any

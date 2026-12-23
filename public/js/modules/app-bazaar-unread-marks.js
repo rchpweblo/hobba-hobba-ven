@@ -420,7 +420,7 @@ _bzPaintAll() {
   // A row and, when its sub-channels are folded, everything under it.
   const rowState = (c) => {
     const kids = subs.get(c.id) || [];
-    const folded = kids.length && localStorage.getItem(`haven_subs_collapsed_${c.code}`) === 'true';
+    const folded = kids.length && localStorage.getItem(`haven_subs_collapsed_${c.code}`) !== 'false'; // folded until opened
     return folded ? this._bzMerge([own.get(c.code), ...kids.map(k => own.get(k.code))]) : own.get(c.code);
   };
 

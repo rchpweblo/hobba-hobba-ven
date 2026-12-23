@@ -498,10 +498,6 @@
 
   /* Status bar: condense on small tablets but keep visible */
   .status-bar .status-item:nth-child(n+5) { display: none; }
-
-  /* Server banner: smaller on mobile */
-  .server-banner-display { height: 7.5rem; }
-  .server-banner-display::after { height: 3.125rem; }
 }
 
 
@@ -960,8 +956,6 @@ body.is-ios.ios-keyboard-open .message-input-area {
   .message-input-area { padding: 0.25rem 0.5rem 0.375rem; }
   .welcome-icon { font-size: 2.25rem; }
   .welcome-content h2 { font-size: 1rem; }
-  .server-banner-display { height: 5rem; }
-  .server-banner-display::after { height: 1.875rem; }
 }
 
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•

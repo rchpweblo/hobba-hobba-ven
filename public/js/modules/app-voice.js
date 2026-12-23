@@ -283,6 +283,13 @@ _startVoiceUiReconciler() {
   this._voiceUiReconcilerTimer = setInterval(run, 5000);
 },
 
+// Bizarre Bazaar fork: the wide Mute and Deafen in the voice controls say
+// what they do beside the icon; the left sidebar's are icons only.
+_bazaarVoiceBtn(btn, icon, key) {
+  if (!btn.classList.contains('bz-voice-main-btn')) { btn.textContent = icon; return; }
+  btn.innerHTML = `<span class="bz-voice-main-icon">${icon}</span><span class="bz-voice-main-label">${t(key)}</span>`;
+},
+
 /** Update all mute/deafen button instances (sidebar + header) to reflect current state */
 _syncMuteDeafenButtons() {
   const isMuted = this.voice.isMuted;
@@ -291,7 +298,7 @@ _syncMuteDeafenButtons() {
   ['voice-mute-btn', 'voice-mute-btn-header'].forEach(id => {
     const btn = document.getElementById(id);
     if (!btn) return;
-    btn.textContent = '🎙️';
+    this._bazaarVoiceBtn(btn, '🎙️', isMuted ? 'voice.unmute' : 'voice.mute');
     btn.title = ptmHeld ? t('voice.push_to_mute_held') : t(isMuted ? 'voice.unmute' : 'voice.mute');
     btn.classList.toggle('muted', isMuted);
     btn.classList.toggle('ptm-held', ptmHeld);
@@ -299,7 +306,7 @@ _syncMuteDeafenButtons() {
   ['voice-deafen-btn', 'voice-deafen-btn-header'].forEach(id => {
     const btn = document.getElementById(id);
     if (!btn) return;
-    btn.textContent = isDeafened ? '🔇' : '🔊';
+    this._bazaarVoiceBtn(btn, isDeafened ? '🔇' : '🔊', isDeafened ? 'voice.undeafen' : 'voice.deafen');
     btn.title = t(isDeafened ? 'voice.undeafen' : 'voice.deafen');
     btn.classList.toggle('muted', isDeafened);
   });
@@ -380,11 +387,11 @@ _updateVoiceButtons(inVoice) {
     // Reset all mute/deafen buttons (sidebar + header)
     ['voice-mute-btn', 'voice-mute-btn-header'].forEach(id => {
       const b = document.getElementById(id);
-      if (b) { b.textContent = '🎙️'; b.title = t('voice.mute'); b.classList.remove('muted'); }
+      if (b) { this._bazaarVoiceBtn(b, '🎙️', 'voice.mute'); b.title = t('voice.mute'); b.classList.remove('muted'); }
     });
     ['voice-deafen-btn', 'voice-deafen-btn-header'].forEach(id => {
       const b = document.getElementById(id);
-      if (b) { b.textContent = '🔊'; b.title = t('voice.deafen'); b.classList.remove('muted'); }
+      if (b) { this._bazaarVoiceBtn(b, '🔊', 'voice.deafen'); b.title = t('voice.deafen'); b.classList.remove('muted'); }
     });
     document.getElementById('screen-share-btn').textContent = '🖥️';
     document.getElementById('screen-share-btn').title = t('voice.screen_share');

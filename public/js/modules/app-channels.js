@@ -200,6 +200,7 @@ async switchChannel(code) {
   document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
   const activeEl = document.querySelector(`.channel-item[data-code="${code}"]`);
   if (activeEl) activeEl.classList.add('active');
+  this._bazaarShowActiveSub?.(); // Bizarre Bazaar fork
 
   this.unreadCounts[code] = 0;
   this._updateBadge(code);
@@ -610,7 +611,7 @@ _renderChannels() {
     if (isSub) el.dataset.parentId = ch.parent_channel_id;
 
     const hasSubs = !isSub && (subChannelMap[ch.id] || []).length > 0;
-    const isCollapsed = hasSubs && localStorage.getItem(`haven_subs_collapsed_${ch.code}`) === 'true';
+    const isCollapsed = hasSubs && localStorage.getItem(`haven_subs_collapsed_${ch.code}`) !== 'false'; // Bizarre Bazaar fork: folded until opened
 
     const isAnnouncement = ch.notification_type === 'announcement';
     const isTemporary = !!ch.expires_at;
@@ -679,6 +680,7 @@ _renderChannels() {
           const bubble = el.querySelector('.channel-badge-bubble');
           if (bubble) bubble.remove();
         }
+        this._bazaarShowActiveSub?.(); // Bizarre Bazaar fork
         this._updateNestedIndicators();
       });
     }
@@ -888,7 +890,7 @@ _renderChannels() {
       }
       list.appendChild(chEl);
       const subs = subChannelMap[ch.id] || [];
-      const isSubCollapsed = localStorage.getItem(`haven_subs_collapsed_${ch.code}`) === 'true';
+      const isSubCollapsed = localStorage.getItem(`haven_subs_collapsed_${ch.code}`) !== 'false'; // Bizarre Bazaar fork: folded until opened
       const subHasTags = subs.some(s => s.category);
       let lastSubTag = undefined;
       subs.forEach(sub => {
@@ -974,6 +976,7 @@ _renderChannels() {
     }
   }
   } // Bizarre Bazaar fork: end of the loop over the lists
+  this._bazaarShowActiveSub?.(); // Bizarre Bazaar fork
 
   // ── "Create Temp Channel" button (visible if user has create_temp_channel perm) ──
   if (this.user?.isAdmin || this._hasPerm('create_temp_channel')) {

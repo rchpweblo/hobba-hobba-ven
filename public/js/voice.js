@@ -619,6 +619,9 @@ class VoiceManager {
     return {
       // Sent with every join and rejoin: this client can use the voice relay.
       relay: typeof window !== 'undefined' && typeof window.HavenRelaySession === 'function' ? 1 : 0,
+      // Bizarre Bazaar fork: who must not hear me (deafenUser), so nothing
+      // reaches them after a rejoin or in the next call.
+      deafened: [...(this.deafenedUsers || [])],
     };
   }
 
@@ -3379,8 +3382,10 @@ class VoiceManager {
 
     // Add our local audio tracks
     if (this.localStream) {
+      // Bizarre Bazaar fork: someone deafened stays so on a new connection.
+      const silent = this.deafenedUsers.has(userId) ? this._createSilentAudioTrack() : null;
       this.localStream.getTracks().forEach(track => {
-        connection.addTrack(track, this.localStream);
+        connection.addTrack(silent && track.kind === 'audio' ? silent : track, this.localStream);
       });
     }
 
@@ -3955,40 +3960,33 @@ class VoiceManager {
   }
 
   // ── Per-user Deafen (stop sending our audio to a specific peer) ──
+  // Bizarre Bazaar fork: in a relayed call the server is what sends our mic to
+  // each person, so it is told who to leave out (src/socketHandlers/
+  // bazaarDeafen.js). Someone connected to us directly gets a silent track.
 
   deafenUser(userId) {
-    const peer = this.peers.get(userId);
-    if (!peer) return;
     this.deafenedUsers.add(userId);
-
-    // Replace our audio track with a silent one for this peer
-    const senders = peer.connection.getSenders();
-    const audioSender = senders.find(s => s.track && s.track.kind === 'audio' &&
-      (!this.screenStream || !this.screenStream.getAudioTracks().includes(s.track)));
-    if (audioSender) {
-      // Create a silent audio track
-      const silentTrack = this._createSilentAudioTrack();
-      // Store original track for restore
-      peer._originalAudioTrack = audioSender.track;
-      audioSender.replaceTrack(silentTrack).catch((err) => { console.warn('[Voice] could not swap in the silent track', err); });
-    }
+    this._sendDeafened();
+    this._swapMicFor(userId, this._createSilentAudioTrack());
   }
 
   undeafenUser(userId) {
-    const peer = this.peers.get(userId);
-    if (!peer) return;
     this.deafenedUsers.delete(userId);
+    this._sendDeafened();
+    // The mic as it is now: it may have been switched in the meantime.
+    this._swapMicFor(userId, this.localStream?.getAudioTracks()[0]);
+  }
 
-    // Restore the original audio track
-    if (peer._originalAudioTrack) {
-      const senders = peer.connection.getSenders();
-      const audioSender = senders.find(s => s.track && s.track.kind === 'audio' &&
-        (!this.screenStream || !this.screenStream.getAudioTracks().includes(s.track)));
-      if (audioSender) {
-        audioSender.replaceTrack(peer._originalAudioTrack).catch((err) => { console.warn('[Voice] could not restore the microphone track', err); });
-      }
-      peer._originalAudioTrack = null;
-    }
+  _sendDeafened() {
+    this.socket.emit('bazaar-deafen', { deafened: [...this.deafenedUsers] });
+  }
+
+  _swapMicFor(userId, track) {
+    const peer = this.peers.get(userId);
+    if (!peer || !track) return;
+    const sender = peer.connection.getSenders().find(s => s.track && s.track.kind === 'audio' &&
+      (!this.screenStream || !this.screenStream.getAudioTracks().includes(s.track)));
+    sender?.replaceTrack(track).then(() => this._applyAudioBitrate(peer.connection)).catch((err) => { console.warn('[Voice] could not swap the microphone track', err); });
   }
 
   isUserDeafened(userId) {
@@ -4120,7 +4118,8 @@ class VoiceManager {
     // switchCamera). (#5426)
     const newTrack = this.localStream.getAudioTracks()[0];
     const swaps = [];
-    for (const [, peer] of this.peers) {
+    for (const [peerUserId, peer] of this.peers) {
+      if (this.deafenedUsers.has(peerUserId)) continue; // Bizarre Bazaar fork: they keep the silent track
       const senders = peer.connection.getSenders();
       const audioSender = senders.find(s => s.track && s.track.kind === 'audio' &&
         (!this.screenStream || !this.screenStream.getAudioTracks().includes(s.track)));

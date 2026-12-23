@@ -1915,7 +1915,7 @@
       "shaded": "Shaded Header",
       "minimal": "Minimal Header",
       "transparent": "Transparent Header",
-      "hint": "How the banner interacts with the channel header area. These settings are per-device.",
+      "hint": "Which part of the picture shows in the top bar. This setting is per-device.",
       "use_default": "Use the server's default"
     },
     "chat_behavior": {
@@ -1987,7 +1987,7 @@
       "hide_voice_panel": "Hide Voice Panel",
       "hide_voice_panel_hint": "Hide the voice users panel on desktop. Voice users are still shown in channel indicators.",
       "sidebar_voice_controls": "Sidebar Voice Controls",
-      "sidebar_voice_controls_hint": "Show mute/deafen buttons in the sidebar instead of the voice panel header.",
+      "sidebar_voice_controls_hint": "Show mute/deafen buttons at the bottom of the left sidebar instead of in the voice controls.",
       "voice_action_cues": "Mute / PTT Cues",
       "voice_action_cues_hint": "Play short cue tones when muting, unmuting, deafening, or using push-to-talk in Haven Desktop.",
       "sound_manager_btn": "Sound Manager",
@@ -2530,7 +2530,7 @@
       "server_banner_hint": "Server banner (wide, max 4 MB)",
       "banner_default_height": "Default height",
       "banner_default_offset": "Default vertical offset",
-      "banner_defaults_hint": "Everyone sees the banner at this height and offset unless they pick their own under Settings > Banner Display.",
+      "banner_defaults_hint": "Which part of the picture shows in the top bar, unless someone picks their own under Settings > Banner Display.",
       "banner_default_saved": "Banner default saved",
       "appearance_welcome": "Appearance & Welcome",
       "welcome_message": "Welcome Message",

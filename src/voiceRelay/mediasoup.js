@@ -179,7 +179,10 @@ class MediasoupRelay {
   }
 
   /** Joins a call: what the browser needs to set up its two connections. */
-  async join(code, peerId, userId) {
+  // `deafened` (Bizarre Bazaar fork): the ids of the people this one has
+  // deafened, who are never sent their mic (applyDeafened,
+  // src/socketHandlers/bazaarDeafen.js).
+  async join(code, peerId, userId, deafened = new Set()) {
     const room = await this._room(code);
     if (room.peers.has(peerId)) this.leave(code, peerId);
     // `watching`: sharers whose screen this person has open. Screen video is
@@ -189,7 +192,7 @@ class MediasoupRelay {
     // `pending`: sources being set up right now, so two at once cannot both win.
     const peer = {
       userId, transports: new Map(), producers: new Map(), consumers: new Map(),
-      watching: new Set(), byProducer: new Map(), pending: new Set(),
+      watching: new Set(), byProducer: new Map(), pending: new Set(), deafened,
     };
     room.peers.set(peerId, peer);
     const make = async (direction) => {
@@ -310,12 +313,39 @@ class MediasoupRelay {
 
   /** Unpauses a received track once the browser is ready for it. */
   async resumeConsumer(code, peerId, consumerId) {
-    const { peer } = this._peer(code, peerId);
+    const { room, peer } = this._peer(code, peerId);
     const c = peer.consumers.get(consumerId);
     if (!c) return;
+    // Bizarre Bazaar fork: a mic waits while its owner has this person
+    // deafened, and starts when that ends (applyDeafened).
+    if (c.appData.source === 'mic') {
+      c.appData.ready = true;
+      const owner = [...room.peers.values()].find(p => p.userId === c.appData.sharerId);
+      if (owner?.deafened.has(peer.userId)) return;
+    }
     // Screen video waits until its tile is open (setWatching).
     if (c.appData.source === 'screen' && !peer.watching.has(c.appData.sharerId)) return;
     await c.resume();
+  }
+
+  /**
+   * Bizarre Bazaar fork: this person's list of deafened people. Stops sending
+   * their mic to the ones on it and starts it again for the others.
+   */
+  async applyDeafened(code, peerId, deafened) {
+    const room = this.rooms.get(code);
+    const owner = room?.peers.get(peerId);
+    if (!owner) return;
+    owner.deafened = deafened;
+    const changes = [];
+    for (const peer of room.peers.values()) {
+      for (const c of peer.consumers.values()) {
+        if (c.closed || c.appData.source !== 'mic' || c.appData.sharerId !== owner.userId) continue;
+        if (owner.deafened.has(peer.userId)) changes.push(c.pause());
+        else if (c.appData.ready) changes.push(c.resume());
+      }
+    }
+    await Promise.all(changes);
   }
 
   /** The person opened (or closed) a sharer's screen: start or stop its video. */

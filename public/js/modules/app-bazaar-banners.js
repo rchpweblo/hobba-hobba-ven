@@ -236,7 +236,7 @@ _bazaarBannerStyle() {
   // menu) open over the banner instead of under it.
   s.textContent = `
     .bz-banner { flex-shrink: 0; position: relative; z-index: 1; display: flex; flex-direction: column; max-height: 40vh;
-      margin: 0; padding: 8px 14px 10px; background: var(--bg-secondary); border-bottom: 1px solid var(--border);
+      margin: 0; padding: 8px 14px 10px; background: var(--bg-primary); border-bottom: 1px solid var(--border);
       border-left: 3px solid var(--accent); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18); }
     .bz-banner-folded { padding-top: 4px; padding-bottom: 4px; }
     .bz-banner-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }

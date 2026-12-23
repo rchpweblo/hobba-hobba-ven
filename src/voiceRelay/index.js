@@ -112,6 +112,7 @@ function createVoiceRelay({ getSetting, onRoomLost, onRelayEnded = () => {} }) {
     consume: (...a) => builtin.consume(...a),
     resumeConsumer: (...a) => builtin.resumeConsumer(...a),
     setWatching: (...a) => builtin.setWatching(...a),
+    applyDeafened: (...a) => builtin.applyDeafened(...a), // Bizarre Bazaar fork
     closeSources: (...a) => builtin.closeSources(...a),
     sessions: () => builtin.sessions(),
     leave: (...a) => builtin.leave(...a),

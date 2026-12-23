@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <title>Haven</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cG9seWdvbiBwb2ludHM9IjUwLDMgOTMsMjggOTMsNzIgNTAsOTcgNyw3MiA3LDI4IiBmaWxsPSJub25lIiBzdHJva2U9IiM2YjRmZGIiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjx0ZXh0IHg9IjUwIiB5PSI2MyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9IkFyaWFsLEhlbHZldGljYSxzYW5zLXNlcmlmIiBmb250LXdlaWdodD0iYm9sZCIgZm9udC1zaXplPSIzOCIgZmlsbD0iIzZiNGZkYiIgb3BhY2l0eT0iMC45NSI+SDwvdGV4dD48L3N2Zz4=">
-  <link rel="stylesheet" href="/css/style.css?v=4.29.63-bazaar-2">
+  <link rel="stylesheet" href="/css/style.css?v=4.29.63-bazaar-3">
   <script src="/js/theme-compat.js?v=4.24.18"></script>
   <script src="/js/theme-init.js?v=4.27.19"></script>
 </head>
@@ -347,8 +347,8 @@
             <button id="mobile-settings-btn" class="sidebar-bottom-btn mobile-settings-btn" data-i18n-title="settings.title" title="Settings">⚙️</button>
             <span style="flex:1"></span>
             <button id="donors-btn" class="sidebar-bottom-btn donate-btn">❤️</button>
-            <button id="voice-mute-btn" class="sidebar-bottom-btn voice-header-btn" data-i18n-title="voice.mute" title="Mute" style="display:none">🎙️</button>
-            <button id="voice-deafen-btn" class="sidebar-bottom-btn voice-header-btn" data-i18n-title="voice.deafen" title="Deafen" style="display:none">🔊</button>
+            <button id="voice-mute-btn" class="sidebar-bottom-btn voice-header-btn bz-voice-main-btn" data-i18n-title="voice.mute" title="Mute" style="display:none">🎙️</button>
+            <button id="voice-deafen-btn" class="sidebar-bottom-btn voice-header-btn bz-voice-main-btn" data-i18n-title="voice.deafen" title="Deafen" style="display:none">🔊</button>
           </div>
         </div>
       </aside>
@@ -356,11 +356,12 @@
       <!-- ─── Main Content ────────────────────────────── -->
       <main class="main" data-haven-region="main">
         <div id="fx-layers"></div>
-        <!-- Server Banner (always behind all content) -->
-        <div id="server-banner-display" class="server-banner-display" style="display:none">
-          <img id="server-banner-img" class="server-banner-img" src="" data-i18n-alt="media.server_banner_alt" alt="Server banner">
-        </div>
         <header class="channel-header" data-haven-region="channel-header">
+          <!-- Server banner: the right side of the top bar, behind its buttons
+               (Bizarre Bazaar fork, app-bazaar-top-bar.js) -->
+          <div id="server-banner-display" class="server-banner-display" style="display:none">
+            <img id="server-banner-img" class="server-banner-img" src="" data-i18n-alt="media.server_banner_alt" alt="Server banner">
+          </div>
           <button id="mobile-menu-btn" class="mobile-menu-btn" data-i18n-title="header.mobile_menu" data-i18n-aria-label="header.mobile_menu" title="Menu" aria-label="Menu">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
               <line x1="3" y1="6" x2="21" y2="6"/>
@@ -799,8 +800,6 @@
               <h5 class="panel-title" style="margin-bottom:0"><span class="title-emoji">🔊 </span><span data-i18n="right_sidebar.voice_title">Voice</span></h5>
               <button id="mobile-right-close" class="mobile-panel-close mobile-panel-close-right" data-i18n-title="modals.common.close" data-i18n-aria-label="right_sidebar.close_panel" title="Close" aria-label="Close panel">&times;</button>
               <div class="voice-header-actions">
-                <button id="voice-mute-btn-header" class="voice-header-btn" data-i18n-title="voice.mute" title="Mute" style="display:none">🎙️</button>
-                <button id="voice-deafen-btn-header" class="voice-header-btn" data-i18n-title="voice.deafen" title="Deafen" style="display:none">🔊</button>
               </div>
             </div>
             <button id="voice-join-mobile" class="btn-voice mobile-voice-join" style="display:none"><span data-i18n="voice.join">🎤 Join Voice</span></button>
@@ -925,6 +924,11 @@
         </div>
         <!-- Voice controls bar (pinned above settings) -->
         <div id="voice-panel" class="voice-panel" data-haven-region="voice-controls" style="display:none">
+          <!-- Bizarre Bazaar fork: a row of their own; they were small icons in the Voice heading -->
+          <div class="bz-voice-main">
+            <button id="voice-mute-btn-header" class="bz-voice-main-btn" data-i18n-title="voice.mute" title="Mute" style="display:none"></button>
+            <button id="voice-deafen-btn-header" class="bz-voice-main-btn" data-i18n-title="voice.deafen" title="Deafen" style="display:none"></button>
+          </div>
           <button id="voice-cam-btn" class="voice-panel-btn" data-i18n-title="voice.panel.camera" title="Camera">📷</button>
           <button id="screen-share-btn" class="voice-panel-btn" data-i18n-title="voice.screen_share" title="Share Screen">🖥️</button>
           <button id="voice-soundboard-btn" class="voice-panel-btn" data-i18n-title="voice.panel.soundboard" title="Soundboard">🎵</button>
@@ -2066,7 +2070,7 @@
       <!-- Banner Display (client-side) -->
       <div class="settings-section" id="section-banner-display" style="border-top: 1px solid var(--border-light); padding-top: 16px; margin-top: 8px; display:none;">
         <h5 class="settings-section-title">🏞️ <span data-i18n="settings.banner_display.title">Banner Display</span></h5>
-        <label style="margin-top:4px;display:flex;align-items:center;gap:8px;font-size:0.75rem">
+        <label style="display:none;margin-top:4px;align-items:center;gap:8px;font-size:0.75rem">
           <span style="white-space:nowrap" data-i18n="settings.banner_display.height">Banner height</span>
           <input type="range" id="banner-height-slider" min="80" max="400" step="10" value="180" style="flex:1">
           <span id="banner-height-value" style="min-width:36px;text-align:right;font-variant-numeric:tabular-nums">180px</span>
@@ -2077,7 +2081,7 @@
           <span id="banner-offset-value" style="min-width:30px;text-align:right;font-variant-numeric:tabular-nums">0%</span>
         </label>
         <button type="button" class="btn-sm" id="banner-use-default-btn" style="margin-top:6px;display:none" data-i18n="settings.banner_display.use_default">Use the server's default</button>
-        <label class="select-row" style="margin-top:8px">
+        <label class="select-row" style="display:none;margin-top:8px">
           <span data-i18n="settings.banner_display.header_style">Header style</span>
           <select id="banner-header-mode" style="max-width:160px">
             <option value="full" data-i18n="settings.banner_display.full">Full Header (opaque)</option>
@@ -2949,7 +2953,7 @@
                 </div>
               </div>
             </div>
-            <label style="margin-top:8px;display:flex;align-items:center;gap:8px;font-size:0.75rem">
+            <label style="display:none;margin-top:8px;align-items:center;gap:8px;font-size:0.75rem">
               <span style="white-space:nowrap" data-i18n="settings.admin.banner_default_height">Default height</span>
               <input type="range" id="banner-default-height-slider" min="80" max="400" step="10" value="180" style="flex:1">
               <span id="banner-default-height-value" style="min-width:36px;text-align:right;font-variant-numeric:tabular-nums">180px</span>
@@ -5621,7 +5625,7 @@
   <script src="/js/servers.js?v=4.23.9"></script>
   <script src="/js/voice-relay.js?v=4.27.5"></script>
   <script src="/js/bazaar-strong-noise.js?v=bazaar-1"></script>
-  <script src="/js/voice.js?v=4.29.11-bazaar-3"></script>
+  <script src="/js/voice.js?v=4.29.11-bazaar-4"></script>
   <script src="/js/modmode.js?v=4.21.0-bazaar-1"></script>
   <script src="/js/e2e-group.js?v=4.21.0"></script>
   <script src="/js/e2e.js?v=4.21.0"></script>

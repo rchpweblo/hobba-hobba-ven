@@ -2,7 +2,7 @@
    HAVEN: Multi-Theme Stylesheet
    Themes: Haven (default), Discord, Matrix, Tron, HALO, LoTR
    â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
-@import url('/css/voice.css?v=4.24.5');
+@import url('/css/voice.css?v=4.24.5-bazaar-1');
 @import url('/css/music.css?v=4.27.17');
 @import url('/css/style-themes.css?v=4.27.19');
 @import url('/css/style-themes-win95-light.css?v=4.24.16');
@@ -18,12 +18,12 @@
 @import url('/css/style-tags-uploads-search.css?v=4.29.42');
 @import url('/css/style-e2e-spoilers.css?v=4.26.17');
 @import url('/css/style-settings.css?v=4.27.29');
-@import url('/css/style-mobile.css?v=4.26.10');
+@import url('/css/style-mobile.css?v=4.26.10-bazaar-1');
 @import url('/css/style-streams-markdown.css?v=4.27.56-bazaar-1');
 @import url('/css/style-presence-connections.css?v=4.29.30');
 @import url('/css/style-media-controls.css?v=4.29.63');
 @import url('/css/style-roles-layout-polls.css?v=4.22.12');
-@import url('/css/style-admin-panels.css?v=4.27.9');
+@import url('/css/style-admin-panels.css?v=4.27.9-bazaar-1');
 @import url('/css/style-channel-types.css?v=4.27.42');
 @import url('/css/style-gallery-ferry-forums.css?v=4.29.17');
 @import url('/css/style-move-thread.css?v=4.29.40');
