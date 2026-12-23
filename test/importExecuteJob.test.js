@@ -44,7 +44,7 @@ const start = (importId, selectedChannels, who = 'admin') => call('POST /api/imp
 const poll = (jobId, who = 'admin') => call('GET /api/import/discord/execute/:jobId', {
   headers: { authorization: 'Bearer ' + who }, params: { jobId },
 });
-const tempPathFor = (importId) => path.join(os.tmpdir(), `haven-import-${importId}.json`);
+const tempPathFor = (importId) => require('../src/bazaarImportTemp').importFile(importId);
 const writeImportFile = (data) => {
   const importId = crypto.randomBytes(16).toString('hex');
   fs.writeFileSync(tempPathFor(importId), JSON.stringify(data));

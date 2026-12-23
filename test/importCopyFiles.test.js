@@ -42,7 +42,7 @@ global.fetch = async (url) => {
 
 async function runImport(channelId, name, copyFiles) {
   const importId = crypto.randomBytes(16).toString('hex');
-  fs.writeFileSync(path.join(os.tmpdir(), `haven-import-${importId}.json`), JSON.stringify({ channels: [{
+  fs.writeFileSync(require('../src/bazaarImportTemp').importFile(importId), JSON.stringify({ channels: [{
     discordId: channelId, name, topic: '', kind: 'text',
     messages: [{ discordId: channelId + '1', author: 'dt64', timestamp: new Date(2026, 4, 1).toISOString(),
       content: '📎 [notes.txt](https://cdn.discordapp.com/attachments/1/2/notes.txt?ex=1)' }],

@@ -2989,7 +2989,7 @@ const os = require('os');
 // Multer instance for import uploads (ZIP/JSON up to 500 MB)
 const importUpload = multer({
   storage: multer.diskStorage({
-    destination: os.tmpdir(),
+    destination: require('./src/bazaarImportTemp').IMPORT_TMP_DIR, // Bizarre Bazaar fork: not the shared temp folder
     filename: (req, file, cb) => {
       const ext = path.extname(file.originalname).toLowerCase();
       cb(null, `haven-import-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`);

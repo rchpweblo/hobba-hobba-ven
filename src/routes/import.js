@@ -5,7 +5,6 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const crypto = require('crypto');
-const os = require('os');
 const { verifyToken } = require('../auth');
 const { parseDiscordExport, isReactionEmoji, importedReactionEmoji } = require('../importDiscord');
 const { accessContext, canReadHistory } = require('../discordPermissions');
@@ -14,6 +13,7 @@ const { unescapeDiscord, forwardedMessage, quoteForwarded } = require('../discor
 const { copyAttachments } = require('../importFiles');
 const bazaarStickers = require('../bazaarStickers'); // Bizarre Bazaar fork
 const bazaarFerrySync = require('../bazaarFerrySync'); // Bizarre Bazaar fork
+const { importFile, startImportSweep } = require('../bazaarImportTemp'); // Bizarre Bazaar fork
 
 module.exports = function registerImport(deps) {
   const { uploadDiskGuard, app, verifyAdminFromDb, uploadLimiter, importUpload } = deps;
@@ -32,11 +32,11 @@ module.exports = function registerImport(deps) {
 
         // Save parsed data to temp so the execute step can read it
         const importId = crypto.randomBytes(16).toString('hex');
-        const tempPath = path.join(os.tmpdir(), `haven-import-${importId}.json`);
+        const tempPath = importFile(importId);
         fs.writeFileSync(tempPath, JSON.stringify(result));
 
         // Clean up the uploaded raw file
-        try { fs.unlinkSync(req.file.path); } catch { /* cleanupTempImports() sweeps any haven-import leftover */ }
+        try { fs.unlinkSync(req.file.path); } catch { /* the import sweep takes any leftover */ }
 
         // Return preview (channel list + counts, NOT the full messages)
         res.json({
@@ -473,7 +473,7 @@ module.exports = function registerImport(deps) {
     }
 
     const importId = crypto.randomBytes(16).toString('hex');
-    const tempPath = path.join(os.tmpdir(), `haven-import-${importId}.json`);
+    const tempPath = importFile(importId);
     fs.writeFileSync(tempPath, JSON.stringify(result));
 
     finish(200, {
@@ -517,7 +517,7 @@ module.exports = function registerImport(deps) {
       return res.status(400).json({ error: 'Invalid import ID' });
     }
 
-    const tempPath = path.join(os.tmpdir(), `haven-import-${importId}.json`);
+    const tempPath = importFile(importId);
     if (!fs.existsSync(tempPath)) {
       return res.status(404).json({ error: 'Import data expired or not found. Please re-upload.' });
     }
@@ -786,7 +786,7 @@ module.exports = function registerImport(deps) {
       }
 
       // Clean up temp file
-      try { fs.unlinkSync(tempPath); } catch { /* cleanupTempImports() sweeps any haven-import leftover */ }
+      try { fs.unlinkSync(tempPath); } catch { /* the import sweep takes any leftover */ }
 
       Object.assign(stats, { filesCopied: fileState.copied || 0, filesLeftAsLinks: fileState.skipped || 0, diskFull: !!fileState.stopped });
       finish(200, { success: true, ...stats });
@@ -804,23 +804,7 @@ module.exports = function registerImport(deps) {
     }
   }
 
-  // ── Periodic cleanup of orphaned import temp files (1 hour TTL) ──
-  function cleanupTempImports() {
-    try {
-      const tmpDir = os.tmpdir();
-      const cutoff = Date.now() - 60 * 60 * 1000; // 1 hour
-      for (const f of fs.readdirSync(tmpDir)) {
-        if (!f.startsWith('haven-import-')) continue;
-        const fp = path.join(tmpDir, f);
-        try {
-          const stat = fs.statSync(fp);
-          if (stat.mtimeMs < cutoff) fs.unlinkSync(fp);
-        } catch { /* file in use or already removed; the next sweep retries */ }
-      }
-    } catch { /* temp dir unreadable; orphaned import files are only disk clutter */ }
-  }
-  // Run once at startup to clean up any stale files from previous crashes
-  cleanupTempImports();
-  setInterval(cleanupTempImports, 15 * 60 * 1000); // then every 15 min
+  // Import files nobody confirmed go after an hour (src/bazaarImportTemp.js).
+  startImportSweep();
 
 };

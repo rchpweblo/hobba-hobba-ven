@@ -55,7 +55,7 @@ test('a thread with a sub-channel of its own is imported into it; other threads 
     { discordId: '502', name: 'Balls Gate', kind: 'thread', parentId: '500', messages: msgs('balls', 2, 9300) },
   ] };
   const importId = crypto.randomBytes(16).toString('hex');
-  fs.writeFileSync(path.join(os.tmpdir(), `haven-import-${importId}.json`), JSON.stringify(data));
+  fs.writeFileSync(require('../src/bazaarImportTemp').importFile(importId), JSON.stringify(data));
 
   const started = await call('POST /api/import/discord/execute', {
     headers: { authorization: 'Bearer admin' },

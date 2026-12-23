@@ -52,7 +52,7 @@ test('forwards come in quoted, and escaped punctuation reads as on Discord', asy
     if (r.body.state === 'done') done = r;
   }
   assert.ok(done, 'the job finishes');
-  const file = path.join(os.tmpdir(), `haven-import-${done.body.importId}.json`);
+  const file = require('../src/bazaarImportTemp').importFile(done.body.importId);
   const messages = JSON.parse(fs.readFileSync(file, 'utf8')).channels[0].messages;
   fs.rmSync(file, { force: true });
   const byId = Object.fromEntries(messages.map(m => [m.discordId, m.content]));

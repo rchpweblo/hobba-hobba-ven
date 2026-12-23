@@ -751,3 +751,6 @@ upstream's `?v=` numbers.
 - **Search for messages that mention someone (release 71).** `mentions:<person>` in the search box, or the new "mentions:" button under Filters, finds messages that @mention that person or reply to one of theirs, their own left out. It takes a Haven login, a display name or a Discord name (in quotes when it has a space), and a linked Discord account is the same person. @everyone, @here and roles are not counted. `mentions:me` is unchanged.
   Files: `src/bazaarMentionSearch.js`, `src/socketHandlers/messages.js`, `public/js/modules/app-search.js`, `public/js/app.js`, `public/app.html`.
   Test: `test/bazaarMentionSearch.test.js`.
+- **Discord imports wait in their own folder (release 72).** An import between its preview and its confirmation, and the raw uploaded export, are kept in `import-tmp/` in the data folder instead of the system's temp folder. Haven used to list the whole shared temp folder every 15 minutes to find abandoned ones, with everything else waiting; on a machine where another program had left 600,000 files there, that froze Haven for most of a second each time. The hourly limit is unchanged, and the sweep no longer blocks.
+  Files: `src/bazaarImportTemp.js`, `src/routes/import.js`, `server.js`.
+  Tests: `test/bazaarImportTemp.test.js`, `test/bazaarImportTempUpload.integration.test.js`.

@@ -76,7 +76,7 @@ test('starting a fetch answers at once with a job, and polling returns the resul
   assert.equal(done.body.totalMessages, 130);
   assert.equal(done.body.channels[0].messageCount, 130);
   assert.ok(reads >= 2);
-  fs.rmSync(path.join(os.tmpdir(), `haven-import-${done.body.importId}.json`), { force: true });
+  fs.rmSync(require('../src/bazaarImportTemp').importFile(done.body.importId), { force: true });
 
   const again = await poll();
   assert.equal(again.status, 404, 'a delivered result is not kept');

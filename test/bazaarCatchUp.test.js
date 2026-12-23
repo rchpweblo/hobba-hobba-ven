@@ -94,11 +94,11 @@ test('a read with `after` fetches only what came after it, across pages', async 
   const reads = requested.filter(r => r.startsWith(`/channels/${CHAT}/messages`));
   assert.deepEqual(reads.map(r => new URL('http://x' + r).searchParams.get('after')), [id(39), id(139), id(239)],
     'each page goes on from the newest id of the one before');
-  const data = JSON.parse(fs.readFileSync(path.join(os.tmpdir(), `haven-import-${done.body.importId}.json`), 'utf8'));
+  const data = JSON.parse(fs.readFileSync(require('../src/bazaarImportTemp').importFile(done.body.importId), 'utf8'));
   const ids = data.channels[0].messages.map(m => m.discordId);
   assert.equal(new Set(ids).size, 210);
   assert.ok(!ids.includes(id(39)) && ids.includes(id(40)) && ids.includes(id(249)));
-  fs.rmSync(path.join(os.tmpdir(), `haven-import-${done.body.importId}.json`), { force: true });
+  fs.rmSync(require('../src/bazaarImportTemp').importFile(done.body.importId), { force: true });
 });
 
 test('threads that share a name each get their own messages', async () => {
@@ -107,7 +107,7 @@ test('threads that share a name each get their own messages', async () => {
     messages: [{ discordId: id(5100 + n), author: 'someone', content: `spam ${n}`, timestamp: at(n) }] });
   const data = { channels: [thread(1), thread(2), thread(3)] };
   const importId = crypto.randomBytes(16).toString('hex');
-  fs.writeFileSync(path.join(os.tmpdir(), `haven-import-${importId}.json`), JSON.stringify(data));
+  fs.writeFileSync(require('../src/bazaarImportTemp').importFile(importId), JSON.stringify(data));
   const written = await call('POST /api/import/discord/execute', {
     headers: { authorization: 'Bearer admin' },
     body: { importId, copyFiles: false, selectedChannels: data.channels.map(c => ({ discordId: c.discordId, originalName: c.name, name: c.name })) },

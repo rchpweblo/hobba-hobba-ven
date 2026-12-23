@@ -122,7 +122,7 @@ test('a hidden channel picked anyway is skipped by name, the rest import', async
   assert.deepEqual(done.body.skipped.sort(), ['secret', 'secret plans']);
   assert.deepEqual(done.body.channels.map(c => c.name).sort(), ['general', 'opened']);
   assert.ok(!requested.includes(`/channels/${SECRET}/messages`), 'a hidden channel is never read');
-  fs.rmSync(path.join(os.tmpdir(), `haven-import-${done.body.importId}.json`), { force: true });
+  fs.rmSync(require('../src/bazaarImportTemp').importFile(done.body.importId), { force: true });
 });
 
 test('when every pick is hidden the error says what to do in Discord', async () => {
