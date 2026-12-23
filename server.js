@@ -141,6 +141,7 @@ const { setupSocketHandlers, sanitizeText, sanitizeSoundName, sanitizeBorderTran
 const { initFerry, stopFerry } = require('./src/ferry');
 const bazaarFerryThreads = require('./src/bazaarFerryThreads');
 const bazaarFerryPings = require('./src/bazaarFerryPings'); // Bizarre Bazaar fork
+const bazaarFreezeLog = require('./src/bazaarFreezeLog'); // Bizarre Bazaar fork
 const { threadExtras: forumBlogThreadExtras } = require('./src/forumBlog');
 const { canAccessVoiceChannel, getAccessibleVoiceChannels } = require('./src/botVoice');
 const { CREATOR_NOT_BANNED_SQL, tokenStillReaches } = require('./src/botAccess');
@@ -3097,6 +3098,7 @@ const io = new Server(server, {
 
 // Initialize
 const db = await initDatabaseAsync();
+bazaarFreezeLog.watchDatabase(db); // Bizarre Bazaar fork
 const postgresPreview = db.kind === 'postgres';
 
 // (#5335) Seed starter stickers now that the DB is ready.
@@ -3550,15 +3552,11 @@ process.on('exit', (code) => {
 // Detects when the event loop is blocked (heavy sync SQLite ops
 // or native module work).  Logs a warning when lag exceeds 500ms
 // so we can correlate with crashes on low-power hardware.
-let _lastTick = Date.now();
-setInterval(() => {
-  const now = Date.now();
-  const lag = now - _lastTick - 2000; // expected interval is 2s
-  if (lag > 500) {
-    logCrash('Event loop lag', `${lag}ms (event loop was blocked)`);
-  }
-  _lastTick = now;
-}, 2000).unref();
+// Bizarre Bazaar fork: measured exactly, with what caused it
+// (src/bazaarFreezeLog.js).
+bazaarFreezeLog.watchLoop((ms, cause) => {
+  logCrash('Event loop lag', `${ms}ms (event loop was blocked)${cause ? ` - ${cause}` : ''}`);
+});
 
 // ── Memory watchdog ──────────────────────────────────────
 // Periodically log memory usage and nudge GC when heap is getting large.

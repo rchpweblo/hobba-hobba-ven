@@ -46,6 +46,7 @@ const { advanceThreadRead, openThreadRead, latestTopSql } = createReadPositions;
 const emitChannelRead = require('./channelReadEvents');
 const { mentionsMeCondition } = require('../mentionFilter');
 const bazaarMentionSearch = require('../bazaarMentionSearch'); // Bizarre Bazaar fork
+const { readThread } = require('../bazaarReadThread'); // Bizarre Bazaar fork
 
 module.exports = function register(socket, ctx) {
   const { io, db, state, userHasPermission, getUserEffectiveLevel, getChannelRoleChain,
@@ -629,7 +630,7 @@ module.exports = function register(socket, ctx) {
   // top. Paginated 25/page with a total count. DMs are searched client-side
   // (E2E), so they never reach here. (search-overhaul phase 2)
   const SEARCH_PAGE_SIZE = 25;
-  socket.on('search-messages', (data) => {
+  socket.on('search-messages', async (data) => {
     if (!data || typeof data !== 'object') return;
     let query = typeof data.query === 'string' ? data.query.trim().slice(0, 300) : '';
     if (!query) return;
@@ -795,8 +796,10 @@ module.exports = function register(socket, ctx) {
     let results = [];
     let total = 0;
     try {
-      total = db.prepare(`SELECT count(*) AS n FROM ${fromSql} WHERE ${whereSql}`).get(...params).n;
-      results = db.prepare(`
+      // Bizarre Bazaar fork: both read in a thread of their own, or a search
+      // held up everyone else for as long as it took (src/bazaarReadThread.js).
+      // A newer search from the same person replaces one still waiting.
+      const rows = await readThread(db).all([[`SELECT count(*) AS n FROM ${fromSql} WHERE ${whereSql}`, params], [`
         SELECT m.id, m.content, m.created_at,
                COALESCE(u.display_name, u.username, '[Deleted User]') AS username, u.id AS user_id,
                c.name AS channel_name, c.code AS channel_code
@@ -804,7 +807,10 @@ module.exports = function register(socket, ctx) {
         WHERE ${whereSql}
         ORDER BY ${orderSql}
         LIMIT ${SEARCH_PAGE_SIZE} OFFSET ?
-      `).all(...params, (page - 1) * SEARCH_PAGE_SIZE);
+      `, [...params, (page - 1) * SEARCH_PAGE_SIZE]]], { key: token === undefined ? null : socket.id });
+      if (!rows || !socket.connected) return;
+      total = rows[0][0].n;
+      results = rows[1];
     } catch (e) {
       console.warn('[search] query failed:', e.message);
       return socket.emit('search-results', empty);
@@ -854,7 +860,7 @@ module.exports = function register(socket, ctx) {
   // Photos / videos / audio / files come from /uploads/ URLs and the
   // [file:name](/uploads/path) markdown wrapper. Links are http(s)://
   // URLs in message bodies that don't point at /uploads/.
-  socket.on('get-channel-media', (data) => {
+  socket.on('get-channel-media', async (data) => {
     if (!data || typeof data !== 'object') return;
     const code = typeof data.code === 'string' ? data.code.trim() : '';
     if (!code || !/^[a-f0-9]{8}$/i.test(code)) return;
@@ -869,7 +875,10 @@ module.exports = function register(socket, ctx) {
 
     // Pull every message in this channel that mentions /uploads/ or http(s)://
     // Cap at 5000 to avoid pathological loads on giant channels.
-    const rows = db.prepare(`
+    // Bizarre Bazaar fork: read in a thread of its own (src/bazaarReadThread.js).
+    let rows;
+    try {
+      [rows] = await readThread(db).all([[`
       SELECT m.id, m.content, m.created_at, m.original_name,
              m.persona_id, m.persona_username, m.persona_avatar,
              COALESCE(m.persona_username, m.webhook_username, u.display_name, u.username, '[Deleted User]') as username,
@@ -880,7 +889,12 @@ module.exports = function register(socket, ctx) {
         AND (m.content LIKE '%/uploads/%' ESCAPE '\\' OR m.content LIKE '%http://%' ESCAPE '\\' OR m.content LIKE '%https://%' ESCAPE '\\')
       ORDER BY m.created_at DESC, m.id DESC
       LIMIT 5000
-    `).all(channel.id, groupHistoryFloor(db, channel, socket.user.id));
+    `, [channel.id, groupHistoryFloor(db, channel, socket.user.id)]]]);
+    } catch (e) {
+      console.warn('[media] could not read the gallery:', e.message);
+      return socket.emit('error-msg', 'Could not load the media of this channel');
+    }
+    if (!rows || !socket.connected) return;
 
     const photos = [];
     const videos = [];

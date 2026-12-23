@@ -2379,6 +2379,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       socket.disconnect(true);
       return;
     }
+    require('../bazaarFreezeLog').watchSocket(socket); // Bizarre Bazaar fork
 
     if (socket.user.isBot) {
       console.log(`Bot ${socket.user.displayName} connected to the voice gateway`);
