@@ -49,7 +49,7 @@ import ChannelUnreadMethods from './modules/app-channel-unread.js?v=4.32.7804-ba
 import DmPinMethods from './modules/app-dm-pins.js?v=4.29.30';
 import DmSortMethods from './modules/app-dm-sort.js?v=4.29.65';
 import MessageMethods  from './modules/app-messages.js?v=4.32.7700-bazaar-73';
-import LinkPreviewMethods from './modules/app-link-previews.js?v=4.31.790-bazaar-70';
+import LinkPreviewMethods from './modules/app-link-previews.js?v=4.31.790-bazaar-76';
 import MessageToolMethods from './modules/app-message-tools.js?v=4.32.7600';
 import MoveToThreadMethods from './modules/app-move-to-thread.js?v=4.29.40-bazaar-70';
 import UnthreadMethods from './modules/app-unthread.js?v=4.29.40';
@@ -109,7 +109,7 @@ import BazaarCreateChannelMethods from './modules/app-bazaar-create-channel.js?v
 import BazaarHistoryPageMethods from './modules/app-bazaar-history-pages.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarMiddleScrollMethods from './modules/app-bazaar-middle-scroll.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarPageStateMethods from './modules/app-bazaar-page-state.js?v=bazaar-1'; // Bizarre Bazaar fork
-import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarCategoryDragMethods from './modules/app-bazaar-category-drag.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';

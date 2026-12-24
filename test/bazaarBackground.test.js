@@ -30,6 +30,8 @@ function world() {
     documentElement: { classList: { contains: (c) => classes.has(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } },
     head: { appendChild() {} },
     createElement: () => ({}),
+    images: [],
+    querySelectorAll: () => [],
     addEventListener: (t, fn) => { (docEvents[t] ||= []).push(fn); },
     dispatchEvent: (e) => dispatched.push(e),
   };
@@ -49,7 +51,7 @@ function world() {
   const app = Object.assign(Object.create(null), ctx.module.exports);
   const runTimers = () => { for (const [id, t] of [...timers]) { timers.delete(id); t.fn(); } };
   const runFrames = () => { for (const [id, cb] of [...frames]) { frames.delete(id); cb(123); } };
-  return { app, window, document, classes, winEvents, docEvents, dispatched, timers, frames, state, runTimers, runFrames };
+  return { ctx, app, window, document, classes, winEvents, docEvents, dispatched, timers, frames, state, runTimers, runFrames };
 }
 
 test('the page is asleep while the window has no focus or is hidden', () => {
@@ -117,4 +119,117 @@ test('animations end at once while asleep; the RGB theme and the frame sampler r
   assert.match(js, /this\._bazaarSetupBackgroundMode\(\);/);
   assert.match(js, /^  BazaarBackgroundMethods,$/m);
   assert.match(read('public/app.html'), /\/js\/theme\.js\?v=[\d.]+-bazaar-\d+"/);
+});
+
+// Moving pictures hold still on their first frame while asleep.
+function gallery(w, over = {}) {
+  const made = [];
+  const revoked = [];
+  const picture = (src, { top = 10, complete = true } = {}) => ({
+    tagName: 'IMG', currentSrc: src, complete, naturalWidth: 40, naturalHeight: 40, dataset: {}, style: { content: '' },
+    getAttribute: () => null, removeAttribute() {},
+    getBoundingClientRect: () => ({ width: 40, height: 40, top, bottom: top + 40, left: 0, right: 40 }),
+  });
+  w.document.images = [];
+  w.document.querySelectorAll = () => w.document.images.filter((i) => i.dataset.bzHeld);
+  w.document.querySelector = (sel) => w.document.images.find((i) => i.dataset.bzHeld && sel.includes(i.dataset.bzHeld)) || null;
+  w.document.createElement = () => ({ getContext: () => ({ drawImage() {} }), toBlob(done) { made.push(1); done({}); } });
+  Object.assign(w.window, { innerWidth: 1000, innerHeight: 800 });
+  w.ctx.CSS = { escape: (s) => s };
+  w.ctx.URL = { createObjectURL: () => `blob:${made.length}`, revokeObjectURL: (u) => revoked.push(u) };
+  w.ctx.Image = class { async decode() {} };
+  Object.assign(w.app, { _animCanAnimate: (u) => /\.(gif|png|webp)$/.test(u), _chatImgRealUrl: (i) => i.currentSrc, _pictureIsStill: async (u) => u.includes('still') }, over);
+  return { picture, made, revoked };
+}
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const sleepNow = async (w) => { w.state.focus = false; w.winEvents.blur[0](); w.runTimers(); await settle(); };
+const wakeNow = (w) => { w.state.focus = true; w.winEvents.focus[0](); };
+
+test('moving pictures in view hold still while asleep and move again on waking', async () => {
+  const w = world();
+  const g = gallery(w);
+  const [seen, below, still, photo] = [g.picture('https://h/a.gif'), g.picture('https://h/b.gif', { top: 900 }), g.picture('https://h/still.png'), g.picture('https://h/c.jpg')];
+  w.document.images = [seen, below, still, photo];
+  w.app._bazaarSetupBackgroundMode();
+  await sleepNow(w);
+  assert.equal(seen.style.content, 'url("blob:1")');
+  assert.equal(seen.currentSrc, 'https://h/a.gif', "the picture's own address is left alone");
+  assert.deepEqual([below, still, photo].map((i) => i.style.content), ['', '', ''], 'out of view, not moving, cannot move');
+  wakeNow(w);
+  assert.equal(seen.style.content, '');
+  assert.equal(seen.dataset.bzHeld, undefined);
+  await sleepNow(w);
+  assert.equal(seen.style.content, 'url("blob:1")');
+  assert.equal(g.made.length, 1, 'the same frame is used again');
+});
+
+test('a picture that arrives or changes while asleep is held too; waking midway leaves none held', async () => {
+  const w = world();
+  const g = gallery(w);
+  w.app._bazaarSetupBackgroundMode();
+  await sleepNow(w);
+  const late = g.picture('https://h/a.gif');
+  w.document.images = [late];
+  w.docEvents.load[0]({ target: late });
+  w.runTimers(); await settle();
+  assert.equal(late.style.content, 'url("blob:1")');
+  late.currentSrc = 'https://h/new.gif';
+  w.docEvents.load[0]({ target: late });
+  assert.equal(late.style.content, '', 'the old frame does not cover the new picture');
+  w.runTimers(); await settle();
+  assert.equal(late.style.content, 'url("blob:2")');
+  wakeNow(w);
+  w.document.images = [g.picture('https://h/z.gif')];
+  w.state.focus = false; w.winEvents.blur[0](); w.runTimers();
+  wakeNow(w);
+  await settle();
+  assert.equal(w.document.images[0].style.content, '');
+});
+
+test('a picture its site does not let us read keeps moving; old frames are dropped', async () => {
+  const w = world();
+  const g = gallery(w);
+  w.app._bazaarSetupBackgroundMode();
+  const make = w.document.createElement;
+  w.document.createElement = () => ({ ...make(), toBlob() { throw new Error('tainted'); } });
+  const other = g.picture('https://elsewhere/a.gif');
+  w.document.images = [other];
+  await sleepNow(w);
+  assert.equal(other.style.content, '');
+  wakeNow(w);
+  w.document.createElement = make;
+  for (let i = 0; i < 70; i++) { w.document.images = [g.picture(`https://h/${i}.gif`)]; await sleepNow(w); wakeNow(w); }
+  await settle();
+  assert.equal(w.app._bzStills.size, 60);
+  assert.equal(w.document.images[0].dataset.bzHeld, undefined);
+  assert.equal(g.revoked.length, 10, 'the unreadable one had no frame to give back');
+});
+
+test('pictures that never move take no room, and one taken off the page is let go too', async () => {
+  const w = world();
+  const g = gallery(w);
+  w.app._bazaarSetupBackgroundMode();
+  const moving = g.picture('https://h/a.gif');
+  w.document.images = [moving, ...Array.from({ length: 90 }, (_, i) => g.picture(`https://h/still-${i}.png`))];
+  await sleepNow(w);
+  for (let i = 0; i < 5; i++) await settle();
+  assert.equal(moving.style.content, 'url("blob:1")');
+  assert.equal(w.app._bzStills.size, 1);
+  assert.equal(w.app._bzNoStill.size, 90);
+  w.document.images = [];
+  wakeNow(w);
+  assert.equal(moving.style.content, '');
+  assert.equal(w.app._bzHeldPictures.size, 0);
+});
+
+test('a browser that can pause pictures itself is left to do it', async () => {
+  const w = world();
+  const g = gallery(w);
+  w.window.CSS = { supports: (p, v) => p === 'image-animation' && v === 'paused' };
+  const img = g.picture('https://h/a.gif');
+  w.document.images = [img];
+  w.app._bazaarSetupBackgroundMode();
+  await sleepNow(w);
+  assert.equal(img.style.content, '');
+  assert.match(read('public/js/modules/app-bazaar-background.js'), /html\.bz-asleep \{ image-animation: paused; \}/);
 });

@@ -19,6 +19,10 @@
 // - The RGB theme stops cycling (public/js/theme.js reads the class), and the
 //   frame-rate sampler stops measuring (it would report the slower loops as
 //   a slow app).
+// - Moving pictures (GIFs, animated avatars and borders, emoji) hold still on
+//   their first frame and move again when the window is used. Drawing them was
+//   most of what an unused Haven cost: each one redraws the window many times
+//   a second.
 // Voice, screen share, video and the connection are untouched: they do not
 // run on frames or animations.
 //
@@ -26,15 +30,20 @@
 // is still inside Haven.
 // ═══════════════════════════════════════════════════════════
 
-const CSS = `
+const ASLEEP_STYLE = `
 html.bz-asleep *, html.bz-asleep *::before, html.bz-asleep *::after {
   animation-duration: 0s !important;
   animation-iteration-count: 1 !important;
 }
+html.bz-asleep { image-animation: paused; }
 `;
 
 // How often frame loops run while asleep, in ms.
 const SLEEP_FRAME_MS = 100;
+
+// How many still frames are kept, so going back and forth between windows
+// does not draw the same pictures again each time.
+const STILLS_KEPT = 60;
 
 export default {
 
@@ -43,7 +52,7 @@ _bazaarSetupBackgroundMode() {
   this._bzBackgroundReady = true;
   const style = document.createElement('style');
   style.id = 'bz-background-style';
-  style.textContent = CSS;
+  style.textContent = ASLEEP_STYLE;
   document.head.appendChild(style);
 
   this._bzWrapFrames();
@@ -55,8 +64,18 @@ _bazaarSetupBackgroundMode() {
   document.addEventListener('visibilitychange', check);
   // Focus can also leave for an embedded frame and come back without the
   // window itself changing; a slow look now and then catches that.
-  setInterval(check, 5000);
+  setInterval(() => { check(); this._bzHoldPictures(); }, 5000);
   check();
+
+  // Pictures that arrive, or are scrolled to, while asleep. A held picture
+  // that is given another file is let go first.
+  document.addEventListener('load', (e) => {
+    const img = e.target;
+    if (img?.tagName !== 'IMG') return;
+    if (img.dataset.bzHeld && (!this._bzAsleep || img.dataset.bzHeld !== img.currentSrc)) this._bzLetGo(img);
+    this._bzHoldSoon();
+  }, true);
+  document.addEventListener('scroll', () => this._bzHoldSoon(), { capture: true, passive: true });
 },
 
 // True while the window is not in use.
@@ -71,6 +90,99 @@ _bzCheckAsleep() {
   this._bzAsleep = asleep;
   document.documentElement.classList.toggle('bz-asleep', asleep);
   document.dispatchEvent(new CustomEvent('haven:bz-asleep', { detail: { asleep } }));
+  if (asleep) this._bzHoldPictures();
+  else {
+    // Those off the page for the moment, and any copies made of held ones, too.
+    const held = new Set([...(this._bzHeldPictures || []), ...document.querySelectorAll('img[data-bz-held]')]);
+    held.forEach((img) => this._bzLetGo(img));
+  }
+},
+
+_bzHoldSoon() {
+  if (!this._bzAsleep || this._bzHoldTimer) return;
+  this._bzHoldTimer = setTimeout(() => { this._bzHoldTimer = null; this._bzHoldPictures(); }, 300);
+},
+
+// Shows the first frame in place of every moving picture in view. The browser
+// only animates what is in view, so the rest cost nothing. The frame goes in
+// through CSS `content`: the picture's own address, size and loading are left
+// alone, so nothing else in Haven notices. Browsers that know the CSS property
+// image-animation do all of this from the style rule above.
+async _bzHoldPictures() {
+  if (!this._bzAsleep || this._bzHolding || window.CSS?.supports?.('image-animation', 'paused')) return;
+  this._bzHolding = true;
+  try {
+    const seen = [...document.images].filter((img) => {
+      if (img.dataset.bzHeld || !img.complete || !img.naturalWidth) return false;
+      if (!/^https?:/.test(img.currentSrc) || !this._animCanAnimate(this._chatImgRealUrl(img))) return false;
+      const r = img.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
+    });
+    // One at a time, so leaving the window never causes a hitch.
+    for (const img of seen) {
+      const src = img.currentSrc;
+      const still = await this._bzStillFrame(img, src);
+      if (!this._bzAsleep) return;
+      if (!still || img.currentSrc !== src) continue;
+      img.dataset.bzHeld = src;
+      (this._bzHeldPictures ||= new Set()).add(img);
+      img.style.content = `url("${still}")`;
+    }
+  } finally {
+    this._bzHolding = false;
+  }
+},
+
+_bzLetGo(img) {
+  this._bzHeldPictures?.delete(img);
+  delete img.dataset.bzHeld;
+  img.style.content = '';
+  if (!img.getAttribute('style')) img.removeAttribute('style');
+},
+
+// The first frame of a picture as a blob address, or null when the picture
+// does not move or its site does not allow reading it.
+_bzStillFrame(img, src) {
+  if (!this._bzStills) { this._bzStills = new Map(); this._bzNoStill = new Set(); }
+  const stills = this._bzStills;
+  if (this._bzNoStill.has(src)) return null;
+  let still = stills.get(src);
+  // Used last goes to the end; the start of the list is dropped first.
+  if (still) stills.delete(src);
+  else {
+    still = this._bzDrawStill(img, src).catch(() => null).then((url) => {
+      // Remembered apart, so the many pictures that never move do not push out
+      // the frames of those that do.
+      if (!url) { this._bzNoStill.add(src); stills.delete(src); }
+      return url;
+    });
+  }
+  stills.set(src, still);
+  if (stills.size > STILLS_KEPT) {
+    for (const [key, old] of stills) {
+      if (stills.size <= STILLS_KEPT) break;
+      if (document.querySelector(`img[data-bz-held="${CSS.escape(key)}"]`)) continue;
+      stills.delete(key);
+      old.then((url) => url && URL.revokeObjectURL(url));
+    }
+  }
+  return still;
+},
+
+async _bzDrawStill(img, src) {
+  if (await this._pictureIsStill(src)) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  canvas.getContext('2d').drawImage(img, 0, 0);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  // Ready before it is shown, so the picture does not blink.
+  const ready = new Image();
+  ready.src = url;
+  await ready.decode();
+  return url;
 },
 
 // requestAnimationFrame at most every SLEEP_FRAME_MS while asleep. The ids

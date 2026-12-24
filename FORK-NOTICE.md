@@ -772,3 +772,9 @@ upstream's `?v=` numbers.
 - **Middle-click scrolling in the message lists is done by Haven (release 75).** Chromium's own (so Haven Desktop's too) stopped dead whenever an embedded player such as YouTube slid under the pointer, and went on only after the mouse was moved back. On Windows with a Chromium browser, a middle click in a channel, a thread or the DM pop-out now starts Haven's own scrolling, at the same speeds: click and move, or hold and drag. Any click, the wheel or Escape ends it. It keeps going through players, videos and pages that load late, and a picture that loads meanwhile no longer pulls the list back. Links and pictures still open in a new tab.
   Files: `public/js/modules/app-bazaar-middle-scroll.js` (new), `public/js/app.js`.
   Test: `test/bazaarMiddleScroll.test.js`.
+- **Moving pictures hold still while the window is not in use (release 76).** GIFs, animated avatars, avatar borders and emoji kept redrawing the window behind other programs, which was most of what an unused Haven Desktop cost. Those in view now show their first frame until the window is used again. Videos, voice and screen shares carry on. Browsers that have the CSS property `image-animation` will do this by themselves.
+  Files: `public/js/modules/app-bazaar-background.js`.
+  Test: `test/bazaarBackground.test.js`.
+- **Link previews of channels already left are dropped (release 76).** Every link passed while moving through channels stayed in line for its preview, and after the server's limit was reached each one tried again on its own timer, up to 25 times. That kept the processor busy, sent the server requests it had to refuse, and kept the old messages in memory. Links whose message is gone now leave the line, and the rest share one timer.
+  Files: `public/js/modules/app-link-previews.js`.
+  Test: `test/bazaarPreviewQueue.test.js`.

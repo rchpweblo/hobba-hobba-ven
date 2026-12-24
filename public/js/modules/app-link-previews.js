@@ -291,7 +291,7 @@ _fetchLinkPreviews(containerEl) {
       return; // skip generic link preview for YouTube
     }
 
-    this._linkPreviewData(url)
+    this._linkPreviewData(url, () => link.isConnected)
       .then(data => {
         if (!data || (!data.title && !data.description && !data.text)) return;
         const msgContent = link.closest('.message-content, .thread-msg-content');
@@ -403,13 +403,20 @@ _fetchLinkPreviews(containerEl) {
 // The preview data for one link, from the cache, a fetch already on its way,
 // or the network, in that order. Shared by the chat cards and the forum topic
 // cards (#5745). Resolves to null when there is nothing to show.
-_linkPreviewData(url) {
+// Bizarre Bazaar fork: `wanted` says whether the asker still needs the answer;
+// a link nobody needs any more leaves the queue (_pumpLinkPreviewQueue).
+_linkPreviewData(url, wanted = () => true) {
   if (!this._linkPreviewCache) this._linkPreviewCache = new Map();
   if (!this._linkPreviewInflight) this._linkPreviewInflight = new Map();
   const PREVIEW_CLIENT_TTL = 10 * 60 * 1000;
   const fromCache = this._linkPreviewCache.get(url);
   if (fromCache && Date.now() - fromCache.ts < PREVIEW_CLIENT_TTL) return Promise.resolve(fromCache.data);
-  if (this._linkPreviewInflight.has(url)) return this._linkPreviewInflight.get(url);
+  if (this._linkPreviewInflight.has(url)) {
+    this._lpWanted?.get(url)?.push(wanted);
+    return this._linkPreviewInflight.get(url);
+  }
+  if (!this._lpWanted) this._lpWanted = new Map();
+  this._lpWanted.set(url, [wanted]);
   // Route through the scheduler instead of firing a raw fetch. A channel
   // full of links (e.g. freshly loaded imported history) used to emit one
   // request per link all at once, blow past the server's 60/min limit, and
@@ -427,7 +434,12 @@ _linkPreviewData(url) {
       return data;
     })
     .catch((err) => { console.warn('[Links] preview lookup failed', err); return null; })
-    .finally(() => { this._linkPreviewInflight.delete(url); });
+    .finally(() => {
+      // A dropped link may have been asked for anew since: leave that one be.
+      if (this._linkPreviewInflight.get(url) !== p) return;
+      this._linkPreviewInflight.delete(url);
+      this._lpWanted.delete(url);
+    });
   this._linkPreviewInflight.set(url, p);
   return p;
 },
@@ -437,20 +449,59 @@ _linkPreviewData(url) {
 // 429s with backoff, so a screen full of links resolves reliably instead of
 // stampeding the server's per-IP limit and dropping the overflow. Returns a
 // Promise that resolves to the preview data (or null on hard failure).
+//
+// Bizarre Bazaar fork: moving through channels full of links used to leave
+// every one of their links behind in this queue, each trying again on its own
+// timer up to 25 times. That kept the processor busy, sent the server hundreds
+// of requests it had to refuse, and held on to the channels' old messages.
+// Now links whose message is gone are dropped, and after a refusal the ones
+// waiting to try again share a single timer.
 _scheduleLinkPreview(url) {
   if (!this._lpQueue) this._lpQueue = [];
   if (this._lpActive == null) this._lpActive = 0;
   return new Promise(resolve => {
-    this._lpQueue.push({ url, resolve, attempt: 0 });
+    this._lpQueue.push({ url, resolve, attempt: 0, at: Date.now() });
     this._pumpLinkPreviewQueue();
   });
 },
 
 _pumpLinkPreviewQueue() {
   const MAX_CONCURRENT = 3;
-  while (this._lpActive < MAX_CONCURRENT && this._lpQueue.length) {
-    this._runLinkPreviewTask(this._lpQueue.shift());
+  const held = Date.now() < (this._lpHoldUntil || 0);
+  this._lpQueue = this._lpQueue.filter(task => {
+    if (!this._linkPreviewUnwanted(task)) return true;
+    // Forgotten at once, so the next to ask for this link starts afresh.
+    this._linkPreviewInflight?.delete(task.url);
+    this._lpWanted?.delete(task.url);
+    task.resolve(null);
+    return false;
+  });
+  for (let i = 0; i < this._lpQueue.length && this._lpActive < MAX_CONCURRENT;) {
+    // While held, a link not asked for yet still gets its first try: the
+    // server answers the ones it remembers without counting them.
+    if (held && this._lpQueue[i].attempt) { i++; continue; }
+    this._runLinkPreviewTask(this._lpQueue.splice(i, 1)[0]);
   }
+},
+
+// True when nobody is waiting for this link any more. A new link counts as
+// wanted for its first second: its message may not be on the page yet.
+_linkPreviewUnwanted(task) {
+  if (Date.now() - task.at < 1000) return false;
+  const askers = this._lpWanted?.get(task.url);
+  return !!askers && !askers.some(wanted => wanted());
+},
+
+// Holds every retry back for a while, on one shared timer.
+_holdLinkPreviews(ms) {
+  const until = Date.now() + ms;
+  if (until <= (this._lpHoldUntil || 0)) return;
+  this._lpHoldUntil = until;
+  clearTimeout(this._lpHoldTimer);
+  this._lpHoldTimer = setTimeout(() => {
+    this._lpHoldUntil = 0;
+    this._pumpLinkPreviewQueue();
+  }, ms);
 },
 
 _runLinkPreviewTask(task) {
@@ -480,7 +531,8 @@ _runLinkPreviewTask(task) {
           : Math.min(1200 * Math.pow(2, task.attempt), 8000)) + Math.random() * 400;
         task.attempt++;
         this._lpActive--;
-        setTimeout(() => { this._lpQueue.push(task); this._pumpLinkPreviewQueue(); }, waitMs);
+        this._lpQueue.push(task);
+        this._holdLinkPreviews(waitMs);
         this._pumpLinkPreviewQueue();
         return;
       }
