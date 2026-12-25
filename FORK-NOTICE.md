@@ -778,3 +778,6 @@ upstream's `?v=` numbers.
 - **Link previews of channels already left are dropped (release 76).** Every link passed while moving through channels stayed in line for its preview, and after the server's limit was reached each one tried again on its own timer, up to 25 times. That kept the processor busy, sent the server requests it had to refuse, and kept the old messages in memory. Links whose message is gone now leave the line, and the rest share one timer.
   Files: `public/js/modules/app-link-previews.js`.
   Test: `test/bazaarPreviewQueue.test.js`.
+- **An open Haven window that nobody touches rests too (release 77).** The small dots for unseen mentions, unread posts, updates and disk space pulsed for as long as they were shown, which redrew the window on every screen refresh: two of them took about half a processor core on a 144 Hz screen. They now pulse four times and stay lit; one more mention starts the badge again. After a minute without mouse, wheel, key or touch, moving pictures, shimmering names, scrolling song titles and theme effects made with CSS hold still until the first touch. Videos, calls and streams carry on.
+  Files: `public/js/modules/app-bazaar-background.js`, `public/js/modules/app-mentions.js`.
+  Test: `test/bazaarBackground.test.js`.

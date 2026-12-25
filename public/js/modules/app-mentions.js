@@ -33,6 +33,10 @@ _mentionsRenderBadge() {
   badge.textContent = n >= UNSEEN_CAP ? `${UNSEEN_CAP}+` : String(n);
   badge.style.display = n ? '' : 'none';
   document.getElementById('mentions-btn')?.classList.toggle('mentions-btn-unseen', n > 0);
+  // Bizarre Bazaar fork: the badge pulses a few times, not for ever
+  // (app-bazaar-background.js), so one more mention starts it again.
+  if (n > (this._bzMentionsShown || 0)) badge.getAnimations?.().forEach((a) => { a.currentTime = 0; a.play(); });
+  this._bzMentionsShown = n;
 },
 _mentionsSeenUpTo(next) {
   try {

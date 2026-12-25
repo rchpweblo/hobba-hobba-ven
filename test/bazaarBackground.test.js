@@ -23,7 +23,8 @@ function world() {
   let timerId = 0;
   const frames = new Map();
   let frameId = 0;
-  const state = { focus: true, hidden: false };
+  const state = { focus: true, hidden: false, now: 1e6 };
+  const intervals = [];
   const document = {
     get hidden() { return state.hidden; },
     hasFocus: () => state.focus,
@@ -45,13 +46,14 @@ function world() {
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
     setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; },
     clearTimeout: (id) => timers.delete(id),
-    setInterval: () => 0,
+    setInterval: (fn) => intervals.push(fn),
+    Date: { now: () => state.now },
   });
   vm.runInContext(read('public/js/modules/app-bazaar-background.js').replace(/^export default/m, 'module.exports ='), ctx);
   const app = Object.assign(Object.create(null), ctx.module.exports);
   const runTimers = () => { for (const [id, t] of [...timers]) { timers.delete(id); t.fn(); } };
   const runFrames = () => { for (const [id, cb] of [...frames]) { frames.delete(id); cb(123); } };
-  return { ctx, app, window, document, classes, winEvents, docEvents, dispatched, timers, frames, state, runTimers, runFrames };
+  return { ctx, app, window, document, classes, winEvents, docEvents, dispatched, timers, frames, state, intervals, runTimers, runFrames };
 }
 
 test('the page is asleep while the window has no focus or is hidden', () => {
@@ -231,5 +233,84 @@ test('a browser that can pause pictures itself is left to do it', async () => {
   w.app._bazaarSetupBackgroundMode();
   await sleepNow(w);
   assert.equal(img.style.content, '');
-  assert.match(read('public/js/modules/app-bazaar-background.js'), /html\.bz-asleep \{ image-animation: paused; \}/);
+  assert.match(read('public/js/modules/app-bazaar-background.js'), /html\.bz-asleep, html\.bz-idle \{ image-animation: paused; \}/);
+});
+
+// Active but left alone: only the decoration stops.
+function idleWorld() {
+  const w = world();
+  const g = gallery(w);
+  const motion = [];
+  w.app._setBackgroundMotion = (on) => motion.push(on);
+  const img = g.picture('https://h/a.gif');
+  w.document.images = [img];
+  w.app._bazaarSetupBackgroundMode();
+  const later = async (ms) => { w.state.now += ms; w.intervals[0](); await settle(); };
+  const move = (x, y) => w.docEvents.pointermove[0]({ screenX: x, screenY: y });
+  return { w, g, img, motion, later, move };
+}
+
+test('a minute without input holds moving pictures still, and nothing else', async () => {
+  const { w, img, motion, later, move } = idleWorld();
+  await later(59000);
+  assert.equal(img.style.content, '', 'not yet');
+  await later(1000);
+  assert.equal(img.style.content, 'url("blob:1")');
+  assert.deepEqual([w.classes.has('bz-idle'), w.classes.has('bz-asleep')], [true, false]);
+  assert.deepEqual(motion, [true]);
+  assert.ok(w.window.requestAnimationFrame(() => {}) > 0, 'frame loops keep their speed: a call may be on screen');
+  move(5, 5);
+  assert.equal(img.style.content, '', 'awake at once');
+  assert.equal(w.classes.has('bz-idle'), false);
+  assert.deepEqual(motion, [true, false]);
+});
+
+test('any use starts the minute again; the page moving under a still pointer does not', async () => {
+  const { w, img, later, move } = idleWorld();
+  move(5, 5);
+  for (const type of ['pointerdown', 'wheel', 'keydown', 'touchstart']) {
+    await later(40000);
+    w.docEvents[type][0]({});
+  }
+  await later(40000);
+  assert.equal(img.style.content, '');
+  move(5, 5);
+  await later(20000);
+  assert.equal(w.classes.has('bz-idle'), true);
+  move(5, 5);
+  assert.equal(w.classes.has('bz-idle'), true, 'the pointer did not move');
+});
+
+test('idle gives way to asleep, and coming back starts the minute again', async () => {
+  const { w, img, motion, later } = idleWorld();
+  await later(60000);
+  await sleepNow(w);
+  await later(5000);
+  assert.deepEqual([w.classes.has('bz-idle'), w.classes.has('bz-asleep')], [false, true]);
+  assert.notEqual(img.style.content, '', 'still held');
+  assert.equal(motion.at(-1), true, 'effects stay paused behind other windows');
+  await later(600000);
+  wakeNow(w);
+  assert.equal(img.style.content, '');
+  await later(5000);
+  assert.equal(w.classes.has('bz-idle'), false);
+});
+
+test('the dots pulse a few times instead of for ever', () => {
+  const src = read('public/js/modules/app-bazaar-background.js');
+  assert.match(src, /\.mentions-btn-unseen \.mentions-btn-count, \.forum-unread-dot, \.update-pulse, \.disk-low-dot \{ animation-iteration-count: 4; \}/);
+  // One more mention pulses the badge again; fewer does not.
+  const ctx = vm.createContext({ module: { exports: {} }, localStorage: { getItem: () => null, setItem() {} }, document: {} });
+  const code = read('public/js/modules/app-mentions.js');
+  const from = code.indexOf('_mentionsRenderBadge() {');
+  vm.runInContext(`const UNSEEN_CAP = 99; module.exports = { ${code.slice(from, code.indexOf('\n},', from) + 3)} };`, ctx);
+  let pulses = 0;
+  const badge = { style: {}, getAnimations: () => [{ currentTime: 9600, play() { if (this.currentTime === 0) pulses += 1; } }] };
+  ctx.document.getElementById = (id) => (id === 'mentions-btn-count' ? badge : { classList: { toggle() {} } });
+  const app = ctx.module.exports;
+  for (const [n, want] of [[1, 1], [1, 1], [2, 2], [1, 2], [0, 2], [1, 3]]) {
+    app._unseenMentions = Array(n).fill({});
+    app._mentionsRenderBadge();
+    assert.equal(pulses, want, `${n} unseen`);
+  }
 });

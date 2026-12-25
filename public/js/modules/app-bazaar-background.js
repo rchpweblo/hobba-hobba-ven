@@ -28,6 +28,16 @@
 //
 // Clicking into an embedded player (YouTube) keeps the window active: focus
 // is still inside Haven.
+//
+// A window that is active but left alone (no mouse, wheel, key or touch for a
+// minute) is idle: only the decoration stops, i.e. moving pictures, scrolling
+// song titles and what _setBackgroundMotion pauses. Frame loops and other animations go on, as
+// somebody may be watching a stream or a call. The first touch wakes it.
+//
+// The small dots that pulsed for as long as they were shown (unseen mentions,
+// unread posts, update, disk space) pulse a few times and then stay lit. Anything that never
+// stops moving, however small, redraws the window on every screen refresh: two
+// of them took about half a processor core on a 144 Hz screen.
 // ═══════════════════════════════════════════════════════════
 
 const ASLEEP_STYLE = `
@@ -35,8 +45,13 @@ html.bz-asleep *, html.bz-asleep *::before, html.bz-asleep *::after {
   animation-duration: 0s !important;
   animation-iteration-count: 1 !important;
 }
-html.bz-asleep { image-animation: paused; }
+html.bz-asleep, html.bz-idle { image-animation: paused; }
+html.bz-idle .pa-marquee-track { animation-play-state: paused; }
+.mentions-btn-unseen .mentions-btn-count, .forum-unread-dot, .update-pulse, .disk-low-dot { animation-iteration-count: 4; }
 `;
+
+// How long without mouse, wheel, key or touch before the window counts as idle.
+const IDLE_AFTER_MS = 60000;
 
 // How often frame loops run while asleep, in ms.
 const SLEEP_FRAME_MS = 100;
@@ -64,15 +79,33 @@ _bazaarSetupBackgroundMode() {
   document.addEventListener('visibilitychange', check);
   // Focus can also leave for an embedded frame and come back without the
   // window itself changing; a slow look now and then catches that.
-  setInterval(() => { check(); this._bzHoldPictures(); }, 5000);
+  setInterval(() => { check(); this._bzCheckIdle(); this._bzHoldPictures(); }, 5000);
   check();
+
+  this._bzLastInput = Date.now();
+  const used = () => {
+    this._bzLastInput = Date.now();
+    if (this._bzIdle) this._bzCheckIdle();
+  };
+  for (const type of ['pointerdown', 'wheel', 'keydown', 'touchstart']) {
+    document.addEventListener(type, used, { capture: true, passive: true });
+  }
+  // The browser also reports a move when the page shifts under a pointer that
+  // lies still; only a pointer that is somewhere else on the screen counts.
+  let at = '';
+  document.addEventListener('pointermove', (e) => {
+    const now = `${e.screenX},${e.screenY}`;
+    if (now === at) return;
+    at = now;
+    used();
+  }, { capture: true, passive: true });
 
   // Pictures that arrive, or are scrolled to, while asleep. A held picture
   // that is given another file is let go first.
   document.addEventListener('load', (e) => {
     const img = e.target;
     if (img?.tagName !== 'IMG') return;
-    if (img.dataset.bzHeld && (!this._bzAsleep || img.dataset.bzHeld !== img.currentSrc)) this._bzLetGo(img);
+    if (img.dataset.bzHeld && (!this._bzResting() || img.dataset.bzHeld !== img.currentSrc)) this._bzLetGo(img);
     this._bzHoldSoon();
   }, true);
   document.addEventListener('scroll', () => this._bzHoldSoon(), { capture: true, passive: true });
@@ -90,16 +123,36 @@ _bzCheckAsleep() {
   this._bzAsleep = asleep;
   document.documentElement.classList.toggle('bz-asleep', asleep);
   document.dispatchEvent(new CustomEvent('haven:bz-asleep', { detail: { asleep } }));
-  if (asleep) this._bzHoldPictures();
-  else {
-    // Those off the page for the moment, and any copies made of held ones, too.
-    const held = new Set([...(this._bzHeldPictures || []), ...document.querySelectorAll('img[data-bz-held]')]);
-    held.forEach((img) => this._bzLetGo(img));
-  }
+  // Coming back to the window is using it.
+  if (!asleep) { this._bzLastInput = Date.now(); this._bzCheckIdle(); }
+  this._bzMovePictures();
+},
+
+// Active, but not touched for a while.
+_bzCheckIdle() {
+  const idle = !this._bzAsleep && Date.now() - this._bzLastInput >= IDLE_AFTER_MS;
+  if (idle === !!this._bzIdle) return;
+  this._bzIdle = idle;
+  document.documentElement.classList.toggle('bz-idle', idle);
+  // Shimmering names and theme effects (app-accessibility.js).
+  this._setBackgroundMotion?.(idle || this._bzIsAsleep());
+  this._bzMovePictures();
+},
+
+// True while moving pictures should hold still.
+_bzResting() {
+  return !!(this._bzAsleep || this._bzIdle);
+},
+
+_bzMovePictures() {
+  if (this._bzResting()) { this._bzHoldPictures(); return; }
+  // Those off the page for the moment, and any copies made of held ones, too.
+  const held = new Set([...(this._bzHeldPictures || []), ...document.querySelectorAll('img[data-bz-held]')]);
+  held.forEach((img) => this._bzLetGo(img));
 },
 
 _bzHoldSoon() {
-  if (!this._bzAsleep || this._bzHoldTimer) return;
+  if (!this._bzResting() || this._bzHoldTimer) return;
   this._bzHoldTimer = setTimeout(() => { this._bzHoldTimer = null; this._bzHoldPictures(); }, 300);
 },
 
@@ -109,7 +162,7 @@ _bzHoldSoon() {
 // alone, so nothing else in Haven notices. Browsers that know the CSS property
 // image-animation do all of this from the style rule above.
 async _bzHoldPictures() {
-  if (!this._bzAsleep || this._bzHolding || window.CSS?.supports?.('image-animation', 'paused')) return;
+  if (!this._bzResting() || this._bzHolding || window.CSS?.supports?.('image-animation', 'paused')) return;
   this._bzHolding = true;
   try {
     const seen = [...document.images].filter((img) => {
@@ -122,7 +175,7 @@ async _bzHoldPictures() {
     for (const img of seen) {
       const src = img.currentSrc;
       const still = await this._bzStillFrame(img, src);
-      if (!this._bzAsleep) return;
+      if (!this._bzResting()) return;
       if (!still || img.currentSrc !== src) continue;
       img.dataset.bzHeld = src;
       (this._bzHeldPictures ||= new Set()).add(img);
