@@ -134,6 +134,8 @@ _toggleMediaTheater(btn) {
 },
 
 _mediaFullscreen(btn) {
+  // Bizarre Bazaar fork: a YouTube video not played yet starts first.
+  this._bzYtPlay?.(btn.closest('.link-preview')?.querySelector('.bz-yt'));
   const target = btn.closest('.link-preview, .file-attachment')?.querySelector('.link-preview-yt iframe, video');
   if (!target) return;
   const ask = target.requestFullscreen || target.webkitRequestFullscreen;
@@ -182,15 +184,17 @@ _loopHtml() {
 // The player a pin belongs to: the one in its own file card or YouTube card.
 _keepPlayingTarget(btn) {
   const box = btn.closest('.link-preview, .file-attachment');
-  return box ? box.querySelector('video, audio, .link-preview-yt iframe') : null;
+  return box ? box.querySelector('video, audio, .link-preview-yt :is(iframe, .bz-yt)') : null;
 },
 
 _wireYtVolume(card) {
   const slider = card.querySelector('.lp-volume input');
   const mute = card.querySelector('.lp-mute');
-  const iframe = card.querySelector('.link-preview-yt iframe');
-  if (!slider || !iframe) return;
+  if (!slider) return;
+  // Bizarre Bazaar fork: the player comes and goes (app-bazaar-youtube.js).
   const apply = (v) => {
+    const iframe = card.querySelector('.link-preview-yt iframe');
+    if (!iframe) return;
     this._ytCommand(iframe, 'setVolume', [v]);
     this._ytCommand(iframe, v === 0 ? 'mute' : 'unMute');
   };
@@ -223,11 +227,12 @@ _wireYtVolume(card) {
   slider.addEventListener('input', () => set(Number(slider.value)));
   // The player takes commands once it has started up; until then they are
   // dropped, so the saved volume is sent a few times after it loads.
-  iframe.addEventListener('load', () => {
+  card.addEventListener('load', (e) => {
+    if (e.target.tagName !== 'IFRAME') return;
     const v = this._embedVolume();
     if (v === 100) return;
     for (const ms of [400, 1500, 4000]) setTimeout(() => apply(this._embedVolume()), ms);
-  });
+  }, true);
 },
 
 _pauseOffscreenOn() {
@@ -269,7 +274,7 @@ _setupMediaPlayback() {
     e.stopPropagation();
     const box = btn.closest('.file-attachment, .link-preview');
     const media = box?.querySelector('video, audio');
-    const iframe = media ? null : box?.querySelector('.link-preview-yt iframe');
+    const iframe = media ? null : box?.querySelector('.link-preview-yt :is(iframe, .bz-yt)');
     if (!media && !iframe) return;
     let on;
     if (media) {

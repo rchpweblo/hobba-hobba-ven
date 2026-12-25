@@ -272,6 +272,8 @@ _fetchLinkPreviews(containerEl) {
       wrapper.style.setProperty('--lp-accent', '#ff0000');
       wrapper.innerHTML =
         this._embedHeaderHtml('YouTube', ytCollapsed, this._ytVolumeHtml(), this._mediaViewHtml()) +
+        // Bizarre Bazaar fork: the player itself is made on play, in
+        // app-bazaar-youtube.js, with everything described here.
         // referrerpolicy is set per-iframe on purpose. Haven's document-level
         // Referrer-Policy has defaulted to same-origin since 3.41.0, which
         // sends NOTHING cross-origin. YouTube's embed player treats a missing
@@ -282,11 +284,12 @@ _fetchLinkPreviews(containerEl) {
         // in the query string. That was the whole reason for same-origin.
         // enablejsapi lets the volume slider and the off-screen pause drive
         // the player (app-media-playback.js).
-        `<div class="lp-content"><div class="link-preview-yt"><iframe src="https://www.youtube.com/embed/${this._escapeHtml(ytVideoId)}?rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${ytStart ? `&start=${ytStart}` : ''}" width="100%" height="270" frameborder="0" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div></div>`;
+        `<div class="lp-content"><div class="link-preview-yt">${this._bzYtStandInHtml(ytVideoId, ytStart, url)}</div></div>`;
       this._wireEmbedControls(wrapper, url);
       this._wireYtVolume(wrapper);
       this._applyEmbedSpoiler(wrapper, link);
       msgContent.appendChild(wrapper);
+      this._bzYtTitle(wrapper, url);
       if (this._coupledToBottom) this._scrollToBottom(true);
       return; // skip generic link preview for YouTube
     }
