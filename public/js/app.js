@@ -19,7 +19,7 @@ import MediaGalleryMethods from './modules/app-media-gallery.js?v=4.31.59';
 import MessageActionMethods from './modules/app-message-actions.js?v=4.32.7600-bazaar-70';
 import PipPanelMethods from './modules/app-pip-panels.js?v=4.32.3';
 import PeopleMethods from './modules/app-people.js?v=4.31.717';
-import SettingsMethods from './modules/app-settings.js?v=4.32.7600';
+import SettingsMethods from './modules/app-settings.js?v=4.32.7600-bazaar-78';
 import AdminControlMethods from './modules/app-admin-controls.js?v=4.27.52';
 import AdminReauthMethods from './modules/app-admin-reauth.js?v=4.23.8';
 import ExtensionUpdateMethods from './modules/app-extension-updates.js?v=4.17.18';
@@ -78,7 +78,7 @@ import RoleMethods from './modules/app-roles.js?v=4.29.95-bazaar-70';
 import RoleAssignMethods from './modules/app-role-assign.js?v=4.29.95';
 import ModerationMethods from './modules/app-moderation.js?v=4.32.7600';
 import MessageLogMethods from './modules/app-message-logs.js?v=4.32.7601';
-import PlatformMethods from './modules/app-platform.js?v=4.32.7700-bazaar-70';
+import PlatformMethods from './modules/app-platform.js?v=4.32.7700-bazaar-78';
 import SearchMethods   from './modules/app-search.js?v=4.32.7600-bazaar-71';
 import FerryMethods    from './modules/app-ferry.js?v=4.29.82';
 import ForumMethods    from './modules/app-forum.js?v=4.32.7600-bazaar-70';
@@ -110,6 +110,7 @@ import BazaarHistoryPageMethods from './modules/app-bazaar-history-pages.js?v=ba
 import BazaarMiddleScrollMethods from './modules/app-bazaar-middle-scroll.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarPageStateMethods from './modules/app-bazaar-page-state.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar-3'; // Bizarre Bazaar fork
+import BazaarKeyHelpMethods from './modules/app-bazaar-key-help.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarCategoryDragMethods from './modules/app-bazaar-category-drag.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';
@@ -772,6 +773,7 @@ Object.assign(HavenApp.prototype,
   BazaarMiddleScrollMethods,
   BazaarPageStateMethods,
   BazaarBackgroundMethods,
+  BazaarKeyHelpMethods,
   BazaarCategoryDragMethods,
   SearchMethods,
   FerryMethods,

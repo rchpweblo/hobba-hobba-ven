@@ -1020,6 +1020,8 @@ async _initE2E() {
     console.warn('[E2E] Init failed:', err);
     this.e2e = null;
   }
+  // Bizarre Bazaar fork: a key backup that would not open (app-bazaar-key-help.js).
+  try { await this._bzKeySettled?.(); } catch (err) { console.warn('[E2E] key check failed', err); }
 
   // Sync server list with server-side encrypted backup (piggybacks on wrapping key)
   try {
@@ -1229,6 +1231,10 @@ async _recoverE2EFromBackup() {
       await this._fetchDMPartnerKey(ch);
       this.socket.emit('get-messages', { code: this.currentChannel });
     }
+  } else if (synced.reason === 'bad-password' && this._bzShowKeyHelp && !this._e2eUsesPassphrase()) {
+    // Bizarre Bazaar fork: ask for the old password (app-bazaar-key-help.js).
+    this._bzKeyStranded = true;
+    this._bzShowKeyHelp();
   } else {
     this._showToast(this._e2eSyncErrorMessage(synced.reason), 'error', null, 10000);
   }
@@ -1295,6 +1301,8 @@ _requireE2E(action) {
     action();
     return;
   }
+  // Bizarre Bazaar fork: today's password is known not to open it.
+  if (this._bzKeyStranded) { this._bzShowKeyHelp(action); return; }
   // E2E not available: prompt for password
   this._e2ePwPendingAction = action;
   this._showE2EPasswordModal();
@@ -1436,6 +1444,12 @@ async _submitE2EPassword() {
         this._e2ePwPendingAction = null;
         action();
       }
+    } else if (this._bzBackupRefused?.() && !this._e2eUsesPassphrase()) {
+      // Bizarre Bazaar fork: the password is right, but the key is locked with an older one.
+      const action = this._e2ePwPendingAction;
+      this._closeE2EPasswordModal();
+      this._bzKeyStranded = true;
+      this._bzShowKeyHelp(action);
     } else {
       errorEl.textContent = t('platform.e2e.init_failed');
       errorEl.style.display = 'block';
@@ -1819,6 +1833,8 @@ async _performE2EKeyReset() {
     await this.e2e.publishKey(this.socket, true);
     // Clear all cached partner shared keys
     this._dmPublicKeys = {};
+    // Bizarre Bazaar fork: a key that could not be opened at start works from here on.
+    if (this._bzKeyStranded || this._bzSawLocked) await this._bzKeyReady();
 
     // Post a timestamped notice in the current chat
     this._appendE2ENotice(t('platform.e2e.keys_reset_notice', { date: this._fmtDateTime(new Date()) }));
@@ -1852,7 +1868,8 @@ async _decryptMessages(messages, channelCode = null) {
   if (!messages || !messages.length) return;
   const ch = this.channels.find(c => c.code === (channelCode || this.currentChannel));
   if (ch && ch.is_dm && ch.is_group) return this.e2e?.ready ? this._decryptGroupMessages(messages, ch) : messages.forEach(m => { if (m.user_id && m.content && m.type !== 'notice') m.content = t('groups.no_key'); });
-  if (!this.e2e || !this.e2e.ready) return;
+  // Bizarre Bazaar fork: say that a message is locked, not its raw data.
+  if (!this.e2e || !this.e2e.ready) { this._bzMarkLocked?.(messages, ch); return; }
   if (!ch || !ch.is_dm || !ch.dm_target) return;
 
   const partnerId = ch.dm_target.id;

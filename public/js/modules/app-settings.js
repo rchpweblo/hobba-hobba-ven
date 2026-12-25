@@ -409,12 +409,15 @@ _bindSettings() {
       // Re-wrap E2E private key with a key derived from the NEW password
       // so the server backup can be unlocked with the new credentials. A
       // backup locked with a separate passphrase stays as it is.
-      if (this.e2e && this.e2e.ready && typeof HavenE2E !== 'undefined' && !this.user?.e2ePassphrase) {
+      // Bizarre Bazaar fork: the saved key follows the password even while the
+      // encryption is locked. A reload used to bring back the previous one.
+      if (typeof HavenE2E !== 'undefined' && !this.user?.e2ePassphrase) {
         try {
           const newWrap = await HavenE2E.deriveWrappingKey(np);
-          await this.e2e.reWrapKey(this.socket, newWrap);
-          // Re-encrypt server list blob with the new wrapping key
           this._e2eWrappingKey = newWrap;
+          try { localStorage.setItem('haven_sync_key', newWrap); } catch { /* private mode */ }
+          if (this.e2e?.ready) await this.e2e.reWrapKey(this.socket, newWrap);
+          // Re-encrypt server list blob with the new wrapping key
           this._pushServerListToServer();
         } catch (err) {
           console.warn('[E2E] Failed to re-wrap key:', err);
