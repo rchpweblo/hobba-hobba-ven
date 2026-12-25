@@ -32,6 +32,7 @@ _applyComposerButtons() {
   const shown = [...menu.children].some(b => b.style.display !== 'none');
   root.toggleAttribute('data-composer-folded', shown);
   if (!shown) this._closeComposerMenu?.();
+  this._bazaarThreadBarOrder?.(); // Bizarre Bazaar fork
 },
 _setupComposerButtons() {
   const list = document.getElementById('composer-buttons-list');

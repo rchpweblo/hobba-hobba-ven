@@ -279,6 +279,7 @@ _openThread(parentId) {
   this._setThreadPiPEnabled(localStorage.getItem('haven_thread_panel_pip') === '1');
   this._syncUnthreadSelectBtn?.();
   if (this._channelBlocksPosting?.()) this._applyThreadClosed(false);
+  this._bazaarThreadBarShow?.(); // Bizarre Bazaar fork
 
   // Request thread messages from server. Bizarre Bazaar fork: a page at a
   // time, and opened to reach one reply (a mention or a link) it starts on
@@ -360,6 +361,7 @@ _closeThread() {
   if (this._moveSourceThread) this._exitMoveSelectionMode?.();
   this._activeThreadParent = null;
   this._clearThreadReply();
+  this._bazaarPlaceVoiceBar?.(); // Bizarre Bazaar fork
   // A reaction picker opened on a reply has nothing left to react to.
   this._closeReactionPickers?.();
   const panel = document.getElementById('thread-panel');

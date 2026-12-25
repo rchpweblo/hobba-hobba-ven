@@ -8,7 +8,7 @@ import SocketMethods   from './modules/app-socket.js?v=4.32.7001-bazaar-73';
 import SocketChannelMethods from './modules/app-socket-channels.js?v=4.32.7700-bazaar-74';
 import SocketEventMethods from './modules/app-socket-events.js?v=4.32.7700-bazaar-74';
 import UIBindMethods   from './modules/app-ui.js?v=4.32.8001';
-import ComposerMethods from './modules/app-composer.js?v=4.32.7704';
+import ComposerMethods from './modules/app-composer.js?v=4.32.7704-bazaar-81';
 import ScheduleFileMethods from './modules/app-schedule-files.js?v=4.27.24';
 import DraftMethods from './modules/app-drafts.js?v=4.29.94';
 import WhatsNewMethods from './modules/app-whats-new.js?v=4.27.25';
@@ -19,7 +19,7 @@ import MediaGalleryMethods from './modules/app-media-gallery.js?v=4.31.59';
 import MessageActionMethods from './modules/app-message-actions.js?v=4.32.7600-bazaar-70';
 import PipPanelMethods from './modules/app-pip-panels.js?v=4.32.3';
 import PeopleMethods from './modules/app-people.js?v=4.31.717';
-import SettingsMethods from './modules/app-settings.js?v=4.32.7600-bazaar-78';
+import SettingsMethods from './modules/app-settings.js?v=4.32.7600-bazaar-81';
 import AdminControlMethods from './modules/app-admin-controls.js?v=4.27.52';
 import AdminReauthMethods from './modules/app-admin-reauth.js?v=4.23.8';
 import ExtensionUpdateMethods from './modules/app-extension-updates.js?v=4.17.18';
@@ -67,7 +67,7 @@ import UtilityMethods  from './modules/app-utilities.js?v=4.31.7314-bazaar-73';
 import MessageContentMethods from './modules/app-message-content.js?v=4.32.7704-bazaar-70';
 import EmojiPickerMethods from './modules/app-emoji-picker.js?v=4.32.7318';
 import GifPickerMethods from './modules/app-gif-picker.js?v=4.29.20';
-import ThreadMethods from './modules/app-threads.js?v=4.32.7700-bazaar-74';
+import ThreadMethods from './modules/app-threads.js?v=4.32.7700-bazaar-81';
 import AdminMethods    from './modules/app-admin.js?v=4.32.7600-bazaar-70';
 import BrandingMethods from './modules/app-branding.js?v=4.29.19';
 import MembersAdminMethods from './modules/app-members-admin.js?v=4.31.7401';
@@ -87,6 +87,7 @@ import BazaarEventMethods from './modules/app-bazaar-events.js?v=bazaar-3'; // B
 import BazaarGameServerMethods from './modules/app-bazaar-game-servers.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarSaveFormatMethods from './modules/app-bazaar-save-formats.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarComposerSideMethods from './modules/app-bazaar-composer-side.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarThreadBarMethods from './modules/app-bazaar-thread-bar.js?v=bazaar-81'; // Bizarre Bazaar fork
 import BazaarDiscordRefMethods from './modules/app-bazaar-discord-refs.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarVoiceBubbleMethods from './modules/app-bazaar-voice-bubble.js?v=bazaar-4'; // Bizarre Bazaar fork
 import BazaarNoiseTestMethods from './modules/app-bazaar-noise-test.js?v=bazaar-2'; // Bizarre Bazaar fork
@@ -567,6 +568,7 @@ class HavenApp {
     this._bazaarSetupBanners(); // Bizarre Bazaar fork
     this._bazaarSetupThreadMenu(); // Bizarre Bazaar fork
     this._bazaarSetupComposerSide(); // Bizarre Bazaar fork
+    this._bazaarSetupThreadBar(); // Bizarre Bazaar fork
     this._bazaarSetupMembersFold(); // Bizarre Bazaar fork
     this._bazaarSetupLayoutFixes(); // Bizarre Bazaar fork
     this._bazaarSetupTopBar(); // Bizarre Bazaar fork
@@ -753,6 +755,7 @@ Object.assign(HavenApp.prototype,
   BazaarVoiceChannelMethods,
   BazaarSaveFormatMethods,
   BazaarComposerSideMethods,
+  BazaarThreadBarMethods,
   BazaarDiscordRefMethods,
   BazaarVoiceBubbleMethods,
   BazaarNoiseTestMethods,

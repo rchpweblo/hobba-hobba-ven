@@ -665,20 +665,21 @@ _voiceMimeChoice() {
   return null;
 },
 
-async _toggleVoiceMessage() {
+// `thread` (Bizarre Bazaar fork): the thread or forum post it is a reply in.
+async _toggleVoiceMessage(thread = null) {
   if (this._voiceRec) { this._stopVoiceMessage(true); return; }
   // A second press while the mic was still opening started a second
   // recording, and the first one's microphone was never let go.
   if (this._voiceRecStarting) return;
   this._voiceRecStarting = true;
   try {
-    await this._startVoiceMessage();
+    await this._startVoiceMessage(thread);
   } finally {
     this._voiceRecStarting = false;
   }
 },
 
-async _startVoiceMessage() {
+async _startVoiceMessage(thread) {
   const ch = this.channels.find(c => c.code === this.currentChannel);
   if (!ch) return;
   if (ch.media_enabled === 0) { this._showToast(t('media.uploads_disabled'), 'error'); return; }
@@ -687,7 +688,7 @@ async _startVoiceMessage() {
   // Self-destruct on: ask how long first and record only once confirmed.
   // Backing out records nothing and leaves the toggle on.
   let destructMs = 0;
-  if (this._selfDestructArmed) {
+  if (this._selfDestructArmed && !thread) {
     destructMs = await this._askSelfDestruct();
     if (!destructMs || this.currentChannel !== ch.code) return;
   }
@@ -707,7 +708,7 @@ async _startVoiceMessage() {
   let recorder;
   try { recorder = new MediaRecorder(stream, { mimeType: choice.mime }); }
   catch { recorder = new MediaRecorder(stream); }
-  const rec = { recorder, stream, chunks, ext: choice.ext, mime: recorder.mimeType || choice.mime, startedAt: Date.now(), code: this.currentChannel, send: false, timer: null, destructMs };
+  const rec = { recorder, stream, chunks, ext: choice.ext, mime: recorder.mimeType || choice.mime, startedAt: Date.now(), code: this.currentChannel, send: false, timer: null, destructMs, thread };
   recorder.addEventListener('dataavailable', (e) => { if (e.data && e.data.size) chunks.push(e.data); });
   recorder.addEventListener('stop', () => this._finishVoiceMessage(rec));
   try {
@@ -721,7 +722,8 @@ async _startVoiceMessage() {
   this._voiceRec = rec;
   const bar = document.getElementById('voice-record-bar');
   if (bar) bar.style.display = 'flex';
-  document.getElementById('voice-btn')?.classList.add('recording');
+  if (thread) { rec.reply = this._bazaarThreadReplyFields(thread); this._bazaarPlaceVoiceBar(); }
+  else document.getElementById('voice-btn')?.classList.add('recording');
   const tick = () => {
     const s = Math.floor((Date.now() - rec.startedAt) / 1000);
     const el = document.getElementById('voice-rec-time');
@@ -748,6 +750,7 @@ _stopVoiceMessage(send) {
   if (bar) bar.style.display = 'none';
   document.getElementById('voice-btn')?.classList.remove('recording');
   this._voiceRec = null;
+  this._bazaarPlaceVoiceBar?.(); // Bizarre Bazaar fork
   try {
     if (rec.recorder.state !== 'inactive') rec.recorder.stop();
     else this._finishVoiceMessage(rec);
@@ -772,6 +775,7 @@ _finishVoiceMessage(rec) {
     file._destructAt = Date.now() + rec.destructMs;
     this._setSelfDestructArmed(false);
   }
+  if (rec.thread) return this._bazaarSendThreadVoice(file, rec); // Bizarre Bazaar fork
   this._uploadGeneralFile(file, rec.code);
 },
 
@@ -1095,9 +1099,10 @@ _tsm24hDefault() {
   } catch { return true; }
 },
 
-_openTimeModal() {
+_openTimeModal(target = 'message-input') {
   const modal = document.getElementById('time-modal');
   if (!modal) return;
+  this._bzTimeTarget = target; // Bizarre Bazaar fork: or a reply box
   // Seed "now" in the reader's confirmed zone (device zone when none is set),
   // so a privacy browser reporting a false clock does not preset the wrong time.
   const now = this._nowZonedParts();
@@ -1229,7 +1234,7 @@ _tsmInsert(style) {
   if (!when) return;
   const s = ['F', 'f', 'D', 'd', 't', 'T', 'R'].includes(style) ? style : 'f';
   const token = `<t:${Math.floor(when.getTime() / 1000)}:${s}>`;
-  const input = document.getElementById('message-input');
+  const input = document.getElementById(this._bzTimeTarget || 'message-input');
   document.getElementById('time-modal').style.display = 'none';
   if (!input) return;
   // Insert at the caret so the token can sit inside a sentence the user is
