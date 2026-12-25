@@ -4,22 +4,22 @@
 //           notifications, volume sliders, status bar
 // ═══════════════════════════════════════════════════════════
 
-import SocketMethods   from './modules/app-socket.js?v=4.32.7001-bazaar-73';
-import SocketChannelMethods from './modules/app-socket-channels.js?v=4.32.7700-bazaar-74';
-import SocketEventMethods from './modules/app-socket-events.js?v=4.32.7700-bazaar-74';
-import UIBindMethods   from './modules/app-ui.js?v=4.32.8001';
+import SocketMethods   from './modules/app-socket.js?v=4.33.7951-bazaar-82';
+import SocketChannelMethods from './modules/app-socket-channels.js?v=4.33.7923-bazaar-82';
+import SocketEventMethods from './modules/app-socket-events.js?v=4.33.7951-bazaar-82';
+import UIBindMethods   from './modules/app-ui.js?v=4.33.7951';
 import ComposerMethods from './modules/app-composer.js?v=4.32.7704-bazaar-81';
 import ScheduleFileMethods from './modules/app-schedule-files.js?v=4.27.24';
 import DraftMethods from './modules/app-drafts.js?v=4.29.94';
 import WhatsNewMethods from './modules/app-whats-new.js?v=4.27.25';
-import ComposerListMethods from './modules/app-composer-lists.js?v=4.22.22';
-import ChannelMenuMethods from './modules/app-channel-menu.js?v=4.32.7-bazaar-70';
-import VoiceControlMethods from './modules/app-voice-controls.js?v=4.32.12-bazaar-70';
+import ComposerListMethods from './modules/app-composer-lists.js?v=4.33.7900';
+import ChannelMenuMethods from './modules/app-channel-menu.js?v=4.33.7901-bazaar-82';
+import VoiceControlMethods from './modules/app-voice-controls.js?v=4.32.12';
 import MediaGalleryMethods from './modules/app-media-gallery.js?v=4.31.59';
 import MessageActionMethods from './modules/app-message-actions.js?v=4.32.7600-bazaar-70';
 import PipPanelMethods from './modules/app-pip-panels.js?v=4.32.3';
 import PeopleMethods from './modules/app-people.js?v=4.31.717';
-import SettingsMethods from './modules/app-settings.js?v=4.32.7600-bazaar-81';
+import SettingsMethods from './modules/app-settings.js?v=4.32.7802-bazaar-82';
 import AdminControlMethods from './modules/app-admin-controls.js?v=4.27.52';
 import AdminReauthMethods from './modules/app-admin-reauth.js?v=4.23.8';
 import ExtensionUpdateMethods from './modules/app-extension-updates.js?v=4.17.18';
@@ -28,32 +28,35 @@ import MobileMethods from './modules/app-mobile.js?v=4.29.50';
 import MediaMethods    from './modules/app-media.js?v=4.31.790-bazaar-73';
 import ImageZoomMethods from './modules/app-image-zoom.js?v=4.25.20';
 import MediaGridMethods from './modules/app-media-grid.js?v=4.32.7003';
-import FeedAnchorMethods from './modules/app-feed-anchor.js?v=4.25.26';
+import FeedAnchorMethods from './modules/app-feed-anchor.js?v=4.33.7951';
 import AttachmentMethods from './modules/app-attachments.js?v=4.32.7004';
-import AvatarEditorMethods from './modules/app-avatar-editor.js?v=4.29.773-bazaar-73';
-import BannerEditorMethods from './modules/app-banner-editor.js?v=4.29.77';
+import AvatarEditorMethods from './modules/app-avatar-editor.js?v=4.33.7910-bazaar-82';
+import BannerEditorMethods from './modules/app-banner-editor.js?v=4.33.7910';
 import ProfileThemeMethods from './modules/app-profile-theme.js?v=4.29.71';
-import AppearanceMethods from './modules/app-appearance.js?v=4.31.790-bazaar-73';
+import AppearanceMethods from './modules/app-appearance.js?v=4.33.7910-bazaar-82';
 import AccessibilityMethods from './modules/app-accessibility.js?v=4.29.771';
 import SoundMethods from './modules/app-sounds.js?v=4.32.8001-bazaar-70';
-import EmojiStickerMethods from './modules/app-emoji-stickers.js?v=4.32.7313';
+import EmojiStickerMethods from './modules/app-emoji-stickers.js?v=4.33.7910';
 import EmojiSearchMethods from './modules/app-emoji-search.js?v=4.31.7313';
 import BotMethods from './modules/app-bots.js?v=4.32.7';
 import ContextMethods  from './modules/app-context.js?v=4.32.7600-bazaar-70';
-import ChannelMethods  from './modules/app-channels.js?v=4.32.7005-bazaar-73';
-import ChannelContextMethods from './modules/app-channel-context.js?v=4.31.795-bazaar-70';
+import ChannelMethods  from './modules/app-channels.js?v=4.33.7951-bazaar-82';
+import ChannelContextMethods from './modules/app-channel-context.js?v=4.33.7901-bazaar-82';
 import ChannelTypeMethods from './modules/app-channel-types.js?v=4.27.42';
-import ChannelOrganizeMethods from './modules/app-channel-organize.js?v=4.29.66';
+import ChannelOrganizeMethods from './modules/app-channel-organize.js?v=4.33.7901';
 import ChannelMergeMethods from './modules/app-channel-merge.js?v=4.29.60';
-import ChannelUnreadMethods from './modules/app-channel-unread.js?v=4.32.7804-bazaar-70';
+import ChannelManagerMethods from './modules/app-channel-manager.js?v=4.33.7951';
+import ChannelUnreadMethods from './modules/app-channel-unread.js?v=4.33.7951-bazaar-82';
 import DmPinMethods from './modules/app-dm-pins.js?v=4.29.30';
 import DmSortMethods from './modules/app-dm-sort.js?v=4.29.65';
-import MessageMethods  from './modules/app-messages.js?v=4.32.7700-bazaar-73';
-import LinkPreviewMethods from './modules/app-link-previews.js?v=4.31.790-bazaar-79';
-import MessageToolMethods from './modules/app-message-tools.js?v=4.32.7600';
-import MoveToThreadMethods from './modules/app-move-to-thread.js?v=4.29.40-bazaar-70';
-import UnthreadMethods from './modules/app-unthread.js?v=4.29.40';
-import UserMethods     from './modules/app-users.js?v=4.32.8001-bazaar-70';
+import MessageMethods  from './modules/app-messages.js?v=4.33.7923-bazaar-82';
+import LinkPreviewMethods from './modules/app-link-previews.js?v=4.33.7922-bazaar-82';
+import MessageToolMethods from './modules/app-message-tools.js?v=4.33.7914';
+import MoveToThreadMethods from './modules/app-move-to-thread.js?v=4.32.7702-bazaar-82';
+import MovePickerMethods from './modules/app-move-picker.js?v=4.33.7914';
+import WindowFillMethods from './modules/app-window-fill.js?v=4.33.7915';
+import UnthreadMethods from './modules/app-unthread.js?v=4.33.7914';
+import UserMethods     from './modules/app-users.js?v=4.33.7951-bazaar-82';
 import BirthdayMethods from './modules/app-birthdays.js?v=4.23.11';
 import VoiceMethods    from './modules/app-voice.js?v=4.29.83-bazaar-70';
 import ThemePickerMethods from './modules/app-theme-picker.js?v=4.25.30';
@@ -63,25 +66,25 @@ import StreamTileMethods from './modules/app-stream-tiles.js?v=4.27.56';
 import MusicMethods from './modules/app-music.js?v=4.27.17';
 import MusicFileMethods from './modules/app-music-file.js?v=4.27.49';
 import MusicKeyMethods from './modules/app-music-keys.js?v=4.24.19';
-import UtilityMethods  from './modules/app-utilities.js?v=4.31.7314-bazaar-73';
-import MessageContentMethods from './modules/app-message-content.js?v=4.32.7704-bazaar-70';
+import UtilityMethods  from './modules/app-utilities.js?v=4.33.7910-bazaar-82';
+import MessageContentMethods from './modules/app-message-content.js?v=4.33.7922-bazaar-82';
 import EmojiPickerMethods from './modules/app-emoji-picker.js?v=4.32.7318';
 import GifPickerMethods from './modules/app-gif-picker.js?v=4.29.20';
 import ThreadMethods from './modules/app-threads.js?v=4.32.7700-bazaar-81';
 import AdminMethods    from './modules/app-admin.js?v=4.32.7600-bazaar-70';
-import BrandingMethods from './modules/app-branding.js?v=4.29.19';
+import BrandingMethods from './modules/app-branding.js?v=4.33.7921';
 import MembersAdminMethods from './modules/app-members-admin.js?v=4.31.7401';
 import AutocompleteMethods from './modules/app-autocomplete.js?v=4.32.7704';
 import StatusMethods from './modules/app-status.js?v=4.29.2';
-import DiscordImportMethods from './modules/app-discord-import.js?v=4.32.8001';
-import RoleMethods from './modules/app-roles.js?v=4.29.95-bazaar-70';
-import RoleAssignMethods from './modules/app-role-assign.js?v=4.29.95';
+import DiscordImportMethods from './modules/app-discord-import.js?v=4.33.7951';
+import RoleMethods from './modules/app-roles.js?v=4.32.7702-bazaar-82';
+import RoleAssignMethods from './modules/app-role-assign.js?v=4.32.7702-bazaar-82';
 import ModerationMethods from './modules/app-moderation.js?v=4.32.7600';
 import MessageLogMethods from './modules/app-message-logs.js?v=4.32.7601';
-import PlatformMethods from './modules/app-platform.js?v=4.32.7700-bazaar-80';
+import PlatformMethods from './modules/app-platform.js?v=4.32.7802-bazaar-82';
 import SearchMethods   from './modules/app-search.js?v=4.32.7600-bazaar-71';
 import FerryMethods    from './modules/app-ferry.js?v=4.29.82';
-import ForumMethods    from './modules/app-forum.js?v=4.32.7600-bazaar-70';
+import ForumMethods    from './modules/app-forum.js?v=4.33.7917-bazaar-82';
 import BazaarRoleBotMethods from './modules/app-bazaar-role-bot.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarEventMethods from './modules/app-bazaar-events.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarGameServerMethods from './modules/app-bazaar-game-servers.js?v=bazaar-3'; // Bizarre Bazaar fork
@@ -96,7 +99,7 @@ import BazaarFullscreenExitMethods from './modules/app-bazaar-fullscreen-exit.js
 import BazaarSoundLevelsMethods from './modules/app-bazaar-sound-levels.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarSidebarMenuMethods from './modules/app-bazaar-sidebar-menus.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarSectionDragMethods from './modules/app-bazaar-section-drag.js?v=bazaar-6'; // Bizarre Bazaar fork
-import BazaarVoiceChannelMethods from './modules/app-bazaar-voice-channels.js?v=bazaar-5'; // Bizarre Bazaar fork
+import BazaarVoiceChannelMethods from './modules/app-bazaar-voice-channels.js?v=bazaar-82'; // Bizarre Bazaar fork
 import BazaarThreadPageMethods from './modules/app-bazaar-thread-pages.js?v=bazaar-5'; // Bizarre Bazaar fork
 import BazaarThreadPinMethods from './modules/app-bazaar-thread-pins.js?v=bazaar-2'; // Bizarre Bazaar fork
 import BazaarBannerMethods from './modules/app-bazaar-banners.js?v=bazaar-4'; // Bizarre Bazaar fork
@@ -112,7 +115,7 @@ import BazaarMiddleScrollMethods from './modules/app-bazaar-middle-scroll.js?v=b
 import BazaarPageStateMethods from './modules/app-bazaar-page-state.js?v=bazaar-1'; // Bizarre Bazaar fork
 import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarKeyHelpMethods from './modules/app-bazaar-key-help.js?v=bazaar-80'; // Bizarre Bazaar fork
-import BazaarYouTubeMethods from './modules/app-bazaar-youtube.js?v=bazaar-1'; // Bizarre Bazaar fork
+import BazaarYouTubeMethods from './modules/app-bazaar-youtube.js?v=bazaar-82'; // Bizarre Bazaar fork
 import BazaarCategoryDragMethods from './modules/app-bazaar-category-drag.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';
@@ -120,16 +123,16 @@ import ForumPictureVoteMethods from './modules/app-forum-picture-votes.js?v=4.24
 import CalendarMethods from './modules/app-calendar.js?v=4.31.7410';
 import RoleToolMethods from './modules/app-role-tools.js?v=4.29.102-bazaar-70';
 import ChannelAddMemberMethods from './modules/app-channel-add-members.js?v=4.29.66';
-import PermMatrixMethods from './modules/app-perm-matrix.js?v=4.29.95-bazaar-70';
+import PermMatrixMethods from './modules/app-perm-matrix.js?v=4.32.7702-bazaar-82';
 import CallMethods from './modules/app-calls.js?v=4.22.24';
 import ScalingMethods from './modules/app-scaling.js?v=4.14.3';
-import GroupMethods from './modules/app-groups.js?v=4.32.7701-bazaar-80';
+import GroupMethods from './modules/app-groups.js?v=4.32.7800-bazaar-82';
 import TemplateMethods from './modules/app-templates.js?v=4.18.7';
 import MemberDefaultsMethods from './modules/app-member-defaults.js?v=4.31.7420';
 import DesktopActivityMethods from './modules/app-desktop-activity.js?v=4.29.68';
 import LoginBrandingMethods from './modules/app-login-branding.js?v=4.27.4';
 import MessageHighlightMethods from './modules/app-message-highlights.js?v=4.22.2';
-import BotComponentMethods from './modules/app-bot-components.js?v=4.32.7700';
+import BotComponentMethods from './modules/app-bot-components.js?v=4.33.7921';
 import BotAccountMethods from './modules/app-bot-accounts.js?v=4.32.7600';
 import MessageGroupingMethods from './modules/message-grouping.js?v=4.25.1';
 import ModCaseMethods from './modules/app-mod-cases.js?v=4.32.7600';
@@ -137,6 +140,7 @@ import BlockedNameMethods from './modules/app-blocked-names.js?v=4.29.15';
 import CallSettingsMethods from './modules/app-call-settings.js?v=4.29.77-bazaar-70';
 import MasterVolumeMethods from './modules/app-master-volume.js?v=4.29.71-bazaar-70';
 import ServerMuteMethods from './modules/app-server-mute.js?v=4.24.25';
+import DmReceiptMethods from './modules/app-dm-receipts.js?v=4.33.7951';
 import ForumUnreadMethods from './modules/app-forum-unread.js?v=4.21.3-bazaar-74';
 import ThreadUnreadMethods from './modules/app-thread-unread.js?v=4.31.2';
 import ThreadDockMethods from './modules/app-thread-dock.js?v=4.25.7';
@@ -151,8 +155,8 @@ import ChannelPersonalOrderMethods from './modules/app-channel-personal-order.js
 import BadgeMethods from './modules/app-badges.js?v=4.24.15';
 import SilentMethods from './modules/app-silent.js?v=4.24.32';
 import ReplyPingMethods from './modules/app-reply-ping.js?v=4.29.61';
-import MentionsMethods from './modules/app-mentions.js?v=4.31.780-bazaar-77';
-import SettingsPageMethods from './modules/app-settings-pages.js?v=4.32.7600';
+import MentionsMethods from './modules/app-mentions.js?v=4.33.7918-bazaar-82';
+import SettingsPageMethods from './modules/app-settings-pages.js?v=4.32.7803';
 import EmojiChooseMethods from './modules/app-emoji-choose.js?v=4.31.7317';
 import { startGlyphIcons } from './modules/glyph-icons.js?v=4.27.36';
 import { createCallSettings } from './modules/call-settings.js?v=4.29.77-bazaar-70';
@@ -532,8 +536,10 @@ class HavenApp {
     this._setupBotComponents();
     this._setupBotAccounts();
     this._setupModCases();
+    this._setupWindowFill();
     this._setupBadges();
     this._setupServerMute();
+    this._setupDmReceipts();
     this._setupForumUnread();
     this._setupThreadUnread();
     this._setupThreadScroll();
@@ -583,6 +589,7 @@ class HavenApp {
     this._initMoveMessages();
     this._initMoveToThread();
     this._initChannelMerge();
+    this._initChannelManager();
     this._initUnthread();
 
     // CSP-safe image error handling (no inline onerror attributes)
@@ -718,6 +725,7 @@ Object.assign(HavenApp.prototype,
   ChannelContextMethods,
   ChannelOrganizeMethods,
   ChannelMergeMethods,
+  ChannelManagerMethods,
   ChannelUnreadMethods,
   MessageMethods,
   LinkPreviewMethods,
@@ -808,6 +816,7 @@ Object.assign(HavenApp.prototype,
   AdminReauthMethods,
   MasterVolumeMethods,
   CallSettingsMethods,
+  DmReceiptMethods,
   ForumUnreadMethods,
   ThreadUnreadMethods,
   ThreadDockMethods,
@@ -818,6 +827,8 @@ Object.assign(HavenApp.prototype,
   PermDraftMethods,
   ThreadScrollMethods,
   MoveToThreadMethods,
+  MovePickerMethods,
+  WindowFillMethods,
   UnthreadMethods,
   ChannelCategoryMethods,
   ChannelPersonalOrderMethods,

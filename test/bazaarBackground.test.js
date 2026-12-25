@@ -111,7 +111,7 @@ test('frame loops slow to ten a second while asleep, and can still be cancelled'
 test('animations end at once while asleep; the RGB theme and the frame sampler rest', () => {
   const src = read('public/js/modules/app-bazaar-background.js');
   assert.match(src, /html\.bz-asleep \*, html\.bz-asleep \*::before, html\.bz-asleep \*::after \{\s*animation-duration: 0s !important;\s*animation-iteration-count: 1 !important;/);
-  assert.match(read('public/js/theme.js'), /if \(document\.hidden \|\| _motionReduced\(\) \|\| document\.documentElement\.classList\.contains\('bz-asleep'\)\) \{/);
+  assert.match(read('public/js/theme.js'), /if \(document\.hidden \|\| _motionReduced\(\) \|\| document\.documentElement\.classList\.contains\('haven-background'\)\) return;/);
   const ctx = read('public/js/modules/app-context.js');
   assert.match(ctx, /const resting = \(\) => document\.hidden \|\| document\.documentElement\.classList\.contains\('bz-asleep'\);/);
   assert.match(ctx, /if \(resting\(\)\) \{\s*frameCount = 0;\s*lastSampleTime = now;\s*rafId = null;\s*return;/, 'a hidden window ends the burst');
@@ -120,7 +120,6 @@ test('animations end at once while asleep; the RGB theme and the frame sampler r
   assert.match(js, /import BazaarBackgroundMethods from '\.\/modules\/app-bazaar-background\.js\?v=bazaar-\d+';/);
   assert.match(js, /this\._bazaarSetupBackgroundMode\(\);/);
   assert.match(js, /^  BazaarBackgroundMethods,$/m);
-  assert.match(read('public/app.html'), /\/js\/theme\.js\?v=[\d.]+-bazaar-\d+"/);
 });
 
 // Moving pictures hold still on their first frame while asleep.

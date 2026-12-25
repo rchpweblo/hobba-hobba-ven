@@ -1,7 +1,9 @@
 // Link previews (Open Graph and oEmbed) and the media proxy, which fetches
 // remote images for clients so their own addresses never reach other sites.
 
+const path = require('path');
 const { verifyToken } = require('../auth');
+const { DATA_DIR } = require('../paths');
 const { youTubeVideoId } = require('../youtubeLink');
 const { absoluteHttpUrl, cleanPreviewUrls } = require('../previewUrls');
 
@@ -10,6 +12,12 @@ module.exports = function registerLinkPreview(deps) {
   // ── Link preview (Open Graph metadata) ──────────────────
   const linkPreviewCache = new Map(); // url → { data, ts }
   const PREVIEW_CACHE_TTL = 30 * 60 * 1000; // 30 min
+  // Previews of links posted in channels, kept across restarts (#6018).
+  const { createLinkPreviewStore } = require('../linkPreviewStore');
+  const savedPreviews = createLinkPreviewStore(path.join(DATA_DIR, 'link-previews.json'));
+  // The member's own device may reuse a preview without asking again.
+  // Bizarre Bazaar fork: not for long when it is blank or a stand-in.
+  const { hasText, worthKeeping, cacheHeader } = require('../bazaarPreviewKeep');
   let _previewGateErrorLogged = false;
   const PREVIEW_MAX_SIZE = 256 * 1024; // only read first 256 KB of page
   // Bizarre Bazaar fork: a preview that came back empty (a site slow for a
@@ -199,41 +207,14 @@ module.exports = function registerLinkPreview(deps) {
     const url = require('../bazaarTwitterMirrors').toX((typeof req.query.url === 'string' ? req.query.url : '').trim());
     if (!url) return res.status(400).json({ error: 'Missing url param' });
 
-    // Cache check FIRST: cache hits should never consume a rate-limit slot.
-    // Reopening a chat full of links was hitting 429 because the limiter ran
-    // before the cache lookup. (#5337)
-    const cached = linkPreviewCache.get(url);
-    if (cached && Date.now() - cached.ts < PREVIEW_CACHE_TTL) {
-      return res.json(cached.data);
-    }
-
-    // Cache miss: now apply the per-IP rate limit.
-    if (!previewLimiterCheck(req)) {
-      // Tell the client roughly when a slot frees so it can pace its retries
-      // instead of hammering (or, worse, silently dropping the embed). The
-      // client-side scheduler honours this header. (#5337 follow-up)
-      res.set('Retry-After', '3');
-      return res.status(429).json({ error: 'Rate limited, try again shortly' });
-    }
-
-    // Validate the initial URL is safe (protocol, hostname, DNS)
-    let parsed;
-    try {
-      parsed = await validateUrlSafe(url);
-    } catch (err) {
-      // One answer for every refusal, so the reply never says whether a host
-      // exists, resolves, or sits on a private network. The reason is logged.
-      logPreviewFailure('link-preview', err);
-      return res.status(400).json({ error: PREVIEW_FAILED });
-    }
-
     // ── Auto-mod domain gate (v3.42.0) ──────────────────────
     // This is the control that closes the passive IP leak, and it matters more
     // than the click-through case. Haven renders og:image and bare image URLs
     // straight from the third-party host in every viewer's browser, so a hostile
     // link hands the attacker the IP and User-Agent of everyone who merely
     // scrolls past the message. Refusing to unfurl a non-allowlisted host means
-    // no client is ever told to fetch from it.
+    // no client is ever told to fetch from it. It comes before the caches, so a
+    // domain taken off the list stops previewing at once.
     try {
       const automod = require('../automod');
       if (!automod.previewAllowed(url)) {
@@ -247,6 +228,65 @@ module.exports = function registerLinkPreview(deps) {
         console.error('[link-preview] Domain allowlist check failed, refusing previews:', err.message);
       }
       return res.status(403).json({ error: 'Link previews are not enabled for that domain' });
+    }
+
+    // Cache check before the rate limit: cache hits should never consume a rate-limit slot.
+    // Reopening a chat full of links was hitting 429 because the limiter ran
+    // before the cache lookup. (#5337)
+    const cached = linkPreviewCache.get(url);
+    if (cached && Date.now() - cached.ts < PREVIEW_CACHE_TTL) {
+      res.set('Cache-Control', cacheHeader(url, cached.data));
+      return res.json(cached.data);
+    }
+    // Only a link the client says was posted in a channel is read from or
+    // written to disk; DM and group chat links stay in memory.
+    const shared = req.query.shared === '1';
+    if (shared) {
+      const saved = savedPreviews.get(url);
+      if (saved) {
+        linkPreviewCache.set(url, { data: saved, ts: Date.now() });
+        res.set('Cache-Control', cacheHeader(url, saved));
+        return res.json(saved);
+      }
+    }
+
+    // Cache miss: now apply the per-IP rate limit.
+    if (!previewLimiterCheck(req)) {
+      // Tell the client roughly when a slot frees so it can pace its retries
+      // instead of hammering (or, worse, silently dropping the embed). The
+      // client-side scheduler honours this header. (#5337 follow-up)
+      res.set('Retry-After', '3');
+      return res.status(429).json({ error: 'Rate limited, try again shortly' });
+    }
+
+    // Every successful answer below goes through here, so each one gets the
+    // cache header and, for a channel link, a place on disk.
+    const sendJson = res.json.bind(res);
+    res.json = (body) => {
+      if (res.statusCode === 200 && body && typeof body === 'object' && !body.error) {
+        res.set('Cache-Control', cacheHeader(url, body));
+        if (!worthKeeping(url, body)) return sendJson(body); // Bizarre Bazaar fork
+        if (shared) savedPreviews.set(url, body);
+      }
+      return sendJson(body);
+    };
+
+    // A site that did not answer is asked again next time: neither this server
+    // nor the browser remembers the blank.
+    const noAnswer = () => {
+      res.set('Cache-Control', 'no-store');
+      return sendJson({ title: null, description: null, image: null, siteName: null });
+    };
+
+    // Validate the initial URL is safe (protocol, hostname, DNS)
+    let parsed;
+    try {
+      parsed = await validateUrlSafe(url);
+    } catch (err) {
+      // One answer for every refusal, so the reply never says whether a host
+      // exists, resolves, or sits on a private network. The reason is logged.
+      logPreviewFailure('link-preview', err);
+      return res.status(400).json({ error: PREVIEW_FAILED });
     }
 
     // Use a real browser UA: many sites (Twitter/X, Instagram, etc.) serve
@@ -526,7 +566,7 @@ module.exports = function registerLinkPreview(deps) {
           });
         } catch {
           // A hop pointed somewhere private, or the page never answered.
-          return res.json({ title: null, description: null, image: null, siteName: null });
+          return noAnswer();
         }
         const currentUrl = resp.url;
         previewBase = currentUrl;
@@ -628,7 +668,7 @@ module.exports = function registerLinkPreview(deps) {
       }
 
       data = cleanPreviewUrls(data, previewBase || url);
-      linkPreviewCache.set(url, { data, ts: (data.title || data.description || data.text) ? Date.now() : bazaarEmptyStamp() });
+      linkPreviewCache.set(url, { data, ts: hasText(data) ? Date.now() : bazaarEmptyStamp() });
 
       // Prune old cache entries if over 500
       if (linkPreviewCache.size > 500) {
@@ -640,7 +680,7 @@ module.exports = function registerLinkPreview(deps) {
 
       res.json(data);
     } catch {
-      res.json({ title: null, description: null, image: null, siteName: null });
+      noAnswer();
     }
   });
 

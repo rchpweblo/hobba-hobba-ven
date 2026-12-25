@@ -25,7 +25,7 @@ const forumUnread = require('../forumUnread');
 const threadNotify = require('../threadNotify');
 const protectedMessages = require('../protectedMessages');
 const mediaGroup = require('../mediaGroup');
-const { sizeCeiling, sizeRefusal, isGroupEnvelope, editNeedsOriginalImage } = require('../messageLimits');
+const { sizeCeiling, sizeRefusal, isGroupEnvelope, isPairEnvelope, editNeedsOriginalImage } = require('../messageLimits');
 const { REPLY_CONTEXT_SELECT, insertMessage, getActiveMute, muteNotice, updateMessageContent } = require('../db/messagePosting');
 const { addReaction, removeReaction, reactionsForMessages, reactionsByMessage } = require('../db/messageReactions');
 const { threadParent, threadMessages, threadReplyContexts, insertThreadReply, threadSummaries,
@@ -275,6 +275,37 @@ module.exports = function register(socket, ctx) {
     const parts = botComponents.clean(data);
     if (parts.error) return parts;
     return { ...parts, any: !!(parts.embeds?.length || parts.components?.length) };
+  }
+
+  // A DM or group chat with a bot in it is end to end encrypted both ways,
+  // the bot's embeds and components inside its encrypted text (GUIDE.md,
+  // "Encryption for bots"). Why this message cannot go out, or null; a bot
+  // is told what to change.
+  function encryptionRefusal(channel, content, { parts = null, ephemeral = false, files = null } = {}) {
+    if (!channel.is_dm) return null;
+    const see = ' See "Encryption for bots" in GUIDE.md.';
+    if (socket.user.botAccount) {
+      if (parts?.any) return `In a DM or group chat, embeds and components go inside the encrypted message, not beside it: encrypt {"haven":"bot-message","content":"...","embeds":[...],"components":[...]} as the text.${see}`;
+      // Its files were checked as encrypted when uploaded with scope=dm.
+      const encryptedUpload = db.prepare("SELECT 1 FROM upload_ownership WHERE rel_path = ? AND user_id = ? AND scope = 'dm'");
+      for (const f of Array.isArray(files) ? files : []) {
+        const rel = typeof f === 'string' ? UPLOAD_PATH_EXACT_RE.exec(f)?.[1] : null;
+        if (!rel || !encryptedUpload.get(rel, socket.user.id)) {
+          return `A file a bot sends in a DM or group chat must be one it uploaded encrypted, with scope=dm, and ${String(f).slice(0, 120)} is not.${see}`;
+        }
+      }
+      if (ephemeral) {
+        return isPairEnvelope(content) ? null : `An ephemeral message in a DM or group chat must be encrypted for its one recipient, with the key you share with them, as a DM to them is ({"v":2,"iv","ct"}).${see}`;
+      }
+      if (channel.is_group) {
+        return isGroupEnvelope(content) ? null : `A bot's messages in a group chat must be encrypted with the group's key and signed ({"v":3,...}), as Haven's app sends them.${see}`;
+      }
+      return isPairEnvelope(content) ? null : `A bot's DMs must be end to end encrypted: encrypt the text with the key you share with the other person ({"v":2,"iv","ct"}), as Haven's app does.${see}`;
+    }
+    // A person's app sends plain text only to someone with no key.
+    if (channel.is_group || isPairEnvelope(content)) return null;
+    const other = db.prepare('SELECT user_id FROM channel_members WHERE channel_id = ? AND user_id != ?').get(channel.id, socket.user.id);
+    return other && botIds(db, [other.user_id]).size ? 'Messages to a bot must be end to end encrypted. A bot with no encryption key cannot be messaged until it publishes one' : null;
   }
 
   // A bot account's ephemeral message, which only the member it is for and
@@ -1338,7 +1369,7 @@ module.exports = function register(socket, ctx) {
     const _maxCharsRow = db.prepare("SELECT value FROM server_settings WHERE key = 'max_message_chars'").get();
     const _maxChars = parseInt(_maxCharsRow?.value) || 2000;
     // Nothing could be this long; the exact check waits for the channel.
-    if (content.length > sizeCeiling(_maxChars)) {
+    if (content.length > sizeCeiling(_maxChars, !!socket.user.botAccount)) {
       return socket.emit('error-msg', `Message too long (max ${_maxChars} characters)`);
     }
 
@@ -1350,9 +1381,13 @@ module.exports = function register(socket, ctx) {
 
     const channel = db.prepare('SELECT id, name, slow_mode_interval, text_enabled, voice_enabled, media_enabled, read_only, is_dm, is_group, is_self_dm, is_forum, forum_tags, role_gate FROM channels WHERE code = ?').get(code);
     if (!channel) return socket.emit('error-msg', 'Channel not found. Try switching channels and back');
-    if (channel.is_group && !isGroupEnvelope(content)) return socket.emit('error-msg', 'Group messages must be end-to-end encrypted. Update Haven to send here.');
+    const _encryptWhy = encryptionRefusal(channel, content, { parts, ephemeral: !!ephemeralTo, files: data.files });
+    if (_encryptWhy) return socket.emit('error-msg', _encryptWhy);
+    // A bot's ephemeral message in a group is for one member, so it is
+    // encrypted as a DM to them (checked above), not with the group's key.
+    if (channel.is_group && !ephemeralTo && !isGroupEnvelope(content)) return socket.emit('error-msg', 'Group messages must be end-to-end encrypted. Update Haven to send here.');
     // A top-level message in a forum is a topic, written in New Post.
-    const _sizeWhy = sizeRefusal(content, channel, { maxChars: _maxChars, maxAttachments: maxAttachmentsSetting(), forumTopic: !!channel.is_forum });
+    const _sizeWhy = sizeRefusal(content, channel, { maxChars: _maxChars, maxAttachments: maxAttachmentsSetting(), forumTopic: !!channel.is_forum, bot: !!socket.user.botAccount });
     if (_sizeWhy) return socket.emit('error-msg', _sizeWhy);
 
     // A moderation mute covers the server's channels, not private messages:
@@ -2294,7 +2329,7 @@ module.exports = function register(socket, ctx) {
     if (!data || typeof data !== 'object') return;
     const _editMaxRow = db.prepare("SELECT value FROM server_settings WHERE key = 'max_message_chars'").get();
     const _editMax = parseInt(_editMaxRow?.value) || 2000;
-    if (!isInt(data.messageId) || !isString(data.content, 1, sizeCeiling(_editMax))) return;
+    if (!isInt(data.messageId) || !isString(data.content, 1, sizeCeiling(_editMax, !!socket.user.botAccount))) return;
 
     // Accept an explicit channelCode from the client (e.g. DM PiP, where
     // socket.currentChannel is a different server channel). Fall back to
@@ -2307,10 +2342,12 @@ module.exports = function register(socket, ctx) {
     // Editing takes still being there: someone removed from a channel or a
     // group could otherwise keep rewriting what they had posted in it.
     if (!(socket.user.isAdmin && !channel.is_dm) && !hasChannelAccess(channel.id)) return;
-    if (channel.is_group && !isGroupEnvelope(data.content)) return socket.emit('error-msg', 'Group messages must be end-to-end encrypted. Update Haven to send here.');
 
     // A bot's ephemeral message is kept in memory, not stored (src/botComponents.js).
     const kept = data.messageId < 0 ? botComponents.getEphemeral(data.messageId) : null;
+    const editEncryptWhy = encryptionRefusal(channel, data.content, { ephemeral: !!kept });
+    if (editEncryptWhy) return socket.emit('error-msg', editEncryptWhy);
+    if (channel.is_group && !kept && !isGroupEnvelope(data.content)) return socket.emit('error-msg', 'Group messages must be end-to-end encrypted. Update Haven to send here.');
     const msg = kept
       ? kept.channelId === channel.id && { id: data.messageId, user_id: kept.userId, thread_id: null }
       : db.prepare(
@@ -2322,7 +2359,7 @@ module.exports = function register(socket, ctx) {
     if (msg.type && msg.type !== 'user') return socket.emit('error-msg', 'This message cannot be edited');
     // The same size rules as sending: the typed text, with room for the
     // upload lines of pictures sent together (#5799).
-    const editSizeWhy = sizeRefusal(data.content, channel, { maxChars: _editMax, maxAttachments: maxAttachmentsSetting(), forumTopic: !!channel.is_forum && !msg.thread_id });
+    const editSizeWhy = sizeRefusal(data.content, channel, { maxChars: _editMax, maxAttachments: maxAttachmentsSetting(), forumTopic: !!channel.is_forum && !msg.thread_id, bot: !!socket.user.botAccount });
     if (editSizeWhy) return socket.emit('error-msg', editSizeWhy);
 
     if (msg.user_id !== socket.user.id) {
@@ -2368,6 +2405,8 @@ module.exports = function register(socket, ctx) {
       channelCode: code,
       messageId: data.messageId,
       userId: socket.user.id,
+      // In a DM the app takes a bot's embeds and components from the text.
+      bot: socket.user.botAccount || undefined,
       content: newContent,
       editedAt: new Date().toISOString()
     });
@@ -2497,31 +2536,30 @@ module.exports = function register(socket, ctx) {
     if (!/^[a-f0-9]{8}$/i.test(fromCode) || !/^[a-f0-9]{8}$/i.test(toCode)) return cb({ error: 'Invalid channel codes' });
 
     const fromCh = db.prepare('SELECT id, name, is_dm, is_forum FROM channels WHERE code = ?').get(fromCode);
-    const toCh   = db.prepare('SELECT id, name, is_dm, is_forum FROM channels WHERE code = ?').get(toCode);
+    const toCh   = db.prepare('SELECT id, name, is_dm, is_forum, read_only, text_enabled, media_enabled FROM channels WHERE code = ?').get(toCode);
     if (!fromCh || !toCh) return cb({ error: 'Channel not found' });
     if (fromCh.is_dm || toCh.is_dm) return cb({ error: 'Cannot move messages to or from DMs' });
 
-    if (!socket.user.isAdmin && !userHasPermission(socket.user.id, 'delete_message', fromCh.id)) {
-      return cb({ error: 'You need message management permissions to move messages' });
+    if (!socket.user.isAdmin && !userHasPermission(socket.user.id, 'move_messages', fromCh.id)) {
+      return cb({ error: 'You need the Move Messages permission to move messages' });
     }
     // Moving is reading one channel and posting into another, so the mover
     // needs to be able to do both: access to each end, and the right to post
-    // at the destination. A Channel Mod of their own channel could otherwise
-    // push messages into #announcements or any channel whose code they knew,
-    // and a Mod could pull a private channel's messages out into one they read.
+    // at the destination. Each message's text and files are checked against
+    // the destination in moveMessages.js.
     if (!socket.user.isAdmin) {
       if (!hasChannelAccess(fromCh.id) || !hasChannelAccess(toCh.id)) return cb({ error: 'Channel not found' });
-      const dest = db.prepare('SELECT read_only, text_enabled FROM channels WHERE id = ?').get(toCh.id);
-      if (dest && dest.text_enabled === 0) return cb({ error: 'Text messages are disabled in that channel' });
-      if (dest && dest.read_only === 1 && !userHasPermission(socket.user.id, 'read_only_override', toCh.id)) {
+      if (toCh.read_only === 1 && !userHasPermission(socket.user.id, 'read_only_override', toCh.id)) {
         return cb({ error: 'That channel is read-only' });
       }
+      const muted = activeMuteNotice(socket.user.id);
+      if (muted) return cb({ error: muted });
     }
 
     // A thread comes along with its message; the rules are in moveMessages.js.
     let result;
     try {
-      result = moveToChannel(db, { from: fromCh, to: toCh, messageIds });
+      result = moveToChannel(db, { from: fromCh, to: toCh, messageIds, isAdmin: socket.user.isAdmin });
     } catch (err) {
       console.error('Move messages error:', err);
       return cb({ error: 'Failed to move messages' });

@@ -56,7 +56,7 @@ _forumPrefs(code) {
 },
 
 _forumParseView(v) { return v === 'gallery' || v === 'feed' ? v : 'list'; },
-_forumCanSelect() { return !!(this.user?.isAdmin || this._canModerate?.()); },
+_forumCanSelect() { return !!(this.user?.isAdmin || this._canModerate?.() || this._hasPerm?.('move_messages')); },
 // Whoever can change the channel's settings can set and lock its layout.
 _forumCanManage() {
   return !!(this.user?.isAdmin || (this._hasPerm && this._hasPerm('manage_channel_settings')));
@@ -187,7 +187,9 @@ _forumLoadLinkPreview(msg) {
   if (!this._forumLinkAsked) this._forumLinkAsked = new Set();
   if (this._forumLinkMeta.has(lead) || this._forumLinkAsked.has(lead)) return;
   this._forumLinkAsked.add(lead);
-  this._linkPreviewData(lead).then(data => {
+  // A forum topic is a channel post, so its link may be kept (#6018).
+  const ch = (this.channels || []).find(c => c.code === this.currentChannel);
+  this._linkPreviewData(lead, { shared: !!ch && !ch.is_dm && !ch.is_group }).then(data => {
     if (!data || (!data.title && !data.image)) return;
     this._forumLinkMeta.set(lead, { title: data.title || null, image: data.image || null });
     if (this._forumLinkMeta.size > 500) this._forumLinkMeta.delete(this._forumLinkMeta.keys().next().value);
@@ -462,7 +464,7 @@ _showForumTopicContextMenu(e, msg) {
   if (this._bazaarCanSetTopicBanner?.(msg)) items.push(item('bz-banner', '📜', t('bazaar_banner.set'))); // Bizarre Bazaar fork
   if (canEdit) items.push(msg.closed ? item('reopen', '🔓', t('forum.reopen_topic')) : item('close', '🔒', t('forum.close_topic')));
   if (canEdit) items.push(msg.nsfw ? item('unnsfw', '🔞', t('forum.unmark_nsfw')) : item('nsfw', '🔞', t('forum.mark_nsfw_menu')));
-  if (this._forumMoveTargets().length && (this.user?.isAdmin || this._hasPerm('delete_message'))) items.push(item('move', '📦', t('forum.move_topic')));
+  if (this._forumMoveTargets().length && (this.user?.isAdmin || this._hasPerm('move_messages'))) items.push(item('move', '📦', t('forum.move_topic')));
   if (this._forumCanSelect()) items.push(item('select', '☑️', t('forum.select')));
   const more = [];
   if (canShareLink) more.push(item('copy-link', '🔗', t('msg_toolbar.copy_link')));
@@ -553,6 +555,7 @@ _forumShowMovePicker(ids, done) {
   const desc = document.getElementById('move-msg-desc');
   if (desc) desc.textContent = ids.length === 1 ? t('forum.move_topic_desc', { title: this._forumTitleOf(this._forumTopics.get(ids[0]) || {}) }) : t('forum.move_topics_desc', { n: ids.length });
   list.innerHTML = '';
+  this._setMoveFilterVisible?.(false);
   const fromCode = this.currentChannel;
   for (const ch of this._forumMoveTargets()) {
     const btn = document.createElement('button');

@@ -61,6 +61,9 @@ async switchChannel(code) {
 
   // Each channel keeps its own unsent text (app-drafts.js).
   this._draftStash(this.currentChannel);
+  // The last channel's members would decide which @mentions light up in
+  // this one; start empty so they are drawn again once ours arrive. (#6017)
+  if (this.currentChannel !== code) this.channelMembers = [];
   this.currentChannel = code;
   this._bazaarBannerChannelSwitch?.(code); // Bizarre Bazaar fork: banner messages
   this._draftRestore(code);
@@ -170,7 +173,7 @@ async switchChannel(code) {
   // Show "Select messages" button for admins/mods on non-DM channels
   const moveSelectBtn = document.getElementById('move-select-btn');
   if (moveSelectBtn) {
-    const canMove = !isDm && (this.user.isAdmin || this._canModerate());
+    const canMove = !isDm && (this.user.isAdmin || this._canModerate() || this._hasPerm('move_messages'));
     moveSelectBtn.style.display = canMove ? 'inline-flex' : 'none';
   }
   // Exit selection mode when switching channels, unless picking a message
@@ -613,7 +616,9 @@ _renderChannels() {
   const _personal = this._applyPersonalChannelOrder(parentChannels);
   parentChannels.splice(0, parentChannels.length, ..._personal);
 
-  const renderChannelItem = (ch, isSub) => {
+  // depth: how many steps a sub-channel sits in, 1 under its parent, 2 under
+  // one of the parent's tag headings.
+  const renderChannelItem = (ch, isSub, depth = 1) => {
     const el = document.createElement('div');
     el.className = 'channel-item' + (isSub ? ' sub-channel-item' : '') + (ch.is_private ? ' private-channel' : '') + (ch.code === this.currentChannel ? ' active' : '');
     el.dataset.code = ch.code;
@@ -652,8 +657,12 @@ _renderChannels() {
     const indicators = _badges.length ? `<span class="channel-indicators" style="margin-left:auto;display:flex;gap:2px;align-items:center;flex-shrink:0">${_badges.join('')}</span>` : '';
 
     const expiryTitle = isTemporary ? ` title="${t('channels.temporary_expires', { date: this._fmtDateTime(ch.expires_at) })}"` : '';
+    // The tree is drawn with real elements, an arrow slot on every row and an
+    // indent for sub-channels, so a theme's padding cannot flatten it. A
+    // parent with sub-channels always shows its arrow.
     el.innerHTML = `
-      ${hasSubs ? `<span class="channel-collapse-arrow${isCollapsed ? ' collapsed' : ''}" title="${t('channels.expand_collapse')}">▾</span>` : ''}
+      <span class="channel-tree-slot">${hasSubs ? `<span class="channel-collapse-arrow${isCollapsed ? ' collapsed' : ''}" title="${t('channels.expand_collapse')}">▾</span>` : ''}</span>
+      ${isSub ? `<span class="channel-tree-indent tree-depth-${depth === 2 ? 2 : 1}"></span>` : ''}
       <span class="channel-hash"${expiryTitle}>${hashIcon}</span>
       <span class="channel-name">${this._escapeHtml(ch.name)}</span>
       ${indicators}
@@ -680,9 +689,11 @@ _renderChannels() {
             let bubble = el.querySelector('.channel-badge-bubble');
             if (!bubble) {
               bubble = document.createElement('span');
-              bubble.className = 'channel-badge channel-badge-bubble';
               el.appendChild(bubble);
             }
+            const subCodes = this.channels.filter(c => c.parent_channel_id === ch.id).map(c => c.code);
+            bubble.classList.add('channel-badge', 'channel-badge-bubble');
+            bubble.classList.toggle('mention-badge', this._mentionAmong(subCodes));
             bubble.textContent = subTotal > 99 ? '99+' : subTotal;
           }
         } else {
@@ -698,8 +709,7 @@ _renderChannels() {
     const count = (ch.code in this.unreadCounts) ? this.unreadCounts[ch.code] : (ch.unreadCount || 0);
     if (count > 0) {
       const badge = document.createElement('span');
-      badge.className = 'channel-badge' + (isAnnouncement ? ' announcement-badge' : '');
-      badge.textContent = count > 99 ? '99+' : count;
+      this._paintBadge(badge, ch.code, count, isAnnouncement ? ' announcement-badge' : '');
       el.appendChild(badge);
     }
     // Thread @mention indicator (bell, distinct from unread bubble)
@@ -785,7 +795,10 @@ _renderChannels() {
     // Organize Channels button (admin only)
     document.getElementById('organize-channels-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this._openOrganizeModal(null, true); // server-level mode
+      // People who may change the layout get the Channel Manager, which links
+      // to sorting; everyone else keeps the Organize window.
+      if (this._canUseChannelManager()) this._openChannelManager();
+      else this._openOrganizeModal(null, true); // server-level mode
     });
     // Sub-channel subscriptions panel button
     document.getElementById('sub-channel-panel-btn')?.addEventListener('click', (e) => {
@@ -915,7 +928,12 @@ _renderChannels() {
           tagLabel.dataset.parentCode = ch.code;
           tagLabel.dataset.tagName = tagName;
           if (cat) tagLabel.dataset.catSubGroup = cat;
-          tagLabel.style.cssText = 'padding:4px 12px 2px 28px;font-size:0.65rem;text-transform:uppercase;letter-spacing:0.05em;opacity:0.35;user-select:none;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:4px';
+          // One step in from its parent, with the same slot and indent as a row,
+          // and the row's own left padding, which differs between themes.
+          const rowPad = getComputedStyle(chEl).paddingLeft;
+          if (rowPad && rowPad !== '0px') tagLabel.style.paddingLeft = rowPad;
+          tagLabel.appendChild(Object.assign(document.createElement('span'), { className: 'channel-tree-slot' }));
+          tagLabel.appendChild(Object.assign(document.createElement('span'), { className: 'channel-tree-indent tree-depth-1' }));
           const tagArrow = document.createElement('span');
           tagArrow.className = 'cat-collapse-arrow' + (isTagCollapsed ? ' collapsed' : '');
           tagArrow.textContent = '▾';
@@ -936,7 +954,7 @@ _renderChannels() {
           list.appendChild(tagLabel);
           lastSubTag = sub.category;
         }
-        const subEl = renderChannelItem(sub, true);
+        const subEl = renderChannelItem(sub, true, subHasTags ? 2 : 1);
         if (cat) subEl.dataset.catSubGroup = cat;
         if (subHasTags) {
           subEl.dataset.parentCode = ch.code;
@@ -957,6 +975,7 @@ _renderChannels() {
           if (parentEl) {
             const bubble = document.createElement('span');
             bubble.className = 'channel-badge channel-badge-bubble';
+            bubble.classList.toggle('mention-badge', this._mentionAmong(subs.map(s => s.code)));
             bubble.textContent = subTotal > 99 ? '99+' : subTotal;
             parentEl.appendChild(bubble);
           }
@@ -1134,8 +1153,7 @@ _renderChannels() {
       const count = (ch.code in this.unreadCounts) ? this.unreadCounts[ch.code] : (ch.unreadCount || 0);
       if (count > 0) {
         const bdg = document.createElement('span');
-        bdg.className = 'channel-badge';
-        bdg.textContent = count > 99 ? '99+' : count;
+        this._paintBadge(bdg, ch.code, count);
         el.appendChild(bdg);
       }
       // "..." more button for DM context menu

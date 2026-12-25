@@ -650,6 +650,15 @@ function initDatabase() {
   // reset back to their username. Without it the moderated user just renames
   // themselves again a minute later and the moderation action means nothing.
   addColumn('users', 'display_name_locked', "INTEGER DEFAULT 0");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS display_name_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      changed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_display_name_history_user ON display_name_history(user_id);
+  `);
 
   // ── Migration: avatar column ──────────────────────────────
   addColumn('users', 'avatar', "TEXT DEFAULT NULL");
@@ -773,6 +782,24 @@ function initDatabase() {
       last_read_message_id INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (user_id, channel_id)
     );
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS dm_delivered (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+      last_id INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, channel_id)
+    );
+    CREATE TABLE IF NOT EXISTS read_marks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+      upto_id INTEGER NOT NULL,
+      read_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_read_marks_channel ON read_marks(channel_id, upto_id);
+    CREATE INDEX IF NOT EXISTS idx_read_marks_user ON read_marks(user_id, channel_id, id);
   `);
 
   // ── Migration: per-thread read positions (#5641) ─────────
@@ -1665,6 +1692,38 @@ function initDatabase() {
     console.warn('manage_channel_settings backfill failed:', e.message);
   }
 
+  // ── Migration: split move_messages out of delete_message ──
+  // Moving messages used to ride on Delete Any Message. It is now its own
+  // permission, so copy it everywhere delete_message is granted or denied
+  // today and nobody gains or loses moving on upgrade. The marker keeps an
+  // admin's later untick from coming back on restart.
+  try {
+    if (!db.prepare("SELECT 1 FROM server_settings WHERE key = 'perm_split_move_messages'").get()) {
+      db.transaction(() => {
+        db.prepare(`
+          INSERT OR IGNORE INTO role_permissions (role_id, permission, allowed)
+          SELECT role_id, 'move_messages', 1 FROM role_permissions
+          WHERE permission = 'delete_message' AND allowed = 1
+        `).run();
+        db.prepare(`
+          INSERT INTO user_role_perms (user_id, role_id, channel_id, permission, allowed)
+          SELECT user_id, role_id, channel_id, 'move_messages', allowed
+          FROM user_role_perms urp
+          WHERE urp.permission = 'delete_message'
+            AND NOT EXISTS (
+              SELECT 1 FROM user_role_perms x
+              WHERE x.user_id = urp.user_id
+                AND x.permission = 'move_messages'
+                AND COALESCE(x.channel_id, -1) = COALESCE(urp.channel_id, -1)
+            )
+        `).run();
+        db.prepare("INSERT OR IGNORE INTO server_settings (key, value) VALUES ('perm_split_move_messages', '1')").run();
+      })();
+    }
+  } catch (e) {
+    console.warn('move_messages backfill failed:', e.message);
+  }
+
   // ── Migration: level thresholds become ticks (src/permissionThresholds.js) ──
   // After the backfill above, which still reads them.
   try {
@@ -1910,14 +1969,24 @@ function initDatabase() {
   return db;
 }
 
+// PostgreSQL is not ready for normal server use. Only code can lift the
+// startup block below: no environment variable or config value reaches this.
+// The PostgreSQL app tests preload test/allowPostgresPreview.js, which the
+// Docker image leaves out.
+let postgresPreviewAllowed = false;
+
+function allowPostgresPreview() {
+  postgresPreviewAllowed = true;
+}
+
 // The legacy initializer stays synchronous for SQLite callers and tests.
 // PostgreSQL boot is explicit while unsupported app features are migrated.
 async function initDatabaseAsync() {
   const url = String(process.env.HAVEN_DATABASE_URL || '').trim();
   if (!url) return initDatabase();
-  // PostgreSQL is not ready for normal server use. Developers can comment out
-  // this throw and set HAVEN_POSTGRES_PREVIEW=1 to test the preview below.
-  throw new Error('PostgreSQL server startup is disabled while database migration is in progress. Leave HAVEN_DATABASE_URL unset to use SQLite.');
+  if (!postgresPreviewAllowed) {
+    throw new Error('PostgreSQL server startup is disabled while database migration is in progress. Leave HAVEN_DATABASE_URL unset to use SQLite.');
+  }
   if (process.env.HAVEN_POSTGRES_PREVIEW !== '1') return initDatabase();
   const driver = fromEnv();
   try {
@@ -1940,4 +2009,4 @@ function getAsyncDb() {
   return db.async;
 }
 
-module.exports = { initDatabase, initDatabaseAsync, getDb, getAsyncDb };
+module.exports = { initDatabase, initDatabaseAsync, allowPostgresPreview, getDb, getAsyncDb };

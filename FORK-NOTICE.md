@@ -793,3 +793,17 @@ upstream's `?v=` numbers.
 - **The button bar in threads and forum posts (release 81).** An open forum post covers the channel's message box, and its own reply box only had Emoji and GIF. It now has the channel's bar: Upload, Emoji, GIF, Insert timestamp, Formatting and Voice message, in the order chosen in the settings and on the side chosen with "Right side message buttons". In a narrow panel (side panel, pop-out, phone) the bar sits above the text box. A voice message recorded in a post is sent as a reply there, also when the post was closed meanwhile, and its Cancel and Send stay in sight when another post is opened. Polls and self-destructing messages stay with channels: the server has neither for replies.
   Files: `public/js/modules/app-bazaar-thread-bar.js` (new), `public/js/modules/app-composer.js`, `public/js/modules/app-threads.js`, `public/js/modules/app-settings.js`, `public/js/app.js`, `public/app.html`.
   Test: `test/bazaarThreadBar.test.js`.
+
+**2026-12-25, based on Haven v4.33.0** (release 82; 4.33.0 merged in; everything above carries over.)
+Where both sides had changed the same thing: "Manage channels" replaces Organize, Move to and Promote in
+the channel menu as upstream has it, and the fork's banner entry stays; dragging a whole category keeps
+the fork's way, and dragging a sub-channel under another tag heading works in the Voice Channels list on
+the right too; that list keeps no room for fold arrows when nothing in it folds, and its sub-channel
+names are the smaller size upstream gives them; server channels keep the fork's unread dots and mention
+counts instead of upstream's new badge colors, which DMs do get; link previews keep the fork's queue
+that drops links nobody waits for, with upstream's week-long copy for links posted in channels, but a
+blank preview, or the plain page of a site whose own handler failed, is still kept only briefly; a link
+written as `<https://...>` gets the same shortened text as any other; the RGB theme rests by upstream's
+rule, which the fork's quiet mode also sets.
+  Files: as merged; new `src/bazaarPreviewKeep.js`; by hand `src/routes/link-preview.js`, `public/js/modules/app-bazaar-voice-channels.js`, `public/js/modules/app-bazaar-youtube.js`, `public/js/modules/app-channel-context.js`, `public/js/modules/app-channel-unread.js`, `public/js/modules/app-link-previews.js`, `public/js/modules/app-message-content.js`, `public/js/modules/app-perm-matrix.js`, `public/js/modules/app-platform.js`, `src/socketHandlers/channelStructure.js`, `src/socketHandlers/index.js`.
+  Test: `test/bazaarPreviewKeep.test.js`, and the fork's tests, brought up to date where upstream moved code.

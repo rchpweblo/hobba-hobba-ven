@@ -1,15 +1,17 @@
-﻿const express = require('express');
+const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { getDb, getAsyncDb } = require('./database');
 const { grantAdminRole } = require('./roleDefaults');
 const { nameRefusal } = require('./blockedNames');
+const { seedJoinBaseline } = require('./db/readPositions');
 const OTPAuth = require('otpauth');
 const QRCode = require('qrcode');
 const https = require('https');
 const http = require('http');
 const { agentFor } = require('./outboundProxy');
+const { safeStringEqual } = require('./safeEqual');
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -435,6 +437,13 @@ router.post('/guest-login', authLimiter, async (req, res) => {
       console.warn('[guest-login] channel auto-join failed:', err.message);
     }
 
+    // A guest gets the same clean slate a member does.
+    try {
+      seedJoinBaseline(db, userId);
+    } catch (err) {
+      console.warn('[guest-login] Failed to seed read positions:', err.message);
+    }
+
     if (eulaVersion) {
       try {
         db.prepare(
@@ -481,6 +490,13 @@ function auditSignup(userId, username, extra = {}) {
 }
 
 function provisionNewUser(db, userId, username, io, { welcome = true } = {}) {
+  // Nothing posted before they arrived is unread for them.
+  try {
+    seedJoinBaseline(db, userId);
+  } catch (err) {
+    console.warn('[provision] Failed to seed read positions:', err.message);
+  }
+
   // Auto-assign roles flagged as auto_assign to new users
   try {
     const autoRoles = db.prepare("SELECT id FROM roles WHERE auto_assign = 1 AND scope = 'server'").all();
@@ -1156,10 +1172,9 @@ router.post('/totp/validate', authLimiter, async (req, res) => {
       for (const bc of backupCodes) {
         // Compare hashed backup code
         const codeToCheck = normalizedCode.slice(0, 4) + '-' + normalizedCode.slice(4);
-        if (crypto.timingSafeEqual(
-          Buffer.from(bc.code_hash, 'hex'),
-          Buffer.from(crypto.createHash('sha256').update(codeToCheck).digest('hex'), 'hex')
-        )) {
+        const storedBuf = Buffer.from(String(bc.code_hash || ''), 'hex');
+        const checkBuf = Buffer.from(crypto.createHash('sha256').update(codeToCheck).digest('hex'), 'hex');
+        if (storedBuf.length === checkBuf.length && crypto.timingSafeEqual(storedBuf, checkBuf)) {
           // Mark backup code as used
           db.prepare('UPDATE totp_backup_codes SET used = 1 WHERE id = ?').run(bc.id);
           valid = true;
@@ -2480,8 +2495,8 @@ function _oidcBindFrom(req) {
   return '';
 }
 function _sameBind(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  if (!a || !b) return false;
+  return safeStringEqual(a, b);
 }
 
 /** Bounce back to the login page with a short reason code. */

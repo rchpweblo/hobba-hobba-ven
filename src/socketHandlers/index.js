@@ -58,6 +58,7 @@ const bazaarFerryThreads = require('../bazaarFerryThreads');
 const ferryReactions = require('../ferryReactions');
 
 const registerChannels   = require('./channels');
+const registerChannelLayout = require('./channelLayout');
 const registerMessages   = require('./messages');
 const registerVoice      = require('./voice');
 const registerVoiceRelay = require('./voiceRelay');
@@ -95,6 +96,7 @@ const modCases = require('../modCases');
 const { quietRecipients, pingedRecipients, defaultQuietRecipients } = require('../pushMutes');
 const registerForumUnread = require('./forumUnread');
 const registerThreadReadState = require('./threadReadState');
+const registerDmReceipts = require('./dmReceipts');
 const registerForumVotes = require('./forumVotes');
 const registerCalendar = require('./calendar');
 const registerForumPictureVotes = require('./forumPictureVotes');
@@ -2498,7 +2500,7 @@ function setupSocketHandlers(io, db, opts = {}) {
       // official mode on, and what the server supports, for clients that talk
       // to servers of different versions.
       officialMode: highlights.officialMode(db, socket.user.id),
-      features: [...highlights.FEATURES, 'member_sessions', 'dm_storage', 'unicode_emoji_names'],
+      features: [...highlights.FEATURES, 'member_sessions', 'dm_storage', 'unicode_emoji_names', 'dm_receipts', 'channel_read_receipts', 'seen_by_time'],
       // Bizarre Bazaar fork: new accounts start with the message buttons on the right.
       bazaarNewAccount: require('../bazaarComposerSide').isNewAccount(db, socket.user.id)
     });
@@ -2771,6 +2773,7 @@ function setupSocketHandlers(io, db, opts = {}) {
             "INSERT INTO mutes (user_id, muted_by, reason, expires_at) VALUES (?, ?, ?, datetime('now', ?))"
           ).run(socket.user.id, actorId, reason, `+${outcome.muteMinutes} minutes`);
           socket.emit('muted', { duration: outcome.muteMinutes, reason });
+          require('../staffTimeoutNotice').notifyStaffOfTimeout(io, userHasPermission, { userId: socket.user.id, username: socket.user.displayName || socket.user.username, minutes: outcome.muteMinutes, reason, auto: true });
           logAudit({ actor: socket.user, action: 'automod_mute', target_type: 'user',
             target_id: socket.user.id, target_name: socket.user.displayName,
             details: { minutes: outcome.muteMinutes, strikes: outcome.count } });
@@ -2970,6 +2973,7 @@ function setupSocketHandlers(io, db, opts = {}) {
 
     // ── Register domain modules ───────────────────────────
     registerChannels(socket, ctx);
+    registerChannelLayout(socket, ctx);
     registerMessages(socket, ctx);
     registerVoice(socket, ctx);
     registerVoiceRelay(socket, ctx);
@@ -3002,6 +3006,7 @@ function setupSocketHandlers(io, db, opts = {}) {
     registerModCases(socket, ctx);
     registerForumUnread(socket, ctx);
     registerThreadReadState(socket, ctx);
+    registerDmReceipts(socket, ctx);
     registerForumVotes(socket, ctx);
     registerCalendar(socket, ctx);
     registerForumPictureVotes(socket, ctx);

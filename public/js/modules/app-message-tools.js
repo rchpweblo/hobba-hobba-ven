@@ -284,38 +284,16 @@ _showMoveChannelPicker() {
   const heading = modal.querySelector('h3');
   if (heading) heading.textContent = t('modals.move_messages.title');
   desc.textContent = t(_n === 1 ? 'modals.move_messages.move_one' : 'modals.move_messages.move_many', { n: _n });
-  list.innerHTML = '';
-
-  const source = this._moveSourceChannel || this.currentChannel;
-  const channels = (this.channels || []).filter(ch =>
-    !ch.is_dm && ch.code !== source
-  );
-
-  if (channels.length === 0) {
-    list.innerHTML = `<div class="move-msg-empty">${t('modals.move_messages.no_channels')}</div>`;
-  } else {
-    for (const ch of channels) {
-      const row = document.createElement('div');
-      row.className = 'move-msg-channel-row';
-      const item = document.createElement('button');
-      item.className = 'move-msg-channel-item';
-      item.textContent = `# ${ch.name}`;
-      item.addEventListener('click', () => {
-        this._executeMoveMessages(ch.code, ch.name);
-        modal.style.display = 'none';
-      });
-      // Or go there and pick a message to put them under as a thread.
-      const toThread = document.createElement('button');
-      toThread.className = 'move-msg-thread-pick';
-      toThread.textContent = `🧵 ${t('modals.move_messages.pick_in_channel')}`;
-      toThread.title = t('modals.move_messages.pick_in_channel_title', { name: ch.name });
-      toThread.addEventListener('click', () => this._startMoveThreadPick?.(ch.code));
-      row.append(item, toThread);
-      list.appendChild(row);
-    }
-  }
+  this._setMoveFilterVisible(true);
+  // The channel tree (app-move-picker.js); each channel can also be gone to
+  // to pick a message to put them under as a thread.
+  this._renderMoveTree(list, this._moveSourceChannel || this.currentChannel, {
+    onPick: (ch) => { this._executeMoveMessages(ch.code, ch.name); modal.style.display = 'none'; },
+    onThreadPick: (ch) => this._startMoveThreadPick?.(ch.code),
+  });
 
   modal.style.display = 'flex';
+  document.getElementById('move-msg-filter')?.focus();
 },
 
 _executeMoveMessages(toCode, toName) {
@@ -404,6 +382,12 @@ _initMoveMessages() {
     document.getElementById('move-msg-modal').style.display = 'none';
   });
 
+  const filter = document.getElementById('move-msg-filter');
+  if (filter) filter.addEventListener('input', () => {
+    const list = document.getElementById('move-msg-channel-list');
+    if (list) this._filterMoveTree(list);
+  });
+
   // Close modal on overlay click
   const modal = document.getElementById('move-msg-modal');
   if (modal) modal.addEventListener('click', (e) => {
@@ -430,6 +414,7 @@ _showMessageContextMenu(e, msgEl) {
   const linkHref = link && /^https?:/i.test(link.href) ? link.href : null;
   const items = linkHref ? [`<button class="channel-ctx-item" data-action="copy-href">🔗 <span>${t('msg_toolbar.copy_link_address')}</span></button>`, '<hr class="channel-ctx-sep">'] : [];
   items.push(...(bar ? this._toolbarMenuItems(bar) : this._channelMenuItems(msgEl, msgId)));
+  items.push(...(this._seenByItem?.(msgEl) || []));
 
   const menu = document.createElement('div');
   menu.id = 'message-context-menu';
@@ -449,6 +434,7 @@ _showMessageContextMenu(e, msgEl) {
     if (!btn) return;
     const action = btn.dataset.action;
     this._hideMessageContextMenu();
+    if (action === 'seen-by') return void this._showSeenBy(msgId, e.clientX, e.clientY);
     if (bar && action !== 'copy-href') return void bar.querySelector(`[data-action="${action}"], [data-thread-action="${action}"]`)?.click();
     if (['reply', 'quote', 'thread'].includes(action) && this._channelBlocksPosting?.()) return this._showToast?.(t('thread_runtime.read_only_no_replies'), 'info');
     if (action === 'edit') {
@@ -577,7 +563,7 @@ _channelMenuItems(msgEl, msgId) {
   if (this._canSetMessageNsfw?.(msgEl, isDm)) items.push(this._messageNsfwMenuHtml(msgEl.dataset.nsfw === '1'));
   // Picking messages to move or put in a thread, starting with this one. The
   // header's Select button is hidden on phones, so this is their way in.
-  if (!isDm && (this.user?.isAdmin || this._canModerate())) items.push(`<button class="channel-ctx-item" data-action="select-messages">☑️ <span>${t('header.select_messages_to_move')}</span></button>`);
+  if (!isDm && (this.user?.isAdmin || this._canModerate() || this._hasPerm('move_messages'))) items.push(`<button class="channel-ctx-item" data-action="select-messages">☑️ <span>${t('header.select_messages_to_move')}</span></button>`);
   // Official message: mark your own; take the mark off your own, or anyone's
   // you could delete.
   const isHighlighted = msgEl.dataset.highlighted === '1';

@@ -217,7 +217,12 @@ _listenFeatureEvents() {
       // First load can render messages before members arrive, so the
       // mention regex falls back to login names. Re-render once members
       // are known so display names + valid-mention filtering kick in. (#5273)
-      if (wasEmpty && this._lastRenderedMessages && this._lastRenderedMessages.length) {
+      // Only when the drawn messages are this channel's: the members can
+      // arrive before the history does. (#6017)
+      if (wasEmpty && this._lastRenderedChannel === data.channelCode
+          && this._lastRenderedMessages && this._lastRenderedMessages.length) {
+        // A message link just brought someone here: stay on that message.
+        if (this._jumpSettleId && !this._forumActive) this._jumpTargetId = this._jumpSettleId;
         try { this._renderMessages(this._lastRenderedMessages, this._lastRenderedReadId); } catch (err) { console.warn('[Messages] re-render after the member list arrived failed', err); }
       }
     }
@@ -483,14 +488,18 @@ _listenMessageChanges() {
       const wasE2E = HavenE2E.isEncrypted(data.content) || !!this._isGroupEnvelope?.(data.content) || !!this._isGroupDm?.(data.channelCode);
       if (wasE2E) {
         const partner = this._getE2EPartnerFor(data.channelCode);
+        let plain = null;
         if (partner) {
-          try {
-            const plain = await this._e2eDecryptText(partner, data.content, data.userId);
-            if (plain !== null) displayContent = plain;
-            else displayContent = t('header.messages.decrypt_failed');
-          } catch { displayContent = t('header.messages.decrypt_failed'); }
-        } else {
-          displayContent = t('header.messages.decrypt_failed');
+          try { plain = await this._e2eDecryptText(partner, data.content, data.userId); } catch { plain = null; }
+        }
+        displayContent = plain ?? t('header.messages.decrypt_failed');
+        // A bot's embeds and components are in its encrypted text, so an
+        // edit there replaces them along with the text.
+        if (plain !== null && data.bot) {
+          const edited = { id: data.messageId, user_id: data.userId, bot: true, content: plain };
+          this._unsealBotMessage(edited);
+          displayContent = edited.content;
+          this._replaceBotParts(edited);
         }
       }
       // A forum card shows a title and a snippet rather than the message
@@ -881,6 +890,15 @@ _listenAdminAndPrefs() {
 
   this.socket.on('ban-list', (data) => {
     this._renderBanList(data);
+  });
+
+  // Someone was given a timeout: the staff who could have given it hear
+  // who, for how long and why. The server sends it only to them.
+  this.socket.on('member-timed-out', (data) => {
+    if (!data || !this.user) return;
+    const key = data.auto ? 'member_timed_out_auto' : 'member_timed_out';
+    const text = t(`toasts.${key}`, { username: data.username, minutes: data.minutes, by: data.by?.username || t('toasts.a_moderator') });
+    this._showToast(data.reason ? `${text} ${t('toasts.member_timed_out_reason', { reason: data.reason })}` : text, 'info', null, 10000);
   });
 
   // (#5457) A banned user submitted an appeal. Nudge whoever can review it and,

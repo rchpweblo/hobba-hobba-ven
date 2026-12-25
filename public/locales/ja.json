@@ -994,6 +994,7 @@
     "message_btn": "メッセージ",
     "profile_roles_label": "ロール",
     "member_since_label": "メンバー登録日",
+    "previously_known_as": "以前の名前",
     "streaming_live": "ライブ",
     "streaming_no_viewers": "配信中",
     "stream_click_to_watch": "クリックして視聴",
@@ -3015,5 +3016,15 @@
     "title": "Haven {{version}} の新着情報",
     "settings_hint": "設定 > 新着情報 で表示するタイミングを選べます。",
     "unavailable": "このサーバーではリリースノートを利用できません。"
+  },
+  "dm_receipts": {
+    "sent": "送信済み",
+    "delivered": "配信済み",
+    "seen": "既読",
+    "seen_at": "既読 {{time}}",
+    "seen_by": "既読者",
+    "seen_by_none": "まだ誰も読んでいません",
+    "seen_by_more": "ほか",
+    "seen_by_failed": "既読者を読み込めませんでした"
   }
 }

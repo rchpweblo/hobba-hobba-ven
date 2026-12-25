@@ -236,11 +236,23 @@ _fetchLinkPreviews(containerEl) {
   // preview card was ever drawn there (#5620).
   const links = containerEl.querySelectorAll('.message-content a[href], .thread-msg-content a[href]');
   const seen = new Set();
+  const sameMessage = new Map();
   const slots = new Map();
   links.forEach(link => {
     const url = link.href;
     if (seen.has(url)) return;
     seen.add(url);
+    // Within one message, two links to the same video or post (youtu.be and
+    // youtube.com, x.com and twitter.com, as a Discord import writes them)
+    // get one card (#6007).
+    const msgEl = link.closest('.message-content, .thread-msg-content');
+    if (msgEl) {
+      const keys = sameMessage.get(msgEl) || new Set();
+      const key = this._embedKey(url);
+      if (keys.has(key)) return;
+      keys.add(key);
+      sameMessage.set(msgEl, keys);
+    }
     // Search results defer embeds behind a per-link Load button so a page of
     // 25 results never fires 25 preview fetches. The button clears this flag on
     // the one link it owns, then re-runs this pass. Channel/DM views never set
@@ -294,7 +306,7 @@ _fetchLinkPreviews(containerEl) {
       return; // skip generic link preview for YouTube
     }
 
-    this._linkPreviewData(url, () => link.isConnected)
+    this._linkPreviewData(url, { shared: this._linkPostedInChannel(link), wanted: () => link.isConnected })
       .then(data => {
         if (!data || (!data.title && !data.description && !data.text)) return;
         const msgContent = link.closest('.message-content, .thread-msg-content');
@@ -408,7 +420,7 @@ _fetchLinkPreviews(containerEl) {
 // cards (#5745). Resolves to null when there is nothing to show.
 // Bizarre Bazaar fork: `wanted` says whether the asker still needs the answer;
 // a link nobody needs any more leaves the queue (_pumpLinkPreviewQueue).
-_linkPreviewData(url, wanted = () => true) {
+_linkPreviewData(url, { shared = false, wanted = () => true } = {}) {
   if (!this._linkPreviewCache) this._linkPreviewCache = new Map();
   if (!this._linkPreviewInflight) this._linkPreviewInflight = new Map();
   const PREVIEW_CLIENT_TTL = 10 * 60 * 1000;
@@ -426,7 +438,7 @@ _linkPreviewData(url, wanted = () => true) {
   // 429 the rest, which returned null and rendered no card, so embeds
   // "sometimes showed, sometimes didn't". The scheduler caps concurrency
   // and retries 429s with backoff so every preview eventually resolves.
-  const p = this._scheduleLinkPreview(url)
+  const p = this._scheduleLinkPreview(url, shared)
     .then(data => {
       if (data) this._linkPreviewCache.set(url, { data, ts: Date.now() });
       // Light cap so the cache can't grow unbounded over a long session.
@@ -447,6 +459,15 @@ _linkPreviewData(url, wanted = () => true) {
   return p;
 },
 
+// A link in the main message list of a channel (not a DM or group chat),
+// whose preview the server may keep on disk (#6018). Anything else, a DM
+// pop-out, a thread or a search result, stays in memory only.
+_linkPostedInChannel(link) {
+  if (!link || !link.closest('#messages') || link.closest('.dm-pip-panel')) return false;
+  const ch = (this.channels || []).find(c => c.code === this.currentChannel);
+  return !!ch && !ch.is_dm && !ch.is_group;
+},
+
 // ── Link-preview fetch scheduler ──────────────────────────────────────
 // Caps how many /api/link-preview requests are in flight at once and retries
 // 429s with backoff, so a screen full of links resolves reliably instead of
@@ -459,11 +480,11 @@ _linkPreviewData(url, wanted = () => true) {
 // of requests it had to refuse, and held on to the channels' old messages.
 // Now links whose message is gone are dropped, and after a refusal the ones
 // waiting to try again share a single timer.
-_scheduleLinkPreview(url) {
+_scheduleLinkPreview(url, shared = false) {
   if (!this._lpQueue) this._lpQueue = [];
   if (this._lpActive == null) this._lpActive = 0;
   return new Promise(resolve => {
-    this._lpQueue.push({ url, resolve, attempt: 0, at: Date.now() });
+    this._lpQueue.push({ url, shared, resolve, attempt: 0, at: Date.now() });
     this._pumpLinkPreviewQueue();
   });
 },
@@ -519,7 +540,7 @@ _runLinkPreviewTask(task) {
     task.resolve(data);
     this._pumpLinkPreviewQueue();
   };
-  fetch(`/api/link-preview?url=${encodeURIComponent(task.url)}`, {
+  fetch(`/api/link-preview?url=${encodeURIComponent(task.url)}${task.shared ? '&shared=1' : ''}`, {
     headers: { 'Authorization': `Bearer ${this.token}` }
   })
     .then(r => {
@@ -629,6 +650,16 @@ _cnt(raw) {
  *   youtube.com/shorts/ID, youtube.com/live/ID, youtube.com/v/ID,
  *   music.youtube.com/watch?v=ID
  */
+// What makes two links the same embed: the video for YouTube, the post for
+// X and Twitter, otherwise the address itself.
+_embedKey(url) {
+  const yt = this._extractYouTubeVideoId(url);
+  if (yt) return 'yt:' + yt;
+  const tw = /^https?:\/\/(?:www\.|mobile\.)?(?:twitter|x|fxtwitter|vxtwitter|fixupx)\.com\/[^/]+\/status(?:es)?\/(\d+)/i.exec(url);
+  if (tw) return 'tw:' + tw[1];
+  return url;
+},
+
 _extractYouTubeVideoId(url) {
   try {
     const u = new URL(url);
@@ -662,6 +693,21 @@ _extractYouTubeStart(url) {
   if (!raw || !m) return 0;
   const secs = (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0));
   return Number.isFinite(secs) && secs > 0 && secs < 86400 * 7 ? secs : 0;
+},
+
+// Text shown for a bare link in a message (Discussion #6008): the site and
+// page without the scheme, query or fragment, cut to 50 characters. The
+// host is always kept so people can still see where a link goes, and the
+// full address stays in the href and the hover title.
+_shortLinkLabel(url) {
+  let u;
+  try { u = new URL(url); } catch { return url; }
+  const host = u.host.replace(/^www\./i, '');
+  const path = u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '');
+  let label = host + path;
+  const dropped = !!(u.search || u.hash);
+  if (label.length > 50) return label.slice(0, 49) + '\u2026';
+  return dropped ? label + '\u2026' : label;
 },
 
 };

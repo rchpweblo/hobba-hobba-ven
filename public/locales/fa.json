@@ -986,6 +986,7 @@
     "message_btn": "پیام",
     "profile_roles_label": "نقش‌ها",
     "member_since_label": "عضو از زمان",
+    "previously_known_as": "نام‌های پیشین",
     "streaming_live": "LIVE",
     "streaming_no_viewers": "در حال استریم",
     "stream_click_to_watch": "برای تماشا کلیک کنید",
@@ -3005,5 +3006,15 @@
     "title": "تازه‌های Haven {{version}}",
     "settings_hint": "در تنظیمات > تازه‌ها انتخاب کنید کی نمایش داده شود.",
     "unavailable": "یادداشت‌های نسخه روی این سرور در دسترس نیست."
+  },
+  "dm_receipts": {
+    "sent": "ارسال شد",
+    "delivered": "تحویل داده شد",
+    "seen": "دیده شد",
+    "seen_at": "دیده شد {{time}}",
+    "seen_by": "دیده‌شده توسط",
+    "seen_by_none": "هنوز کسی این را ندیده است",
+    "seen_by_more": "و بیشتر",
+    "seen_by_failed": "بارگیری فهرست بینندگان ممکن نبود"
   }
 }

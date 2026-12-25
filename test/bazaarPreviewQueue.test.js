@@ -57,9 +57,9 @@ test('a link whose message is gone is dropped, and can be asked for again', asyn
   const w = world();
   w.limited = true;
   let here = true;
-  const got = Array.from({ length: 10 }, (_, i) => w.app._linkPreviewData(`https://a.test/${i}`, () => here));
+  const got = Array.from({ length: 10 }, (_, i) => w.app._linkPreviewData(`https://a.test/${i}`, { wanted: () => here }));
   const kept = w.app._linkPreviewData('https://a.test/kept');
-  const shared = w.app._linkPreviewData('https://a.test/3', () => true);
+  const shared = w.app._linkPreviewData('https://a.test/3', { wanted: () => true });
   for (let i = 0; i < 20; i++) await settle();
   here = false;
   w.asked.length = 0;
@@ -71,12 +71,12 @@ test('a link whose message is gone is dropped, and can be asked for again', asyn
   assert.equal((await kept).title, 'https://a.test/kept');
   assert.equal(await got[0], null);
   assert.equal(w.app._lpQueue.length + w.app._lpWanted.size + w.timers.size, 0, 'nothing left behind');
-  assert.equal((await w.app._linkPreviewData('https://a.test/0', () => true)).title, 'https://a.test/0');
+  assert.equal((await w.app._linkPreviewData('https://a.test/0', { wanted: () => true })).title, 'https://a.test/0');
 });
 
 test('a new link counts as wanted before its message is on the page', async () => {
   const w = world();
-  const got = Array.from({ length: 5 }, (_, i) => w.app._linkPreviewData(`https://a.test/${i}`, () => false));
+  const got = Array.from({ length: 5 }, (_, i) => w.app._linkPreviewData(`https://a.test/${i}`, { wanted: () => false }));
   assert.equal((await Promise.all(got)).filter((d) => d?.title).length, 5);
 });
 
@@ -84,15 +84,15 @@ test('a link asked for again just as it is dropped still gets its preview', asyn
   const w = world();
   w.limited = true;
   let here = true;
-  const old = Array.from({ length: 6 }, (_, i) => w.app._linkPreviewData(`https://a.test/${i}`, () => here));
+  const old = Array.from({ length: 6 }, (_, i) => w.app._linkPreviewData(`https://a.test/${i}`, { wanted: () => here }));
   for (let i = 0; i < 20; i++) await settle();
   here = false;
   w.now += 2000;
   w.limited = false;
   // One pass over a new channel: the first link clears out the old ones, the
   // second is one of those just cleared.
-  const fresh = w.app._linkPreviewData('https://a.test/new', () => true);
-  const again = w.app._linkPreviewData('https://a.test/4', () => true);
+  const fresh = w.app._linkPreviewData('https://a.test/new', { wanted: () => true });
+  const again = w.app._linkPreviewData('https://a.test/4', { wanted: () => true });
   for (let i = 0; i < 20; i++) await settle();
   await w.pass();
   assert.equal((await fresh).title, 'https://a.test/new');

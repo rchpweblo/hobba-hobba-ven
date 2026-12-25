@@ -62,7 +62,7 @@ _bzYtStandInHtml(videoId, start, url) {
 
 /** The video's title, once the server knows it. */
 _bzYtTitle(card, url) {
-  this._linkPreviewData(url, () => card.isConnected).then((data) => {
+  this._linkPreviewData(url, { shared: this._linkPostedInChannel(card), wanted: () => card.isConnected }).then((data) => {
     if (!data?.title) return;
     card.dataset.bzTitle = data.title;
     this._bzYtShowTitle(card);

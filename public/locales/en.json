@@ -433,6 +433,9 @@
     "channel_code_rotated": "Channel code rotated for #{{name}}",
     "a_moderator": "a moderator",
     "ban_appeal_received": "{{username}} submitted a ban appeal",
+    "member_timed_out": "{{by}} gave {{username}} a {{minutes}} min timeout.",
+    "member_timed_out_auto": "Auto-mod gave {{username}} a {{minutes}} min timeout.",
+    "member_timed_out_reason": "Reason: {{reason}}",
     "banned_user": "A banned user",
     "kicked_from_voice": "Kicked from voice by {{by}}",
     "kicked_from_server": "You were kicked",
@@ -959,6 +962,7 @@
     "delete_own_messages": "Delete Own Messages",
     "delete_message": "Delete Any Message",
     "delete_lower_messages": "Delete Lower-level Messages",
+    "move_messages": "Move Messages",
     "pin_message": "Pin Messages",
     "highlight_messages": "Post Official Messages",
     "archive_messages": "Protect Messages",
@@ -1196,6 +1200,7 @@
     "message_btn": "Message",
     "profile_roles_label": "Roles",
     "member_since_label": "Member Since",
+    "previously_known_as": "Previously Known As",
     "birthday_today": "{{date}} (Today)",
     "birthday_in_days_one": "{{date}} (in {{count}} day)",
     "birthday_in_days_other": "{{date}} (in {{count}} days)",
@@ -1362,6 +1367,7 @@
       "remove_failed": "Failed to remove avatar",
       "border_remove_failed": "Failed to remove border",
       "border_fit_failed": "Failed to save border fit",
+      "crop_blocked": "Your browser's fingerprinting protection blocks cropping here, so the picture stays as you picked it. A picture already the right shape works best.",
       "edit_failed": "Couldn't apply the crop to this image",
       "shape_failed": "Failed to save shape",
       "animation_failed": "Failed to save animation policy",
@@ -2004,7 +2010,11 @@
       "official_style_off": "Off",
       "official_style_hint": "How messages posted as a role look to you. Badge: the role's name next to the message. Colored text: the text in the role's color, and a run of them reads as one block. Off: they look like any other message. Saved on this device.",
       "official_mode": "Keep official mode on",
-      "official_mode_hint": "Every message you send where you can post as your role goes out official, until you turn this off. The megaphone then sends just the next message plain. Saved to your account, so it follows you to every device."
+      "official_mode_hint": "Every message you send where you can post as your role goes out official, until you turn this off. The megaphone then sends just the next message plain. Saved to your account, so it follows you to every device.",
+      "read_receipts": "Read receipts in DMs and group chats",
+      "read_receipts_hint": "Shows Sent, Delivered and Seen under your last message in a DM, and lets group chat members see who has read your messages. Turning this off also stops others from seeing when you have read theirs.",
+      "channel_receipts": "Read receipts in channels",
+      "channel_receipts_hint": "Right-click your own channel message and pick Seen by to see who has read it, and when. Only people who turned this on are listed, and turning it on lists you for their messages too."
     },
     "status_bar_section": {
       "title": "Status Bar",
@@ -2322,6 +2332,8 @@
       "linux_vaapi": "Hardware video encoding on Linux (VA-API)",
       "linux_x11": "Run in X11 mode on Linux",
       "linux_x11_hint": "Linux only. Runs Haven Desktop through X11 (XWayland) instead of native Wayland. Try it if the window flickers, which some Nvidia cards do on Wayland. In this mode screen sharing may only list some windows. Requires restart to take effect.",
+      "linux_software_draw": "Software drawing on Linux",
+      "linux_software_draw_hint": "Linux only. Draws the window without the graphics card while staying on native Wayland. Try it if the window flickers and you would rather not use X11 mode (turn X11 mode off first). Uses more processor, most of all during video and screen shares. Requires restart to take effect. (#5721)",
       "linux_vaapi_hint": "Linux only. Lets Haven Desktop use your graphics card's VA-API video encoder for screen sharing even where Chromium's driver blocklist would not, including on Nvidia cards. It can lower CPU use while you share, but some drivers give black or broken video, so it is off by default. Requires restart to take effect."
     },
     "admin": {
@@ -4182,6 +4194,10 @@
       "deleted_partial": "Deleted {{n}}, skipped {{skipped}} you can't delete",
       "max_messages": "Maximum {{max}} messages can be moved at once",
       "no_channels": "No other channels available",
+      "filter": "Find a channel",
+      "filter_none": "No channels match",
+      "toggle_subs": "Show or hide sub-channels",
+      "current_channel": "(here now)",
       "moved_one": "Moved {{n}} message to #{{name}}",
       "moved_many": "Moved {{n}} messages to #{{name}}",
       "open_thread_moved": "The thread you had open was moved to another channel",
@@ -4285,6 +4301,7 @@
         "channel_member_remove": "removed from a channel:",
         "channel_role_gate": "changed who can see channel",
         "channel_setting_update": "changed a setting of channel",
+        "channel_layout_update": "reorganized the channels",
         "channel_add_all_members": "added everyone to channel",
         "cleanup_run": "ran the cleanup",
         "discord_import": "imported from Discord",
@@ -4474,6 +4491,8 @@
       "move_to": "Move to…",
       "merge": "Merge into…",
       "promote": "Promote to Channel",
+      "manage_channels": "Manage channels",
+      "settings": "Channel settings",
       "functions": "Channel Functions",
       "roles": "Roles",
       "webhooks": "Webhooks",
@@ -4492,6 +4511,35 @@
       "delete": "Delete DM",
       "mark_read": "Mark as Read"
     }
+  },
+  "channel_manager": {
+    "title": "Manage channels",
+    "desc": "Tick channels, then move, tag or reorder them. Nobody sees a change until you press Save.",
+    "filter": "Find a channel or tag",
+    "select_shown": "Tick all shown",
+    "clear": "Untick all",
+    "move_title": "Move the ticked channels",
+    "move_to": "Move to…",
+    "top_level": "Top level (no parent)",
+    "under": "Under #{{name}}",
+    "tag_placeholder": "Tag",
+    "tag_apply": "🏷️ Tag",
+    "tag_remove": "Remove tag",
+    "up": "Move up",
+    "down": "Move down",
+    "sorting": "Sorting…",
+    "save": "Save",
+    "ticked": "{{count}} ticked",
+    "tick_some": "Tick channels to move, tag or reorder them.",
+    "unsaved": "{{count}} not saved yet",
+    "none_found": "No channels match.",
+    "skipped_has_subs": "{{count}} skipped: a channel with sub-channels, or the parent itself, cannot go under a parent.",
+    "sort_hint": "The sidebar sorts channels automatically right now, so the order you set here shows once sorting is Manual (Sorting…).",
+    "no_answer": "The server did not answer. Nothing was saved, try again.",
+    "failed": "Could not save the changes.",
+    "saved": "Saved {{count}} channel changes",
+    "discard_confirm": "Close without saving your changes?",
+    "save_first": "Save or cancel your changes before opening Sorting."
   },
   "calendar": {
     "previous_month": "Previous month",
@@ -4764,7 +4812,8 @@
       "vsync_updated": "GPU vsync setting updated. Restart Haven Desktop to apply.",
       "frame_cap_updated": "Frame-rate cap setting updated. Restart Haven Desktop to apply.",
       "vaapi_updated": "VA-API setting updated. Restart Haven Desktop to apply.",
-      "x11_updated": "X11 mode updated. Restart Haven Desktop to apply."
+      "x11_updated": "X11 mode updated. Restart Haven Desktop to apply.",
+      "software_draw_updated": "Software drawing updated. Restart Haven Desktop to apply."
     },
     "shortcuts": {
       "record": "Record",
@@ -5175,7 +5224,11 @@
     "modal_submit": "Submit",
     "modal_from": "Form from the bot {{name}}",
     "modal_a_bot": "a bot",
-    "modal_warning": "What you type here goes to {{name}}, not to Haven. Never enter a password or your encryption passphrase."
+    "modal_warning": "What you type here goes to {{name}}, not to Haven. Never enter a password or your encryption passphrase.",
+    "sealed_invalid": "This bot's embeds and buttons could not be shown: {{error}}",
+    "no_key": "This could not be encrypted for the bot: its encryption key is missing, or it changed and has not been accepted",
+    "form_unreadable": "This bot's form could not be opened: {{error}}",
+    "file_not_encrypted": "The bot sent a file here that was not encrypted, so it is not shown."
   },
   "role_menu": {
     "pick_one_only": "Pick one",
@@ -5685,5 +5738,15 @@
     "title": "What's new in Haven {{version}}",
     "settings_hint": "Settings > What's New picks which updates show this.",
     "unavailable": "The release notes aren't available on this server."
+  },
+  "dm_receipts": {
+    "sent": "Sent",
+    "delivered": "Delivered",
+    "seen": "Seen",
+    "seen_at": "Seen {{time}}",
+    "seen_by": "Seen by",
+    "seen_by_none": "Nobody has seen this yet",
+    "seen_by_more": "and more",
+    "seen_by_failed": "Could not load who saw this"
   }
 }

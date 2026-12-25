@@ -98,7 +98,7 @@
 }
 .mentions-btn-unseen { color: var(--accent); }
 .mentions-btn-unseen .mentions-btn-count { animation: mentions-btn-pulse 2.4s ease-in-out infinite; }
-@keyframes mentions-btn-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+@keyframes mentions-btn-pulse { 0%, 100% { animation-timing-function: steps(12, jump-none); opacity: 1; transform: scale(1); } 50% { animation-timing-function: steps(12, jump-none); opacity: 0.45; transform: scale(0.85); } }
 .user-bar-face {
   display: flex;
   align-items: center;
@@ -312,9 +312,13 @@
 .channel-item.active .channel-name,
 .channel-item:hover .channel-name { color: var(--text-primary); }
 
+/* Unread counts come in two colors: the accent for new messages, --danger
+   for a mention, a reply or a DM, matching the nested dot below. Themes
+   that give .channel-badge a color of their own recolor the unread badge;
+   the mention rule is written with one class more so it still wins. */
 .channel-badge {
-  background: var(--danger);
-  color: var(--danger-text);
+  background: var(--accent);
+  color: var(--unread-badge-text, var(--accent-text));
   font-size: 0.625rem;
   font-weight: 700;
   min-width: 1.125rem;
@@ -324,6 +328,14 @@
   align-items: center;
   justify-content: center;
   padding: 0 0.3125rem;
+}
+
+.channel-item .channel-badge.mention-badge,
+.dm-item .channel-badge.mention-badge,
+.section-label .channel-badge.mention-badge,
+.sub-tag-label .channel-badge.mention-badge {
+  background: var(--danger);
+  color: var(--danger-text);
 }
 
 /* Thread @mention bell badge in sidebar: distinct amber/yellow */
@@ -1052,8 +1064,8 @@
   animation: updatePulse 1.5s ease-in-out infinite;
 }
 @keyframes updatePulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(0.8); }
+  0%, 100% { animation-timing-function: steps(8, jump-none); opacity: 1; transform: scale(1); }
+  50% { animation-timing-function: steps(8, jump-none); opacity: 0.5; transform: scale(0.8); }
 }
 @keyframes updateFadeIn {
   from { opacity: 0; transform: translateY(-4px); }

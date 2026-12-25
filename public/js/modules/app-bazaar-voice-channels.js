@@ -44,6 +44,10 @@ body.bz-members-folded :has(> #right-sidebar-users) > #right-sidebar-voice.bz-vc
 #right-sidebar-voice.bz-vc-on .voice-header-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 #right-sidebar-voice:not(.bz-vc-on) #bz-voice-channel-list, #right-sidebar-voice:not(.bz-vc-on) #bz-vc-empty { display: none !important; }
 #bz-voice-channel-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 4px -0.5rem 0; padding: 0 0 0.25rem; }
+/* No room kept for fold arrows when nothing in this list folds: the names need it. */
+#bz-voice-channel-list:not(:has(.channel-collapse-arrow)) .channel-tree-slot { display: none; }
+/* Haven sizes sub-channel names in its own list only (style-presence-connections.css). */
+#bz-voice-channel-list .sub-channel-item .channel-name { font-size: 0.8125rem !important; font-weight: 400 !important; opacity: 0.85; }
 #bz-vc-empty { font-size: 12px; color: var(--text-muted); padding: 2px 8px 6px; }
 /* The same size as the Events and Game Servers + buttons. */
 #bz-vc-new { display: none; padding: 3px 9px; line-height: 18px; }

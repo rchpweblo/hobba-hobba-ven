@@ -334,6 +334,11 @@
       "embed_medium": "Médio",
       "embed_small": "Pequeno",
       "embed_size_hint": "Tamanho da incorporação (use Configurações ▸ Pré-visualizações de links para desativar)",
+      "embed_size": "Tamanho da prévia",
+      "embed_size_note": "Afeta todas as prévias. Você pode desativá-las em Configurações ▸ Prévias de links.",
+      "embed_theater": "Modo cinema (na largura do chat)",
+      "embed_theater_on": "Sair do modo cinema",
+      "embed_fullscreen": "Tela cheia",
       "collapse": "Recolher",
       "loop": "Repetir",
       "loop_on": "Repetindo (clique para parar)"
@@ -1011,6 +1016,7 @@
     "message_btn": "Mensagem",
     "profile_roles_label": "Cargos",
     "member_since_label": "Membro desde",
+    "previously_known_as": "Anteriormente conhecido como",
     "streaming_live": "AO VIVO",
     "streaming_no_viewers": "Transmitindo",
     "stream_click_to_watch": "Clique para assistir",
@@ -1672,7 +1678,11 @@
       "dm_fullscreen": "Abrir DMs em tela cheia com um clique",
       "dm_fullscreen_hint": "Um clique abre a DM no painel inteiro em vez de uma janela flutuante. Um clique duplo abre a janela flutuante.",
       "hover_profile_card": "Mostrar cartão de perfil ao passar o mouse",
-      "hover_profile_card_hint": "Passar o mouse sobre um nome ou avatar mostra uma prévia rápida do perfil. Clicar abre o cartão completo de qualquer jeito."
+      "hover_profile_card_hint": "Passar o mouse sobre um nome ou avatar mostra uma prévia rápida do perfil. Clicar abre o cartão completo de qualquer jeito.",
+      "read_receipts": "Confirmações de leitura em DMs e grupos",
+      "read_receipts_hint": "Mostra Enviado, Entregue e Visto abaixo da sua última mensagem em uma DM e deixa os membros de um grupo verem quem leu suas mensagens. Se você desativar, os outros também deixam de ver quando você leu as deles.",
+      "channel_receipts": "Confirmações de leitura em canais",
+      "channel_receipts_hint": "Clique com o botão direito na sua própria mensagem em um canal e escolha Visto por para ver quem leu e quando. Só aparecem as pessoas que ativaram isso, e ao ativar você também aparece nas mensagens delas."
     },
     "status_bar_section": {
       "title": "Barra de status",
@@ -3595,6 +3605,10 @@
       "deleted_partial": "{{n}} excluída(s); {{skipped}} ignorada(s) porque você não pode excluí-la(s)",
       "max_messages": "No máximo {{max}} mensagens podem ser movidas por vez",
       "no_channels": "Nenhum outro canal disponível",
+      "filter": "Buscar um canal",
+      "filter_none": "Nenhum canal corresponde à busca",
+      "toggle_subs": "Mostrar ou ocultar subcanais",
+      "current_channel": "(canal atual)",
       "moved_one": "{{n}} mensagem movida para #{{name}}",
       "moved_many": "{{n}} mensagens movidas para #{{name}}"
     },
@@ -4365,5 +4379,15 @@
     "title": "Novidades do Haven {{version}}",
     "settings_hint": "Em Configurações > Novidades você escolhe quando isso aparece.",
     "unavailable": "As notas da versão não estão disponíveis neste servidor."
+  },
+  "dm_receipts": {
+    "sent": "Enviado",
+    "delivered": "Entregue",
+    "seen": "Visto",
+    "seen_at": "Visto {{time}}",
+    "seen_by": "Visto por",
+    "seen_by_none": "Ninguém viu ainda",
+    "seen_by_more": "e mais",
+    "seen_by_failed": "Não foi possível carregar quem viu"
   }
 }

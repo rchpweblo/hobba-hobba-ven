@@ -277,7 +277,7 @@ test('a rate-limited preview is retried past the minute, and an empty one is kep
   assert.match(lp, /_runLinkPreviewTask\(task\) \{[\s\S]*?const MAX_ATTEMPTS = 25;/);
   const route = read('src/routes/link-preview.js');
   assert.match(route, /const bazaarEmptyStamp = \(\) => Date\.now\(\) - PREVIEW_CACHE_TTL \+ 2 \* 60 \* 1000;/);
-  assert.match(route, /ts: \(data\.title \|\| data\.description \|\| data\.text\) \? Date\.now\(\) : bazaarEmptyStamp\(\)/);
+  assert.match(route, /ts: hasText\(data\) \? Date\.now\(\) : bazaarEmptyStamp\(\)/);
   assert.doesNotMatch(route, /image: null, siteName: null \}, ts: Date\.now\(\) \}/, 'no empty preview is kept for the full 30 minutes');
 });
 

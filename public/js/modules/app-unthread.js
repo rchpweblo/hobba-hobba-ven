@@ -42,7 +42,7 @@ _syncUnthreadSelectBtn() {
   if (!btn) return;
   const ch = this.channels?.find(c => c.code === this.currentChannel);
   const blog = !!this._forumBlogOn?.(this.currentChannel);
-  const can = !!ch && !ch.is_dm && !blog && !!(this.user?.isAdmin || this._canModerate?.());
+  const can = !!ch && !ch.is_dm && !blog && !!(this.user?.isAdmin || this._canModerate?.() || this._hasPerm?.('move_messages'));
   btn.style.display = can ? '' : 'none';
 },
 
@@ -90,6 +90,7 @@ _showUnthreadPicker() {
   if (heading) heading.textContent = t('modals.move_messages.title');
   if (desc) desc.textContent = t(n === 1 ? 'modals.move_messages.unthread_desc_one' : 'modals.move_messages.unthread_desc_many', { n });
   list.innerHTML = '';
+  this._setMoveFilterVisible?.(false);
 
   const ch = this.channels?.find(c => c.code === this.currentChannel);
   const name = ch ? ch.name : '';

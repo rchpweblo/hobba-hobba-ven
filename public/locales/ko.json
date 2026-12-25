@@ -994,6 +994,7 @@
     "message_btn": "메시지",
     "profile_roles_label": "역할",
     "member_since_label": "가입일",
+    "previously_known_as": "이전 이름",
     "streaming_live": "LIVE",
     "streaming_no_viewers": "방송 중",
     "stream_click_to_watch": "클릭하여 시청",
@@ -3015,5 +3016,15 @@
     "title": "Haven {{version}}의 새로운 기능",
     "settings_hint": "설정 > 새로운 기능에서 표시 시점을 고를 수 있습니다.",
     "unavailable": "이 서버에서는 릴리스 노트를 볼 수 없습니다."
+  },
+  "dm_receipts": {
+    "sent": "전송됨",
+    "delivered": "전달됨",
+    "seen": "읽음",
+    "seen_at": "읽음 {{time}}",
+    "seen_by": "읽은 사람",
+    "seen_by_none": "아직 아무도 읽지 않았습니다",
+    "seen_by_more": "외 더 있음",
+    "seen_by_failed": "읽은 사람을 불러오지 못했습니다"
   }
 }
