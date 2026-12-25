@@ -213,7 +213,11 @@ async _groupOpenEpochKey(code, k, roster) {
     this._groupNoteChange(code, k.wrappedBy);
     return null;
   }
-  const epochKey = await HavenGroupCrypto.unwrapEpochKey(k.wrappedKey, await this.e2e.pairKey(k.wrappedBy, wrapperJwk));
+  // Bizarre Bazaar fork: or an older key of ours or theirs (bazaar-old-keys.js).
+  const open = (key) => HavenGroupCrypto.unwrapEpochKey(k.wrappedKey, key);
+  let epochKey;
+  try { epochKey = await open(await this.e2e.pairKey(k.wrappedBy, wrapperJwk)); }
+  catch (err) { if (!this.e2e.bzTryOld) throw err; await this.e2e.bzLoadOld?.(k.wrappedBy); epochKey = await this.e2e.bzTryOld(k.wrappedBy, wrapperJwk, open); }
   const roll = Array.isArray(k.roster) ? k.roster : [];
   if (!k.sig || !roll.some(m => m.id === me) || !roll.some(m => m.id === k.publishedBy)) {
     console.warn(`[Groups] refused the key for epoch ${k.epoch}: it has no signed statement that includes us`);

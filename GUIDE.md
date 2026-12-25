@@ -1202,16 +1202,18 @@ All direct messages in Haven are **end-to-end encrypted**. The server never has 
 | Clear cookies (but NOT site data) | IndexedDB is site data, not cookies, so keys survive |
 | Change your password | Private key is re-wrapped with the new password and re-uploaded (the ECDH key pair itself doesn't change) |
 
-### When Keys Are Lost (Old Messages Permanently Unreadable)
+### When You Get a New Key
 
-| Scenario | Why keys are lost |
+The server keeps the key you had before, still locked with your old password. Your DM partners go on reading older messages. You can read them again once you enter the old password (lock menu in a DM, **Read older messages**), or as soon as a device that still has the old key signs in. If the old password is never found and no device has the old key, they stay locked for you.
+
+| Scenario | What happens |
 |---|---|
 | Clear all browser/site data when that's your only device | IndexedDB is wiped. On re-login the server backup may still unwrap if password hasn't changed |
-| Clear browser data **after** changing your password | Server backup was wrapped with the old password; new password can't unwrap it → new keys generated |
-| Manually reset encryption keys (🔄 button in DM header) | Intentional wipe: new key pair, old messages unreadable |
+| Password reset by an admin or with a recovery code | The backup is locked with the old password. A new key is made when you sign in with the password you chose. A temporary password from an admin changes no key |
+| Manually reset encryption keys (🔄 button in DM header) | New key pair; the old one is kept for older messages |
 | Admin deletes your account or resets the database | Server backup gone. If IndexedDB is also empty, fresh keys are generated |
 
-**Short version:** Same password + at least one of (IndexedDB **or** server backup) = keys survive. Lost both = old messages gone forever.
+**Short version:** Same password + at least one of (IndexedDB **or** server backup) = keys survive. Lost both = a new key, and older messages wait for your old password.
 
 ### Can Anyone Intercept Messages?
 
@@ -1228,9 +1230,9 @@ All direct messages in Haven are **end-to-end encrypted**. The server never has 
 
 In any DM conversation, click the **🔄** button in the channel header to reset your encryption keys. This:
 - Generates a brand new key pair
-- Makes **all** previous encrypted messages **permanently unreadable** for both parties
-- Posts a timestamped notice in the chat so both users know when/why old messages became unreadable
-- Requires you to type **RESET** to confirm (there is no undo)
+- Keeps the old key for older messages. If your encryption was locked, they stay locked for you until you enter your old password
+- Posts a timestamped notice in the chat so both users know about the new key
+- Requires you to type **RESET** to confirm
 
 ### Verifying Encryption
 

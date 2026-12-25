@@ -12,6 +12,7 @@ const { themePreferenceAllowed } = require('../themeMetadata');
 const { MEDIA_GROUP_LAYOUTS } = require('../mediaGroup');
 const { cleanEmojiFavorites } = require('../builtinEmojis');
 const { nameRefusal } = require('../blockedNames');
+const bazaarOldKeys = require('../bazaarOldKeys'); // Bizarre Bazaar fork
 const { cleanPinnedDms, cleanDmOrder, DM_SORT_MODES } = require('../pinnedDms');
 const { cleanSoundLevels, cleanSoundMutedUsers } = require('../bazaarSoundboard'); // Bizarre Bazaar fork
 const createEncryptionKeyReads = require('../db/encryptionKeys');
@@ -555,6 +556,7 @@ module.exports = function register(socket, ctx) {
   });
 
   // ── E2E Public Key Exchange ─────────────────────────────
+  let bzBackupBefore = null; // Bizarre Bazaar fork, see store-encrypted-key
   socket.on('publish-public-key', (data) => {
     if (!data || typeof data !== 'object') return;
     const jwk = data.jwk;
@@ -576,6 +578,9 @@ module.exports = function register(socket, ctx) {
         const existing = JSON.parse(current.public_key);
         keyChanged = existing.x !== publicJwk.x || existing.y !== publicJwk.y;
       }
+      // Bizarre Bazaar fork: the replaced key is kept for older messages, with
+      // the backup that was there before the new one was stored below.
+      if (keyChanged) bazaarOldKeys.keepPresentKey(db, socket.user.id, { before: bzBackupBefore });
       db.prepare('UPDATE users SET public_key = ? WHERE id = ?')
         .run(JSON.stringify(publicJwk), socket.user.id);
       socket.emit('public-key-published');
@@ -635,6 +640,7 @@ module.exports = function register(socket, ctx) {
       return socket.emit('error-msg', 'Encrypted key data too large');
     }
     try {
+      bzBackupBefore = bazaarOldKeys.presentBackup(db, socket.user.id); // Bizarre Bazaar fork
       // separatePassphrase says what this backup is locked with, when the
       // client is switching between its login password and a passphrase of
       // its own; the two are saved together so they never disagree.

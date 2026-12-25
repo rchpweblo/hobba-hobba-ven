@@ -984,10 +984,11 @@ async _initE2E() {
   if (typeof HavenE2E === 'undefined') return;
   try {
     this.e2e = new HavenE2E();
+    this._bzKeysSetup?.(); // Bizarre Bazaar fork
     // Read the password-derived wrapping key from sessionStorage (set during login).
     // On auto-login (JWT, no password) this will be null (IndexedDB-only mode).
     const wrappingKey = sessionStorage.getItem('haven_e2e_wrap') || null;
-    const ok = await this.e2e.init(this.socket, wrappingKey);
+    let ok = await this.e2e.init(this.socket, wrappingKey);
     // Keep wrapping key in memory for cross-device sync (conflict resolution).
     // Clear from sessionStorage but retain privately for backup restoration.
     // Also persist to localStorage so server list sync works across page reloads.
@@ -1002,11 +1003,14 @@ async _initE2E() {
         if (savedKey) this._e2eWrappingKey = savedKey;
       } catch { /* storage blocked (private mode): keep the default */ }
     }
+    // Bizarre Bazaar fork: signed in with a password that the key backup does
+    // not know, as after a password reset (app-bazaar-key-help.js).
+    if (wrappingKey && this._bzRefreshKey) ok = await this._bzRefreshKey(ok, wrappingKey);
     if (ok) {
       await this._e2eSetupListeners();
       this._updateE2EIndicator();
       // If keys were auto-reset during init (backup unwrap failed), notify
-      if (this.e2e.keysWereReset) {
+      if (this.e2e.keysWereReset && !this._bzNewKeyMade) {
         setTimeout(() => {
           this._appendE2ENotice(t('platform.e2e.keys_regenerated', { date: this._fmtDateTime(new Date()) }));
         }, 500);
@@ -1429,7 +1433,8 @@ async _submitE2EPassword() {
 
     // Re-initialize E2E with the wrapping key
     if (!this.e2e) this.e2e = new HavenE2E();
-    const ok = await this.e2e.init(this.socket, wrappingKey);
+    let ok = await this.e2e.init(this.socket, wrappingKey);
+    if (this._bzRefreshKey) ok = await this._bzRefreshKey(ok, wrappingKey); // Bizarre Bazaar fork
 
     if (ok) {
       // Set up E2E listeners (handles publish + conflict resolution)
@@ -1520,6 +1525,7 @@ _e2ePins() {
 _e2ePinSet(userId, jwk) {
   try {
     const pins = this._e2ePins();
+    this._bzPinReplaced?.(userId, pins[userId], this._e2ePinFingerprint(jwk)); // Bizarre Bazaar fork
     pins[userId] = this._e2ePinFingerprint(jwk);
     localStorage.setItem(this._e2ePinStore(), JSON.stringify(pins));
   } catch { /* no storage: nothing is remembered */ }
@@ -1663,6 +1669,8 @@ async _fetchDMPartnerKey(channel) {
   if (!this.e2e || !this.e2e.ready) return;
   if (!channel || !channel.is_dm || !channel.dm_target) return;
   const partnerId = channel.dm_target.id;
+  // Bizarre Bazaar fork: older keys too, asked first so that they are here first.
+  this.e2e.bzLoadOld?.(partnerId).catch(() => { /* asked again when needed */ });
   const jwk = await this.e2e.requestPartnerKey(this.socket, partnerId);
   if (jwk) this._dmPublicKeys[partnerId] = jwk;
 },
@@ -1798,6 +1806,7 @@ _showE2EResetConfirmation() {
  * Actually reset E2E keys, re-publish, and post a notice in chat.
  * This must work even when E2E can't initialize (e.g. server backup
  * encrypted with old password). Reset generates fresh keys from scratch.
+ * Bizarre Bazaar fork: the server keeps the old key, locked, for older messages.
  */
 async _performE2EKeyReset() {
   // We need the wrapping key from memory, sessionStorage, or password prompt.
@@ -1887,7 +1896,7 @@ async _decryptMessages(messages, channelCode = null) {
         msg.content = plain;
         msg._e2e = true;
       } else {
-        msg.content = t('platform.e2e.unable_to_decrypt');
+        msg.content = this._bzOldLockedText?.() || t('platform.e2e.unable_to_decrypt');
         msg._e2e = true;
       }
     }
@@ -1901,7 +1910,7 @@ async _decryptMessages(messages, channelCode = null) {
         msg.replyContext.content = t('platform.e2e.waiting_for_key');
       } else {
         const rplain = await this.e2e.decrypt(msg.replyContext.content, partnerId, partnerJwk);
-        msg.replyContext.content = rplain !== null ? rplain : t('platform.e2e.unable_to_decrypt');
+        msg.replyContext.content = rplain !== null ? rplain : (this._bzOldLockedText?.() || t('platform.e2e.unable_to_decrypt'));
       }
     }
   }

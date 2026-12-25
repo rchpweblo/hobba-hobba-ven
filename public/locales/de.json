@@ -44,7 +44,6 @@
     },
     "recover": {
       "instruction": "🔑 Passwort mit Wiederherstellungscode zurücksetzen",
-      "warning": "⚠️ Dadurch werden deine <strong>Verschlüsselungsschlüssel dauerhaft gelöscht</strong>. Der gesamte verschlüsselte DM-Verlauf wird unlesbar.",
       "username_label": "Benutzername",
       "code_label": "Wiederherstellungscode",
       "new_password_label": "Neues Passwort",
@@ -142,7 +141,6 @@
     },
     "forced_change": {
       "instruction": "🔒 Ein Admin hat dein Passwort zurückgesetzt. Lege ein neues Passwort fest, um fortzufahren.",
-      "dm_warning": "⚠️ Wenn du hier ein neues Passwort festlegst, wird dein verschlüsselter Direktnachrichtenverlauf <strong>dauerhaft gelöscht</strong>. Der Schlüssel ist von deinem Passwort abgeleitet. Nach der Passwortänderung sind ältere Direktnachrichten daher nicht mehr lesbar. Wenn du dich noch an dein <em>ursprüngliches</em> Passwort erinnerst, klappe den Abschnitt unten auf, um das Zurücksetzen abzubrechen und deine Nachrichten zu behalten.",
       "new_password_label": "Neues Passwort",
       "new_password_hint": "Mindestens 8 Zeichen",
       "confirm_password_label": "Neues Passwort bestätigen",
@@ -1384,7 +1382,6 @@
     "recovery_section": {
       "title": "Kontowiederherstellung",
       "desc": "Generiere Einmal-Wiederherstellungscodes, um den Zugang zu erhalten, wenn du dein Passwort vergisst. Bewahre sie sicher auf — sie funktionieren wie ein Notfallschlüssel.",
-      "e2e_warning": "<strong>Wichtig:</strong> Die Verwendung eines Wiederherstellungscodes zum Zurücksetzen deines Passworts zerstört dauerhaft und unwiderruflich deine Ende-zu-Ende-Verschlüsselungsschlüssel. Der gesamte verschlüsselte Direktnachrichtenverlauf wird unlesbar. Es gibt keine Möglichkeit, dies rückgängig zu machen.",
       "save_hint": "Speichere diese Codes jetzt — sie werden nicht noch einmal angezeigt. Jeder Code kann nur einmal verwendet werden.",
       "confirm_password_placeholder": "Passwort bestätigen",
       "generate_btn": "Wiederherstellungscodes generieren",
@@ -2589,7 +2586,6 @@
     "recovery_notice": {
       "title": "Kontowiederherstellungscodes",
       "body": "Du kannst jetzt Einmal-Wiederherstellungscodes unter <strong>Einstellungen → 🔑 Wiederherstellung</strong> generieren. Falls du dein Passwort vergisst, kannst du es damit zurücksetzen — ohne Admin-Hilfe.",
-      "warning": "<strong>Hinweis:</strong> Die Verwendung eines Wiederherstellungscodes setzt dein Passwort zurück <em>und</em> löscht deine E2E-Verschlüsselungsschlüssel auf anderen Geräten. Verschlüsselte DMs werden auf Geräten, die du nicht kürzlich verwendet hast, unlesbar.",
       "dsa": "Nicht mehr anzeigen",
       "go_btn": "Zu den Wiederherstellungseinstellungen"
     },
@@ -2878,11 +2874,8 @@
       "copy_btn": "Code kopieren"
     },
     "e2e_reset": {
-      "warning_irreversible": "<strong>Diese Aktion ist nicht rückgängig zu machen.</strong> Das Zurücksetzen deiner Verschlüsselungsschlüssel wird:",
       "li_new_keys": "Ein komplett neues Schlüsselpaar generieren",
-      "li_unreadable": "Alle <strong>früheren verschlüsselten DM-Nachrichten</strong> für dich und deine Gesprächspartner dauerhaft <strong>unlesbar</strong> machen",
       "li_reverify": "Deine DM-Partner müssen die Verschlüsselung erneut mit dir verifizieren",
-      "warning_permanent": "<strong>Dies kann nicht rückgängig gemacht werden. Es gibt keine Wiederherstellung. Die Nachrichten sind für immer weg.</strong>",
       "type_confirm": "Gib <strong>RESET</strong> zur Bestätigung ein:",
       "confirm_placeholder": "RESET",
       "confirm_btn": "Meine Schlüssel zurücksetzen"
@@ -3399,8 +3392,6 @@
     "admin_reset_pw": {
       "title": "Passwort zurücksetzen",
       "confirm_prompt": "Einmaliges temporäres Passwort für <b>{username}</b> erstellen?",
-      "dm_warning_title": "Verschlüsselter Direktnachrichtenverlauf geht verloren",
-      "dm_warning_body": "Der E2E-Schlüssel für deine Direktnachrichten wird aus dem Passwort des Benutzers abgeleitet. Sobald die erzwungene Passwortänderung abgeschlossen und ein neues Passwort festgelegt wurde, wird der verschlüsselte Direktnachrichtenverlauf auf dem Gerät des Benutzers dauerhaft unlesbar. Der Benutzer kann dies verhindern, indem er sich mit seinem <em>ursprünglichen</em> Passwort anmeldet (das wir als Ausweg weiterhin speichern), statt das temporäre Passwort zu verwenden. Dadurch wird das Zurücksetzen unbemerkt abgebrochen.",
       "mfa_required_title": "Zwei-Faktor-Authentifizierung erforderlich",
       "mfa_required_body": "Der Benutzer muss die Zwei-Faktor-Authentifizierung (2FA) aktiviert haben, bevor ein Admin sein Passwort zurücksetzen kann. Ohne 2FA würde das temporäre Passwort allein ausreichen, um das Konto zu übernehmen. Ist 2FA nicht aktiviert, schlägt der Vorgang mit einer eindeutigen Fehlermeldung fehl.",
       "mfa_blocked_prompt": "Das ist kein Fehler. Bevor du das Passwort von <b>{username}</b> zurücksetzen kannst, muss dieser Benutzer in den Kontoeinstellungen zunächst selbst die Zwei-Faktor-Authentifizierung (2FA) aktivieren.",
@@ -3772,7 +3763,6 @@
       "keys_regenerated": "🔄 Verschlüsselungsschlüssel wurden am {{date}} neu generiert. Frühere verschlüsselte Nachrichten können möglicherweise nicht mehr entschlüsselt werden.",
       "keys_synced_device": "Verschlüsselungsschlüssel von einem anderen Gerät synchronisiert",
       "keys_changed": "Verschlüsselungsschlüssel auf einem anderen Gerät geändert – gib dein Passwort erneut ein, um sie zu synchronisieren",
-      "partner_keys_changed": "🔄 Die Verschlüsselungsschlüssel von {{name}} wurden am {{date}} geändert. Frühere verschlüsselte Nachrichten können möglicherweise nicht mehr entschlüsselt werden.",
       "keys_synced": "Verschlüsselungsschlüssel synchronisiert",
       "module_unavailable": "E2E-Modul nicht verfügbar",
       "recovering": "Verschlüsselungsschlüssel werden aus der Sicherung wiederhergestellt …",
@@ -3798,7 +3788,6 @@
       "partner": "Gegenüber",
       "verification_failed": "Bestätigungscode konnte nicht erstellt werden",
       "reset_failed": "Schlüssel konnten nicht zurückgesetzt werden",
-      "keys_reset_notice": "🔄 Verschlüsselungsschlüssel wurden am {{date}} zurückgesetzt. Frühere verschlüsselte Nachrichten in dieser Unterhaltung können nicht mehr entschlüsselt werden.",
       "keys_reset": "Verschlüsselungsschlüssel erfolgreich zurückgesetzt",
       "reset_failed_detail": "Schlüssel konnten nicht zurückgesetzt werden: {{error}}",
       "waiting_for_key": "[Verschlüsselt – warte auf Schlüssel …]",

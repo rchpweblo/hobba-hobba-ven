@@ -109,7 +109,6 @@
     },
     "forced_change": {
       "instruction": "🔒 Administrator zresetował twoje hasło. Ustaw nowe, aby kontynuować.",
-      "dm_warning": "⚠️ Ustawienie tu nowego hasła <strong>trwale usunie historię zaszyfrowanych wiadomości prywatnych</strong>. Klucz opakowujący jest tworzony na podstawie hasła, więc po jego zmianie stare wiadomości staną się nieczytelne. Jeśli nadal pamiętasz swoje <em>pierwotne</em> hasło, rozwiń sekcję poniżej, aby anulować reset i zachować wiadomości.",
       "new_password_label": "Nowe hasło",
       "new_password_hint": "Minimum 8 znaków",
       "confirm_password_label": "Potwierdź nowe hasło",
@@ -133,7 +132,6 @@
     },
     "recover": {
       "instruction": "🔑 Zresetuj hasło za pomocą kodu odzyskiwania",
-      "warning": "⚠️ Spowoduje to <strong>trwałe usunięcie kluczy szyfrowania</strong>. Cała zaszyfrowana historia wiadomości prywatnych stanie się nieczytelna.",
       "username_label": "Nazwa użytkownika",
       "code_label": "Kod odzyskiwania",
       "new_password_label": "Nowe hasło",
@@ -2100,7 +2098,6 @@
     "recovery_section": {
       "title": "Odzyskiwanie konta",
       "desc": "Wygeneruj jednorazowe kody odzyskiwania, aby odzyskać dostęp w przypadku zapomnienia hasła. Przechowuj je w bezpiecznym miejscu — działają jak klucz awaryjny.",
-      "e2e_warning": "<strong>Ważne:</strong> Użycie kodu odzyskiwania do zresetowania hasła trwale i nieodwracalnie zniszczy Twoje klucze szyfrowania end-to-end. Cała zaszyfrowana historia wiadomości prywatnych stanie się nieczytelna. Nie ma możliwości cofnięcia tej operacji.",
       "save_hint": "Zapisz te kody teraz — nie będą ponownie wyświetlone. Każdy kod można użyć tylko raz.",
       "confirm_password_placeholder": "Potwierdź hasło",
       "generate_btn": "Generuj kody odzyskiwania",
@@ -3225,8 +3222,6 @@
     "admin_reset_pw": {
       "title": "Resetuj hasło",
       "confirm_prompt": "Wygenerować jednorazowe hasło tymczasowe dla <b>{username}</b>?",
-      "dm_warning_title": "Zaszyfrowana historia wiadomości prywatnych zostanie utracona",
-      "dm_warning_body": "Klucz opakowujący E2E użytkownika jest wyprowadzany z jego hasła. Gdy użytkownik zakończy wymuszoną zmianę hasła na nowe, jego zaszyfrowana historia wiadomości prywatnych stanie się dla niego trwale nieczytelna. Może tego uniknąć, logując się swoim <em>pierwotnym</em> hasłem (które przechowujemy jako wyjście awaryjne) zamiast tymczasowym, co po cichu anuluje ten reset.",
       "mfa_required_title": "Wymagane uwierzytelnianie dwuskładnikowe",
       "mfa_required_body": "Użytkownik docelowy musi mieć włączone 2FA, zanim administrator będzie mógł zresetować jego hasło. W przeciwnym razie samo hasło tymczasowe wystarczyłoby do przejęcia konta. Jeśli nie włączył 2FA, operacja zakończy się czytelnym błędem.",
       "mfa_blocked_prompt": "To nie jest błąd. Zanim będzie można zresetować hasło użytkownika <b>{username}</b>, musi on najpierw włączyć uwierzytelnianie dwuskładnikowe (2FA) na swoim koncie, w Ustawienia → Konto.",
@@ -3275,7 +3270,6 @@
     "recovery_notice": {
       "title": "Kody odzyskiwania konta",
       "body": "Możesz teraz generować jednorazowe kody odzyskiwania w <strong>Ustawienia → 🔑 Odzyskiwanie</strong>. Jeśli zapomnisz hasła, te kody pozwolą je zresetować — bez potrzeby angażowania administratora.",
-      "warning": "<strong>Uwaga:</strong> Użycie kodu odzyskiwania resetuje hasło <em>i</em> usuwa klucze szyfrowania E2E na innych urządzeniach. Zaszyfrowane wiadomości prywatne będą nieczytelne na urządzeniach, z których nie korzystałeś ostatnio.",
       "dsa": "Nie pokazuj ponownie",
       "go_btn": "Przejdź do ustawień odzyskiwania"
     },
@@ -3647,11 +3641,8 @@
       "copy_btn": "Kopiuj kod"
     },
     "e2e_reset": {
-      "warning_irreversible": "<strong>Ta operacja jest nieodwracalna.</strong> Zresetowanie kluczy szyfrowania spowoduje:",
       "li_new_keys": "Wygenerowanie zupełnie nowej pary kluczy",
-      "li_unreadable": "Uczyni <strong>WSZYSTKIE</strong> poprzednie zaszyfrowane wiadomości prywatne <strong>trwale nieczytelne</strong> — zarówno dla ciebie, jak i rozmówcy",
       "li_reverify": "Wymusi ponowną weryfikację szyfrowania przez partnerów wiadomości prywatnych",
-      "warning_permanent": "<strong>Tego nie można cofnąć. Nie ma możliwości odzyskania. Wiadomości znikają na zawsze.</strong>",
       "type_confirm": "Wpisz <strong>RESET</strong>, aby potwierdzić:",
       "confirm_placeholder": "RESET",
       "confirm_btn": "Zresetuj moje klucze"
@@ -4295,7 +4286,6 @@
       "keys_regenerated": "🔄 Klucze szyfrowania zostały wygenerowane ponownie ({{date}}). Wcześniejsze zaszyfrowane wiadomości mogą być już nieczytelne.",
       "keys_synced_device": "Klucze szyfrowania zsynchronizowane z innego urządzenia",
       "keys_changed": "Klucze szyfrowania zmieniły się na innym urządzeniu. Wprowadź hasło ponownie, aby zsynchronizować",
-      "partner_keys_changed": "🔄 Klucze szyfrowania użytkownika {{name}} zmieniły się ({{date}}). Wcześniejsze zaszyfrowane wiadomości mogą być już nieczytelne.",
       "keys_synced": "Klucze szyfrowania zsynchronizowane",
       "module_unavailable": "Moduł E2E niedostępny",
       "recovering": "Odzyskiwanie kluczy szyfrowania z kopii zapasowej...",
@@ -4321,7 +4311,6 @@
       "partner": "Rozmówca",
       "verification_failed": "Nie udało się wygenerować kodu weryfikacyjnego",
       "reset_failed": "Reset kluczy nie powiódł się",
-      "keys_reset_notice": "🔄 Klucze szyfrowania zostały zresetowane ({{date}}). Wcześniejszych zaszyfrowanych wiadomości w tej rozmowie nie można już odszyfrować.",
       "keys_reset": "Klucze szyfrowania zostały zresetowane",
       "reset_failed_detail": "Reset kluczy nie powiódł się: {{error}}",
       "waiting_for_key": "[Zaszyfrowane: oczekiwanie na klucz...]",

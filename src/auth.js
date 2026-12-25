@@ -1805,6 +1805,9 @@ router.post('/recover-account', authLimiter, async (req, res) => {
     // Mark code used
     db.prepare('UPDATE account_recovery_codes SET used = 1 WHERE id = ?').run(matchedId);
 
+    // Bizarre Bazaar fork: the old key is kept, locked, for older messages.
+    require('./bazaarOldKeys').keepPresentKey(db, user.id);
+
     // Reset password, bump version, clear E2E keys, clear TOTP
     const newHash = await bcrypt.hash(newPassword, 12);
     const newVersion = (user.password_version || 1) + 1;

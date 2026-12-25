@@ -111,7 +111,7 @@
     },
     "forced_change": {
       "instruction": "🔒 An admin reset your password. Set a new one to continue.",
-      "dm_warning": "⚠️ Setting a new password here will <strong>permanently erase your encrypted DM history</strong>. The wrap key is derived from your password, so old DMs become unreadable once the password rotates. If you still remember your <em>original</em> password, expand the section below to cancel the reset and keep your DMs intact.",
+      "dm_warning": "⚠️ With a new password you also get a new encryption key. Your encrypted DMs from before then <strong>stay locked until you enter your old password</strong>, which you can do at any time later. If you remember your <em>original</em> password now, expand the section below: that cancels the reset, and nothing changes.",
       "new_password_label": "New Password",
       "new_password_hint": "Minimum 8 characters",
       "confirm_password_label": "Confirm New Password",
@@ -135,7 +135,7 @@
     },
     "recover": {
       "instruction": "🔑 Reset password with a recovery code",
-      "warning": "⚠️ This will <strong>permanently erase your encryption keys</strong>. All encrypted DM history will be unreadable.",
+      "warning": "⚠️ You will get a new encryption key. Your encrypted DMs from before <strong>stay locked until you enter your old password</strong>.",
       "username_label": "Username",
       "code_label": "Recovery Code",
       "new_password_label": "New Password",
@@ -2225,7 +2225,7 @@
     "recovery_section": {
       "title": "Account Recovery",
       "desc": "Generate one-time recovery codes to regain access if you forget your password. Store them somewhere safe: they work like a last-resort key.",
-      "e2e_warning": "<strong>Important:</strong> Using a recovery code to reset your password will permanently and irreversibly destroy your end-to-end encryption keys. All encrypted direct message history will become unreadable. There is no way to undo this.",
+      "e2e_warning": "<strong>Important:</strong> After resetting your password with a recovery code you get a new encryption key. Encrypted direct messages from before stay locked until you enter your old password.",
       "save_hint": "Save these codes now. They will not be shown again. Each code can only be used once.",
       "confirm_password_placeholder": "Confirm your password",
       "generate_btn": "Generate Recovery Codes",
@@ -3423,8 +3423,8 @@
     "admin_reset_pw": {
       "title": "Reset Password",
       "confirm_prompt": "Generate a one-time temporary password for <b>{username}</b>?",
-      "dm_warning_title": "Encrypted DM history will be lost",
-      "dm_warning_body": "The user's E2E wrap key is derived from their password. Once they finish the forced change-password flow with a new password, their encrypted DM history becomes permanently unreadable on their side. The user can avoid this by signing in with their <em>original</em> password (which we keep on file as an escape hatch) instead of the temp one, which silently cancels this reset.",
+      "dm_warning_title": "What happens to their encrypted DMs",
+      "dm_warning_body": "Haven makes them a new encryption key by itself once they have chosen a new password. Their encrypted DMs from before stay locked for them until they enter their <em>old</em> password, or sign in on a device that still has the old key. Until they choose a new password, signing in with the old one cancels this reset. Nobody can look the old password up: Haven never stores passwords, only a scrambled fingerprint to check them against.",
       "mfa_required_title": "Two-factor authentication required",
       "mfa_required_body": "The target user must have 2FA enabled before an admin can reset their password. Otherwise the temp password alone would be enough to take over the account. If they have not enabled 2FA, this will fail with a clear error.",
       "mfa_blocked_prompt": "This isn't a bug. Before you can reset <b>{username}</b>'s password, that user needs to turn on two-factor authentication (2FA) on their own account first, under Settings → Account.",
@@ -3473,7 +3473,7 @@
     "recovery_notice": {
       "title": "Account Recovery Codes",
       "body": "You can now generate one-time recovery codes in <strong>Settings → 🔑 Recovery</strong>. If you ever forget your password, these codes let you reset it, no admin needed.",
-      "warning": "<strong>Heads up:</strong> Using a recovery code resets your password <em>and</em> wipes your E2E encryption keys on other devices. Encrypted DMs will be unreadable on any device you haven't used recently.",
+      "warning": "<strong>Heads up:</strong> Using a recovery code resets your password, and you get a new encryption key. Encrypted DMs from before stay locked until you enter your old password.",
       "dsa": "Don't show this again",
       "go_btn": "Go to Recovery Settings"
     },
@@ -3898,11 +3898,11 @@
       "copy_btn": "Copy Code"
     },
     "e2e_reset": {
-      "warning_irreversible": "<strong>This action is irreversible.</strong> Resetting your encryption keys will:",
+      "warning_irreversible": "Resetting your encryption keys will:",
       "li_new_keys": "Generate a completely new key pair",
-      "li_unreadable": "Make <strong>ALL</strong> previous encrypted DM messages <strong>permanently unreadable</strong>, for both you and the person you were talking to",
+      "li_unreadable": "Keep older messages readable if your encryption works now. If it is locked, they <strong>stay locked until you enter your old password</strong>",
       "li_reverify": "Require your DM partners to re-verify encryption with you",
-      "warning_permanent": "<strong>This cannot be undone. There is no recovery. The messages are gone forever.</strong>",
+      "warning_permanent": "You only need this if your encryption does not work, or if you think someone else has your key.",
       "type_confirm": "Type <strong>RESET</strong> to confirm:",
       "confirm_placeholder": "RESET",
       "confirm_btn": "Reset My Keys"
@@ -4778,7 +4778,7 @@
       "keys_regenerated": "🔄 Encryption keys were regenerated ({{date}}). Previous encrypted messages may no longer be decryptable.",
       "keys_synced_device": "Encryption keys synced from another device",
       "keys_changed": "Encryption keys changed on another device. Re-enter your password to sync",
-      "partner_keys_changed": "🔄 {{name}}'s encryption keys changed ({{date}}). Previously encrypted messages may no longer be decryptable.",
+      "partner_keys_changed": "🔄 {{name}}'s encryption keys changed ({{date}}).",
       "keys_synced": "Encryption keys synced",
       "module_unavailable": "E2E module not available",
       "recovering": "Recovering encryption keys from backup...",
@@ -4804,7 +4804,7 @@
       "partner": "Partner",
       "verification_failed": "Could not generate verification code",
       "reset_failed": "Key reset failed",
-      "keys_reset_notice": "🔄 Encryption keys were reset ({{date}}). Previous encrypted messages in this conversation can no longer be decrypted.",
+      "keys_reset_notice": "🔄 Encryption keys were reset ({{date}}).",
       "keys_reset": "Encryption keys reset successfully",
       "reset_failed_detail": "Key reset failed: {{error}}",
       "waiting_for_key": "[Encrypted: waiting for key...]",

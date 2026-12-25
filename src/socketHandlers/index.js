@@ -90,6 +90,7 @@ const registerBazaarMarkRead = require('./bazaarMarkRead'); // Bizarre Bazaar fo
 const registerBazaarSoundboard = require('./bazaarSoundboard'); // Bizarre Bazaar fork
 const registerBazaarDeafen = require('./bazaarDeafen'); // Bizarre Bazaar fork
 const registerBazaarBanners = require('./bazaarBanners');
+const registerBazaarOldKeys = require('./bazaarOldKeys'); // Bizarre Bazaar fork
 const modCases = require('../modCases');
 const { quietRecipients, pingedRecipients, defaultQuietRecipients } = require('../pushMutes');
 const registerForumUnread = require('./forumUnread');
@@ -2617,7 +2618,7 @@ function setupSocketHandlers(io, db, opts = {}) {
     // of locked history cannot use up the allowance that sending relies on.
     const KEY_READ_EVENTS = new Set([
       'get-group-keys', 'get-group-roster', 'get-public-key', 'get-signing-key',
-      'get-group-invites', 'get-encrypted-key',
+      'get-group-invites', 'get-encrypted-key', 'bz-old-keys',
     ]);
 
     // Events that mark a real, engaged human for the idle-online flag. Kept
@@ -2985,6 +2986,7 @@ function setupSocketHandlers(io, db, opts = {}) {
     registerBazaarDeafen(socket, ctx); // Bizarre Bazaar fork: after registerVoice
     registerBazaarSoundboard(socket, ctx); // Bizarre Bazaar fork
     registerBazaarBanners(socket, ctx);
+    registerBazaarOldKeys(socket, ctx);
     registerAdmin(socket, ctx);
     registerFerry(socket, ctx);
     registerGroupE2E(socket, ctx);

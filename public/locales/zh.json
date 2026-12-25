@@ -100,7 +100,6 @@
     },
     "forced_change": {
       "instruction": "🔄 管理员重置了你的密码。请设置新密码以继续。",
-      "dm_warning": "⚠️ 在此处设置新密码将<strong>永久删除你的加密私信历史</strong>。包装密钥由你的密码派生，密码更换后旧私信将无法阅读。如果你仍记得<em>原始</em>密码，请展开下方部分取消重置并保留私信。",
       "new_password_label": "新密码",
       "new_password_hint": "至少 8 个字符",
       "confirm_password_label": "确认新密码",
@@ -124,7 +123,6 @@
     },
     "recover": {
       "instruction": "🔑 使用恢复代码重置密码",
-      "warning": "⚠️ 这将<strong>永久删除你的加密密钥</strong>。所有加密私信历史将无法阅读。",
       "username_label": "用户名",
       "code_label": "恢复代码",
       "new_password_label": "新密码",
@@ -2084,7 +2082,6 @@
     "recovery_section": {
       "title": "账号恢复",
       "desc": "生成一次性恢复代码，以便忘记密码时重新获得访问权限。请妥善保存：它们相当于最后的钥匙。",
-      "e2e_warning": "<strong>重要：</strong>使用恢复代码重置密码将永久且不可逆地销毁你的端到端加密密钥。所有加密私信历史将无法阅读。此操作无法撤销。",
       "save_hint": "请立即保存这些代码。它们不会再次显示。每个代码只能使用一次。",
       "confirm_password_placeholder": "确认你的密码",
       "generate_btn": "生成恢复代码",
@@ -3199,8 +3196,6 @@
     "admin_reset_pw": {
       "title": "重置密码",
       "confirm_prompt": "为 <b>{username}</b> 生成一次性临时密码？",
-      "dm_warning_title": "加密私信历史将丢失",
-      "dm_warning_body": "该用户的 E2E 包装密钥由其密码派生。一旦他们用新密码完成强制改密流程，其加密私信历史在他们那边将永久不可读。用户可以用<em>原始</em>密码（我们存档作为逃生通道）而不是临时密码登录，即可静默取消此次重置。",
       "mfa_required_title": "需要双重验证",
       "mfa_required_body": "目标用户必须先启用 2FA，管理员才能重置其密码。否则仅凭临时密码就足以接管账号。若他们未启用 2FA，操作会以明确错误失败。",
       "mfa_blocked_prompt": "这不是 bug。在你重置 <b>{username}</b> 的密码之前，该用户需要先在 设置 → 账号 下为自己账号启用双重验证（2FA）。",
@@ -3249,7 +3244,6 @@
     "recovery_notice": {
       "title": "账号恢复代码",
       "body": "你现在可以在 <strong>设置 → 🔑 恢复</strong> 中生成一次性恢复代码。如果你忘记密码，这些代码可让你重置，无需管理员。",
-      "warning": "<strong>注意：</strong>使用恢复代码会重置你的密码<em>并</em>清除其他设备上的 E2E 加密密钥。加密私信在你最近未使用的任何设备上将无法阅读。",
       "dsa": "不再显示",
       "go_btn": "前往恢复设置"
     },
@@ -3621,11 +3615,8 @@
       "copy_btn": "复制代码"
     },
     "e2e_reset": {
-      "warning_irreversible": "<strong>此操作不可逆。</strong>重置加密密钥将：",
       "li_new_keys": "生成全新的密钥对",
-      "li_unreadable": "使<strong>所有</strong>此前加密私信对你和对话对象<strong>永久不可读</strong>",
       "li_reverify": "要求你的私信对象重新验证加密",
-      "warning_permanent": "<strong>此操作无法撤销。无法恢复。消息将永远消失。</strong>",
       "type_confirm": "输入 <strong>RESET</strong> 以确认：",
       "confirm_placeholder": "RESET",
       "confirm_btn": "重置我的密钥"
@@ -4264,7 +4255,6 @@
       "keys_regenerated": "🔄 加密密钥已重新生成（{{date}}）。此前的加密消息可能无法再解密。",
       "keys_synced_device": "加密密钥已从另一台设备同步",
       "keys_changed": "另一台设备上的加密密钥已更改。请重新输入密码以同步",
-      "partner_keys_changed": "🔄 {{name}} 的加密密钥已更改（{{date}}）。此前的加密消息可能无法再解密。",
       "keys_synced": "加密密钥已同步",
       "module_unavailable": "E2E 模块不可用",
       "recovering": "正在从备份恢复加密密钥…",
@@ -4290,7 +4280,6 @@
       "partner": "对方",
       "verification_failed": "无法生成验证码",
       "reset_failed": "密钥重置失败",
-      "keys_reset_notice": "🔄 加密密钥已重置（{{date}}）。此对话中此前的加密消息将无法再解密。",
       "keys_reset": "加密密钥重置成功",
       "reset_failed_detail": "密钥重置失败：{{error}}",
       "waiting_for_key": "[加密：等待密钥…]",

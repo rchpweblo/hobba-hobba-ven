@@ -2628,7 +2628,7 @@
         <h5 class="settings-section-title">🔑 <span data-i18n="settings.recovery_section.title">Account Recovery</span></h5>
         <p class="settings-hint" style="margin-bottom:8px" data-i18n="settings.recovery_section.desc">Generate one-time recovery codes to regain access if you forget your password. Store them somewhere safe: they work like a last-resort key.</p>
         <div class="settings-warning-box" id="recovery-e2e-warning" style="background:rgba(231,76,60,0.12);border:1px solid rgba(231,76,60,0.4);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:0.82rem;color:var(--text-secondary)">
-          <span data-i18n-html="settings.recovery_section.e2e_warning">⚠️ <strong>Important:</strong> Using a recovery code to reset your password will permanently and irreversibly destroy your end-to-end encryption keys. All encrypted direct message history will become unreadable. There is no way to undo this.</span>
+          <span data-i18n-html="settings.recovery_section.e2e_warning"><strong>Important:</strong> After resetting your password with a recovery code you get a new encryption key. Encrypted direct messages from before stay locked until you enter your old password.</span>
         </div>
         <!-- Status -->
         <p class="settings-hint" id="recovery-code-status" style="margin-bottom:10px"></p>
@@ -5842,14 +5842,15 @@
   <script src="/js/voice.js?v=4.32.12-bazaar-70"></script>
   <script src="/js/modmode.js?v=4.21.0-bazaar-1"></script>
   <script src="/js/e2e-group.js?v=4.21.0"></script>
-  <script src="/js/e2e.js?v=4.21.0"></script>
+  <script src="/js/e2e.js?v=4.21.0-bazaar-80"></script>
+  <script src="/js/bazaar-old-keys.js?v=bazaar-80"></script>
   <!-- Shared with the server (src/automod.js requires the same file) so both
        sides reach identical verdicts on a link. Must load before app.js. -->
   <script src="/js/automod-rules.js?v=4.29.8"></script>
   <!-- Shared with the server (push bodies use the same flattening). -->
   <script src="/js/notify-preview.js?v=4.31.0"></script>
   <script src="/js/message-links.js?v=4.31.0"></script>
-  <script type="module" src="/js/app.js?v=4.32.8001-bazaar-79"></script>
+  <script type="module" src="/js/app.js?v=4.32.8001-bazaar-80"></script>
   <script src="/js/plugin-loader.js?v=4.31.3"></script>
   <script src="/js/modules/stream-debug.js?v=4.21.0"></script>
   <script src="/js/password-eye.js?v=4.21.0"></script>

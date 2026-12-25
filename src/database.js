@@ -25,6 +25,7 @@ const { migrateBazaarFerryThreads } = require('./bazaarFerryThreads');
 const { migrateBazaarFerrySync } = require('./bazaarFerrySync');
 const { migrateBazaarStickers } = require('./bazaarStickers');
 const { migrateBazaarBanners } = require('./bazaarBanners');
+const { migrateBazaarOldKeys } = require('./bazaarOldKeys'); // Bizarre Bazaar fork
 const { migrateBazaarMentionIndexes, migrateBazaarThreadIndex } = require('./bazaarMentionIndexes'); // Bizarre Bazaar fork
 const { migrateBazaarNewItems } = require('./bazaarNewItems'); // Bizarre Bazaar fork
 const { migrateMessageNsfw } = require('./messageNsfw');
@@ -1295,6 +1296,7 @@ function initDatabase() {
   migrateBazaarFerrySync(db);
   migrateBazaarStickers(db); // Bizarre Bazaar fork
   migrateBazaarBanners(db); // Bizarre Bazaar fork
+  migrateBazaarOldKeys(db); // Bizarre Bazaar fork
   migrateBazaarNewItems(db); // Bizarre Bazaar fork: orange new thread / post badge
   migrateBazaarMentionIndexes(db); // Bizarre Bazaar fork: fast @ mentions list
 

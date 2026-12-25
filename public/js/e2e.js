@@ -180,18 +180,32 @@ class HavenE2E {
   get serverBackupState() { return this._serverBackupState || 'unknown'; }
 
   /**
-   * Generate fresh keys, upload backup, publish to server.
-   * Old encrypted messages become permanently unreadable.
+   * Generate fresh keys and store them with their backup on the server.
+   * Bizarre Bazaar fork: in one step there, which keeps the old key (locked)
+   * for older messages, see bazaar-old-keys.js. `expected` is the fingerprint
+   * of the key to replace; if another device replaced it first, this fails.
+   * Nothing changes on this device before the server has said yes.
    */
-  async resetKeys(socket, wrappingKey) {
+  async resetKeys(socket, wrappingKey, { expected } = {}) {
     if (!wrappingKey) return false;
     try {
+      const pair = await this._generate();
+      const publicJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      const { encryptedKey, salt } = await this._wrap(wrappingKey, pair);
+      const r = await this._request(socket, 'bz-replace-key', {
+        jwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y }, encryptedKey, salt, expected
+      }, 'bz-key-replaced', 15000);
+      if (!r?.data?.ok) throw new Error(r?.data?.reason || 'no answer');
+      const before = this._keyPair;
+      await this.bzHold?.(before, pair);
       this._sharedKeys = {};
       this._signingPair = null;
-      this._keyPair = await this._generate();
-      await this._saveLocal(this._keyPair);
-      this._publicKeyJwk = await crypto.subtle.exportKey('jwk', this._keyPair.publicKey);
-      await this._uploadBackup(socket, wrappingKey);
+      this._keyPair = pair;
+      this._publicKeyJwk = publicJwk;
+      await this._saveLocal(pair);
+      await this.bzHandOver?.(socket, before);
+      this._divergent = false;
+      this._ghostState = false;
       this._ready = true;
       this._keysWereReset = true;
       console.log('[E2E] Keys reset');
@@ -220,6 +234,7 @@ class HavenE2E {
     this._sharedKeys = Object.fromEntries(
       Object.entries(this._sharedKeys).filter(([k]) => !k.startsWith(userId + ':'))
     );
+    this.bzForgetPartner?.(userId);
   }
 
   /* ─── Encrypt / Decrypt ───────────────────────────── */
@@ -257,7 +272,9 @@ class HavenE2E {
     const key = await this._deriveShared(partnerId, partnerJwk);
     const iv  = encData.slice(0, 12);
     const ct  = encData.slice(12);
-    return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+    const open = (k) => crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, ct);
+    try { return await open(key); }
+    catch (err) { if (!this.bzTryOld) throw err; await this.bzLoadOld(partnerId); return this.bzTryOld(partnerId, partnerJwk, open); }
   }
 
   async decrypt(json, partnerId, partnerJwk) {
@@ -265,11 +282,14 @@ class HavenE2E {
       const { v, iv, ct } = JSON.parse(json);
       if (v !== 1 && v !== 2) return null;   // accept v1 (legacy) and v2
       const key = await this._deriveShared(partnerId, partnerJwk);
-      const plain = await crypto.subtle.decrypt(
+      const open = (k) => crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: this._fromB64(iv) },
-        key,
+        k,
         this._fromB64(ct)
       );
+      let plain;
+      try { plain = await open(key); }
+      catch (err) { if (!this.bzTryOld) throw err; plain = await this.bzTryOld(partnerId, partnerJwk, open); }
       return new TextDecoder().decode(plain);
     } catch {
       return null;
@@ -315,9 +335,14 @@ class HavenE2E {
 
   /* ─── ECDH shared secret derivation ───────────────── */
 
-  async _deriveShared(partnerId, partnerJwk) {
-    const cacheKey = `${partnerId}:${partnerJwk.x}`;
-    if (this._sharedKeys[cacheKey]) return this._sharedKeys[cacheKey];
+  /** `old`: one of my own older keys, { fp, pair }, instead of the present one. */
+  async _deriveShared(partnerId, partnerJwk, old = null) {
+    // The cache is replaced when a key changes; a late answer goes to the one
+    // it was asked for, never into the new one.
+    const cache = this._sharedKeys;
+    const cacheKey = `${partnerId}:${partnerJwk.x}${old ? `:${old.fp}` : ''}`;
+    if (cache[cacheKey]) return cache[cacheKey];
+    const mine = old ? old.pair : this._keyPair;
 
     const theirKey = await crypto.subtle.importKey(
       'jwk', partnerJwk,
@@ -326,7 +351,7 @@ class HavenE2E {
     );
     const bits = await crypto.subtle.deriveBits(
       { name: 'ECDH', public: theirKey },
-      this._keyPair.privateKey,
+      mine.privateKey,
       256
     );
     const hkdfKey = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
@@ -342,7 +367,7 @@ class HavenE2E {
       false,
       ['encrypt', 'decrypt']
     );
-    this._sharedKeys[cacheKey] = aes;
+    cache[cacheKey] = aes;
     return aes;
   }
 
@@ -361,8 +386,8 @@ class HavenE2E {
     );
   }
 
-  async _wrap(secret) {
-    const jwk = await crypto.subtle.exportKey('jwk', this._keyPair.privateKey);
+  async _wrap(secret, pair = this._keyPair) {
+    const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const wk = await this._deriveWrappingKey(secret, salt);
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -471,6 +496,7 @@ class HavenE2E {
    * @param {boolean} force - Overwrite even if server has a different key
    */
   publishKey(socket, force = false) {
+    this._bzSocket = socket;
     return new Promise(resolve => {
       const t = setTimeout(() => resolve({ ok: false, conflict: false }), 5000);
       socket.once('public-key-published', () => {
@@ -713,11 +739,15 @@ class HavenE2E {
       }
 
       // Unwrap succeeded, so NOW it's safe to swap the local keypair.
+      const before = this._keyPair;
+      const next = await this._importPair(jwk);
+      await this.bzHold?.(before, next);
       await this._clearLocal();
       this._sharedKeys = {};
-      this._keyPair = await this._importPair(jwk);
+      this._keyPair = next;
       await this._saveLocal(this._keyPair);
       this._publicKeyJwk = await crypto.subtle.exportKey('jwk', this._keyPair.publicKey);
+      await this.bzHandOver?.(socket, before);
       this._ready = true;
       console.log('[E2E] Synced keys from server backup');
       return { ok: true, reason: 'synced' };

@@ -109,7 +109,6 @@
     },
     "forced_change": {
       "instruction": "🔒 Un admin a réinitialisé votre mot de passe. Définissez-en un nouveau pour continuer.",
-      "dm_warning": "⚠️ Définir un nouveau mot de passe ici <strong>effacera définitivement votre historique de MP chiffrés</strong>. La clé d'enveloppe est dérivée de votre mot de passe, donc les anciens MP deviennent illisibles dès que le mot de passe change. Si vous vous souvenez encore de votre mot de passe <em>d'origine</em>, déroulez la section ci-dessous pour annuler la réinitialisation et conserver vos MP.",
       "new_password_label": "Nouveau mot de passe",
       "new_password_hint": "8 caractères minimum",
       "confirm_password_label": "Confirmer le nouveau mot de passe",
@@ -133,7 +132,6 @@
     },
     "recover": {
       "instruction": "🔑 Réinitialisez votre mot de passe avec un code de récupération",
-      "warning": "⚠️ Cela va <strong>effacer définitivement vos clés de chiffrement</strong>. L'historique des messages chiffrés sera illisible.",
       "username_label": "Nom d'utilisateur",
       "code_label": "Code de récupération",
       "new_password_label": "Nouveau mot de passe",
@@ -2111,7 +2109,6 @@
     "recovery_section": {
       "title": "Récupération de compte",
       "desc": "Générez des codes de récupération à usage unique pour retrouver l'accès si vous oubliez votre mot de passe. Conservez-les en lieu sûr — ils fonctionnent comme une clé de dernier recours.",
-      "e2e_warning": "<strong>Important :</strong> L'utilisation d'un code de récupération pour réinitialiser votre mot de passe détruira définitivement et irrémédiablement vos clés de chiffrement de bout en bout. Tout l'historique des messages directs chiffrés deviendra illisible. Cette action est irréversible.",
       "save_hint": "Enregistrez ces codes maintenant — ils ne seront plus affichés. Chaque code ne peut être utilisé qu'une seule fois.",
       "confirm_password_placeholder": "Confirmez votre mot de passe",
       "generate_btn": "Générer des codes de récupération",
@@ -3238,8 +3235,6 @@
     "admin_reset_pw": {
       "title": "Réinitialiser le mot de passe",
       "confirm_prompt": "Générer un mot de passe temporaire à usage unique pour <b>{username}</b> ?",
-      "dm_warning_title": "L'historique des MP chiffrés sera perdu",
-      "dm_warning_body": "La clé d'enveloppe E2E de l'utilisateur est dérivée de son mot de passe. Une fois qu'il aura terminé le changement de mot de passe forcé avec un nouveau mot de passe, son historique de MP chiffrés deviendra définitivement illisible de son côté. L'utilisateur peut l'éviter en se connectant avec son mot de passe <em>d'origine</em> (que nous gardons en secours) au lieu du mot de passe temporaire, ce qui annule discrètement cette réinitialisation.",
       "mfa_required_title": "Authentification à deux facteurs requise",
       "mfa_required_body": "L'utilisateur concerné doit avoir activé la 2FA avant qu'un admin puisse réinitialiser son mot de passe. Sinon, le mot de passe temporaire suffirait à lui seul à prendre le contrôle du compte. S'il n'a pas activé la 2FA, l'opération échouera avec une erreur claire.",
       "mfa_blocked_prompt": "Ce n'est pas un bug. Avant de pouvoir réinitialiser le mot de passe de <b>{username}</b>, cet utilisateur doit d'abord activer l'authentification à deux facteurs (2FA) sur son propre compte, sous Paramètres → Compte.",
@@ -3288,7 +3283,6 @@
     "recovery_notice": {
       "title": "Codes de récupération de compte",
       "body": "Vous pouvez désormais générer des codes de récupération à usage unique dans <strong>Paramètres → 🔑 Récupération</strong>. Si vous oubliez votre mot de passe, ces codes vous permettent de le réinitialiser — sans intervention d'un admin.",
-      "warning": "<strong>Attention :</strong> L'utilisation d'un code de récupération réinitialise votre mot de passe <em>et</em> efface vos clés de chiffrement E2E sur les autres appareils. Les DM chiffrés seront illisibles sur tout appareil que vous n'avez pas utilisé récemment.",
       "dsa": "Ne plus afficher",
       "go_btn": "Accéder aux paramètres de récupération"
     },
@@ -3660,11 +3654,8 @@
       "copy_btn": "Copier le code"
     },
     "e2e_reset": {
-      "warning_irreversible": "<strong>Cette action est irréversible.</strong> La réinitialisation de vos clés de chiffrement va :",
       "li_new_keys": "Générer une toute nouvelle paire de clés",
-      "li_unreadable": "Rendre <strong>TOUS</strong> les messages chiffrés précédents <strong>définitivement illisibles</strong> — pour vous et votre interlocuteur",
       "li_reverify": "Obliger vos partenaires à re-vérifier le chiffrement avec vous",
-      "warning_permanent": "<strong>Cette action est définitive. Il n'existe aucune récupération possible. Les messages sont perdus à jamais.</strong>",
       "type_confirm": "Tapez <strong>RESET</strong> pour confirmer :",
       "confirm_placeholder": "RESET",
       "confirm_btn": "Réinitialiser mes clés"
@@ -4308,7 +4299,6 @@
       "keys_regenerated": "🔄 Les clés de chiffrement ont été régénérées ({{date}}). Les anciens messages chiffrés pourraient ne plus être déchiffrables.",
       "keys_synced_device": "Clés de chiffrement synchronisées depuis un autre appareil",
       "keys_changed": "Les clés de chiffrement ont changé sur un autre appareil. Saisissez à nouveau votre mot de passe pour synchroniser",
-      "partner_keys_changed": "🔄 Les clés de chiffrement de {{name}} ont changé ({{date}}). Les anciens messages chiffrés pourraient ne plus être déchiffrables.",
       "keys_synced": "Clés de chiffrement synchronisées",
       "module_unavailable": "Module E2E indisponible",
       "recovering": "Récupération des clés de chiffrement depuis la sauvegarde...",
@@ -4334,7 +4324,6 @@
       "partner": "Interlocuteur",
       "verification_failed": "Impossible de générer le code de vérification",
       "reset_failed": "Échec de la réinitialisation des clés",
-      "keys_reset_notice": "🔄 Les clés de chiffrement ont été réinitialisées ({{date}}). Les anciens messages chiffrés de cette conversation ne peuvent plus être déchiffrés.",
       "keys_reset": "Clés de chiffrement réinitialisées avec succès",
       "reset_failed_detail": "Échec de la réinitialisation des clés : {{error}}",
       "waiting_for_key": "[Chiffré : en attente de la clé...]",

@@ -109,7 +109,6 @@
     },
     "forced_change": {
       "instruction": "🔒 Un admin restableció tu contraseña. Establece una nueva para continuar.",
-      "dm_warning": "⚠️ Establecer una nueva contraseña aquí <strong>borrará permanentemente tu historial de DMs cifrados</strong>. La clave de envoltura se deriva de tu contraseña, por lo que los DMs antiguos quedan ilegibles cuando la contraseña cambia. Si aún recuerdas tu contraseña <em>original</em>, expande la sección de abajo para cancelar el restablecimiento y conservar tus DMs intactos.",
       "new_password_label": "Nueva contraseña",
       "new_password_hint": "Mínimo 8 caracteres",
       "confirm_password_label": "Confirmar nueva contraseña",
@@ -133,7 +132,6 @@
     },
     "recover": {
       "instruction": "🔑 Restablecer contraseña con un código de recuperación",
-      "warning": "⚠️ Esto <strong>borrará permanentemente tus claves de cifrado</strong>. Todo el historial de DMs cifrados quedará ilegible.",
       "username_label": "Usuario",
       "code_label": "Código de recuperación",
       "new_password_label": "Nueva contraseña",
@@ -2100,7 +2098,6 @@
     "recovery_section": {
       "title": "Recuperación de cuenta",
       "desc": "Genera códigos de recuperación de un solo uso para recuperar el acceso si olvidas tu contraseña. Guárdalos en un lugar seguro.",
-      "e2e_warning": "<strong>Importante:</strong> Usar un código de recuperación para restablecer tu contraseña destruirá permanente e irreversiblemente tus claves de cifrado de extremo a extremo. Todo el historial de mensajes directos cifrados quedará ilegible. No hay forma de deshacer esto.",
       "save_hint": "Guarda estos códigos ahora — no se mostrarán de nuevo. Cada código solo puede usarse una vez.",
       "confirm_password_placeholder": "Confirma tu contraseña",
       "generate_btn": "Generar códigos de recuperación",
@@ -3225,8 +3222,6 @@
     "admin_reset_pw": {
       "title": "Restablecer contraseña",
       "confirm_prompt": "¿Generar una contraseña temporal de un solo uso para <b>{username}</b>?",
-      "dm_warning_title": "Se perderá el historial de DMs cifrados",
-      "dm_warning_body": "La clave de cifrado E2E del usuario se deriva de su contraseña. Cuando termine el cambio obligatorio de contraseña con una nueva, su historial de DMs cifrados quedará permanentemente ilegible de su lado. El usuario puede evitarlo iniciando sesión con su contraseña <em>original</em> (que conservamos como vía de escape) en lugar de la temporal, lo que cancela este restablecimiento sin avisar.",
       "mfa_required_title": "Se requiere autenticación de dos factores",
       "mfa_required_body": "El usuario afectado debe tener 2FA activado antes de que un admin pueda restablecer su contraseña. De lo contrario, la contraseña temporal por sí sola bastaría para tomar el control de la cuenta. Si no tiene 2FA activado, esto fallará con un error claro.",
       "mfa_blocked_prompt": "Esto no es un error. Antes de poder restablecer la contraseña de <b>{username}</b>, ese usuario debe activar primero la autenticación de dos factores (2FA) en su propia cuenta, en Configuración → Cuenta.",
@@ -3275,7 +3270,6 @@
     "recovery_notice": {
       "title": "Códigos de recuperación de cuenta",
       "body": "Ahora puedes generar códigos de recuperación de un solo uso en <strong>Configuración → 🔑 Recuperación</strong>. Si alguna vez olvidas tu contraseña, estos códigos te permiten restablecerla sin necesidad de un admin.",
-      "warning": "<strong>Aviso:</strong> Usar un código de recuperación restablece tu contraseña <em>y</em> borra tus claves de cifrado E2E en otros dispositivos. Los DMs cifrados serán ilegibles en cualquier dispositivo que no hayas usado recientemente.",
       "dsa": "No mostrar esto de nuevo",
       "go_btn": "Ir a configuración de recuperación"
     },
@@ -3647,11 +3641,8 @@
       "copy_btn": "Copiar código"
     },
     "e2e_reset": {
-      "warning_irreversible": "<strong>Esta acción es irreversible.</strong> Restablecer tus claves de cifrado:",
       "li_new_keys": "Generará un par de claves completamente nuevo",
-      "li_unreadable": "Hará que <strong>TODOS</strong> los mensajes DM cifrados anteriores sean <strong>permanentemente ilegibles</strong> — para ti y para tu interlocutor",
       "li_reverify": "Requerirá que tus contactos de DM vuelvan a verificar el cifrado contigo",
-      "warning_permanent": "<strong>Esto no se puede deshacer. No hay recuperación. Los mensajes se han ido para siempre.</strong>",
       "type_confirm": "Escribe <strong>RESET</strong> para confirmar:",
       "confirm_placeholder": "RESET",
       "confirm_btn": "Restablecer mis claves"
@@ -4295,7 +4286,6 @@
       "keys_regenerated": "🔄 Se regeneraron las claves de cifrado ({{date}}). Es posible que los mensajes cifrados anteriores ya no se puedan descifrar.",
       "keys_synced_device": "Claves de cifrado sincronizadas desde otro dispositivo",
       "keys_changed": "Las claves de cifrado cambiaron en otro dispositivo. Vuelve a ingresar tu contraseña para sincronizar",
-      "partner_keys_changed": "🔄 Las claves de cifrado de {{name}} cambiaron ({{date}}). Es posible que los mensajes cifrados anteriores ya no se puedan descifrar.",
       "keys_synced": "Claves de cifrado sincronizadas",
       "module_unavailable": "Módulo E2E no disponible",
       "recovering": "Recuperando las claves de cifrado desde la copia de seguridad...",
@@ -4321,7 +4311,6 @@
       "partner": "Contacto",
       "verification_failed": "No se pudo generar el código de verificación",
       "reset_failed": "Falló el restablecimiento de claves",
-      "keys_reset_notice": "🔄 Se restablecieron las claves de cifrado ({{date}}). Los mensajes cifrados anteriores de esta conversación ya no se pueden descifrar.",
       "keys_reset": "Claves de cifrado restablecidas correctamente",
       "reset_failed_detail": "Falló el restablecimiento de claves: {{error}}",
       "waiting_for_key": "[Cifrado: esperando la clave...]",

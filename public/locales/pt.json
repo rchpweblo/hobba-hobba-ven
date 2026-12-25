@@ -97,7 +97,6 @@
     },
     "forced_change": {
       "instruction": "🔒 Um administrador redefiniu sua senha. Defina uma nova para continuar.",
-      "dm_warning": "⚠️ Definir uma nova senha aqui <strong>apagará permanentemente seu histórico de DMs criptografadas</strong>. A chave de proteção é derivada da senha, portanto as DMs antigas ficarão ilegíveis depois da troca. Se você ainda lembrar sua senha <em>original</em>, expanda a seção abaixo para cancelar a redefinição e manter suas DMs.",
       "new_password_label": "Nova senha",
       "new_password_hint": "Mínimo de 8 caracteres",
       "confirm_password_label": "Confirme a nova senha",
@@ -121,7 +120,6 @@
     },
     "recover": {
       "instruction": "🔑 Redefina sua senha com um código de recuperação",
-      "warning": "⚠️ Isso <strong>apagará permanentemente suas chaves de criptografia</strong>. Todo o histórico de DMs criptografadas ficará ilegível.",
       "username_label": "Nome de usuário",
       "code_label": "Código de recuperação",
       "new_password_label": "Nova senha",
@@ -1856,7 +1854,6 @@
     "recovery_section": {
       "title": "Recuperação da conta",
       "desc": "Gere códigos de recuperação de uso único para recuperar o acesso caso esqueça sua senha. Guarde-os em um local seguro; eles funcionam como uma chave de emergência.",
-      "e2e_warning": "<strong>Importante:</strong> usar um código de recuperação para redefinir a senha destruirá permanentemente e de forma irreversível suas chaves de criptografia de ponta a ponta. Todo o histórico de mensagens diretas criptografadas ficará ilegível. Não há como desfazer isso.",
       "save_hint": "Salve estes códigos agora; eles não serão exibidos novamente. Cada código só pode ser usado uma vez.",
       "confirm_password_placeholder": "Confirme sua senha",
       "generate_btn": "Gerar códigos de recuperação",
@@ -2923,8 +2920,6 @@
     "admin_reset_pw": {
       "title": "Redefinir senha",
       "confirm_prompt": "Gerar uma senha temporária de uso único para <b>{username}</b>?",
-      "dm_warning_title": "O histórico de DMs criptografadas será perdido",
-      "dm_warning_body": "A chave de proteção E2E do usuário é derivada da senha. Depois que ele concluir o fluxo obrigatório de troca de senha usando uma nova senha, seu histórico de DMs criptografadas ficará permanentemente ilegível. O usuário pode evitar isso entrando com a senha <em>original</em> (que mantemos como alternativa de recuperação) em vez da temporária; isso cancela silenciosamente esta redefinição.",
       "mfa_required_title": "Autenticação de dois fatores obrigatória",
       "mfa_required_body": "O usuário-alvo precisa ter 2FA ativado antes que um administrador possa redefinir sua senha. Caso contrário, a senha temporária sozinha bastaria para assumir a conta. Se o usuário não tiver ativado a 2FA, a operação falhará com um erro claro.",
       "mfa_blocked_prompt": "Isso não é um erro. Antes de redefinir a senha de <b>{username}</b>, esse usuário precisa ativar a autenticação de dois fatores (2FA) na própria conta, em Configurações → Conta.",
@@ -2973,7 +2968,6 @@
     "recovery_notice": {
       "title": "Códigos de recuperação da conta",
       "body": "Agora você pode gerar códigos de recuperação de uso único em <strong>Configurações → 🔑 Recuperação</strong>. Se esquecer sua senha, esses códigos permitirão redefini-la sem precisar de um administrador.",
-      "warning": "<strong>Atenção:</strong> usar um código de recuperação redefine sua senha <em>e</em> apaga suas chaves de criptografia E2E nos outros dispositivos. As DMs criptografadas ficarão ilegíveis em qualquer dispositivo que você não tenha usado recentemente.",
       "dsa": "Não mostrar novamente",
       "go_btn": "Ir para a recuperação da conta"
     },
@@ -3328,11 +3322,8 @@
       "copy_btn": "Copiar código"
     },
     "e2e_reset": {
-      "warning_irreversible": "<strong>Esta ação é irreversível.</strong> Redefinir suas chaves de criptografia irá:",
       "li_new_keys": "Gerar um par de chaves completamente novo",
-      "li_unreadable": "Tornar <strong>todas</strong> as mensagens de DM criptografadas anteriores <strong>permanentemente ilegíveis</strong>, para você e para a pessoa com quem conversava",
       "li_reverify": "Exigir que seus contatos de DM verifiquem novamente a criptografia com você",
-      "warning_permanent": "<strong>Isso não pode ser desfeito. Não há recuperação. As mensagens desaparecerão para sempre.</strong>",
       "type_confirm": "Digite <strong>RESET</strong> para confirmar:",
       "confirm_placeholder": "RESET",
       "confirm_btn": "Redefinir minhas chaves"
@@ -3978,7 +3969,6 @@
       "keys_regenerated": "🔄 As chaves de criptografia foram geradas novamente em {{date}}. Talvez não seja mais possível descriptografar mensagens anteriores.",
       "keys_synced_device": "Chaves de criptografia sincronizadas de outro dispositivo",
       "keys_changed": "As chaves de criptografia mudaram em outro dispositivo. Digite sua senha novamente para sincronizar",
-      "partner_keys_changed": "🔄 As chaves de criptografia de {{name}} mudaram em {{date}}. Talvez não seja mais possível descriptografar mensagens anteriores.",
       "keys_synced": "Chaves de criptografia sincronizadas",
       "module_unavailable": "Módulo E2E indisponível",
       "recovering": "Recuperando chaves de criptografia do backup...",
@@ -4004,7 +3994,6 @@
       "partner": "Contato",
       "verification_failed": "Não foi possível gerar o código de verificação",
       "reset_failed": "Falha ao redefinir as chaves",
-      "keys_reset_notice": "🔄 As chaves de criptografia foram redefinidas em {{date}}. As mensagens criptografadas anteriores desta conversa não podem mais ser descriptografadas.",
       "keys_reset": "Chaves de criptografia redefinidas com sucesso",
       "reset_failed_detail": "Falha ao redefinir as chaves: {{error}}",
       "waiting_for_key": "[Criptografada — aguardando chave...]",

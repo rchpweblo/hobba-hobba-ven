@@ -231,3 +231,20 @@ test('sending again reuses the roster and keys until something changes', async (
   await apps.alice._groupEncrypt('g1', 'three');
   assert.ok(calls.includes('get-group-roster'), 'a membership change makes the next send look again');
 });
+
+// Bizarre Bazaar fork: after a new encryption key (bazaar-old-keys.js).
+test('an epoch key wrapped before a key change opens with the older key, and is still checked', async () => {
+  const { bob, server, apps } = await threeMembers();
+  await apps.alice._groupRotate('g1');
+  const env = await apps.alice._groupEncrypt('g1', 'hello');
+  // Bob gets a new pair; the row for him stays wrapped for the old one.
+  const before = { ...bob };
+  Object.assign(bob, { ecdh: (await identity(2)).ecdh });
+  apps.bob.e2e.bzTryOld = async (id, jwk, open) => open(await pairKey(before, jwk));
+  const st = await apps.bob._groupFetchKeys('g1');
+  assert.ok(st.keys.has(1));
+  assert.equal((await apps.bob._groupDecrypt('g1', env, 1)).plaintext, 'hello');
+  apps.bob._groups.clear();
+  server.statements.get(1).sig = 'AAAA';
+  assert.equal((await apps.bob._groupFetchKeys('g1')).keys.has(1), false, 'an unsigned one is refused as ever');
+});
