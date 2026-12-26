@@ -57,6 +57,7 @@ _setupForumUnread() {
     topic.thread = { ...(topic.thread || {}), muted: !!data.muted };
     const el = document.querySelector(`#forum-topics [data-msg-id="${Number(data.topicId)}"]`);
     if (el && this._createForumTopicEl) el.replaceWith(this._createForumTopicEl(topic));
+    this._bzSyncMuteTopicsBtn?.(); // Bizarre Bazaar fork
   });
 },
 

@@ -807,3 +807,7 @@ written as `<https://...>` gets the same shortened text as any other; the RGB th
 rule, which the fork's quiet mode also sets.
   Files: as merged; new `src/bazaarPreviewKeep.js`; by hand `src/routes/link-preview.js`, `public/js/modules/app-bazaar-voice-channels.js`, `public/js/modules/app-bazaar-youtube.js`, `public/js/modules/app-channel-context.js`, `public/js/modules/app-channel-unread.js`, `public/js/modules/app-link-previews.js`, `public/js/modules/app-message-content.js`, `public/js/modules/app-perm-matrix.js`, `public/js/modules/app-platform.js`, `src/socketHandlers/channelStructure.js`, `src/socketHandlers/index.js`.
   Test: `test/bazaarPreviewKeep.test.js`, and the fork's tests, brought up to date where upstream moved code.
+
+- **Mute several forum topics at once (release 83).** The bar for selected topics (Select, then click or Shift+click) has a Mute button beside Move to and Delete. While any selected topic is not muted it mutes them all; once every selected topic is muted it says Unmute. The selection goes to the server as one request (up to 200 topics), because one per topic would run into the limit of 60 requests in 10 seconds. The PostgreSQL preview has no handler for it.
+  Files: `public/js/modules/app-bazaar-mute-topics.js` (new), `src/socketHandlers/forumUnread.js`, `public/js/modules/app-move-to-thread.js`, `public/js/modules/app-forum-unread.js`, `public/js/app.js`, `public/app.html`, `public/locales/en.json`.
+  Test: `test/bazaarMuteTopics.test.js`.

@@ -42,6 +42,30 @@ module.exports = function register(socket, ctx) {
     sendCount(channel);
   });
 
+  // Bizarre Bazaar fork: the same for every topic selected in the forum. One
+  // request each would run into the general limit of 60 in 10 seconds.
+  socket.on('bz-mute-topics', (data, callback) => {
+    const ack = typeof callback === 'function' ? callback : () => {};
+    if (!socket.user || !data || typeof data.code !== 'string' || !Array.isArray(data.topicIds)) return ack({ error: 'Invalid request' });
+    const channel = db.prepare('SELECT id, code, is_forum FROM channels WHERE code = ?').get(data.code.trim());
+    if (!channel || !channel.is_forum || !isMember(channel.id)) return ack({ error: 'Not a forum you are in' });
+    const muted = !!data.muted;
+    const isTopic = db.prepare('SELECT 1 FROM messages WHERE id = ? AND channel_id = ? AND thread_id IS NULL');
+    // 200 is the most the client lets you select.
+    const ids = [...new Set(data.topicIds.slice(0, 200).map(Number))].filter(id => Number.isInteger(id) && id > 0 && isTopic.get(id, channel.id));
+    try {
+      db.transaction(() => ids.forEach(id => forumUnread.setMute(db, socket.user.id, id, muted)))();
+    } catch (err) {
+      console.warn('[forum-unread] mute failed:', err.message);
+      return ack({ error: 'Could not change those topics' });
+    }
+    for (const [, s] of io.of('/').sockets) {
+      if (s.user && s.user.id === socket.user.id) ids.forEach(topicId => s.emit('topic-muted', { channelCode: channel.code, topicId, muted }));
+    }
+    sendCount(channel);
+    ack({ success: true, count: ids.length });
+  });
+
   socket.on('set-topic-mute', (data) => {
     if (!socket.user || !data || typeof data !== 'object') return;
     const topicId = Number(data.topicId);

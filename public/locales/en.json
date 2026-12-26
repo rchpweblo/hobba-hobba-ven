@@ -5717,6 +5717,15 @@
     "hide": "Minimize the member list",
     "show": "Show the member list"
   },
+  "bazaar_mute_topics": {
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "muted_one": "Muted 1 topic for you",
+    "muted_many": "Muted {{n}} topics for you",
+    "unmuted_one": "Unmuted 1 topic",
+    "unmuted_many": "Unmuted {{n}} topics",
+    "failed": "Could not change those topics"
+  },
   "bazaar_banner": {
     "set": "Set Banner Message",
     "label": "Banner",
