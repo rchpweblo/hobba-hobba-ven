@@ -59,7 +59,7 @@ class MediasoupRelay {
   constructor({ settings, onRoomLost }) {
     this.settings = settings;
     this.onRoomLost = onRoomLost || (() => {});
-    this.workers = [];          // { worker, webRtcServer, rooms: Set<code> }
+    this.workers = [];          // { worker, webRtcServer, rooms: Set<code>, ... }
     this.rooms = new Map();     // code -> { router, slot, peers: Map<peerId, Peer> }
     this.state = 'stopped';     // stopped | starting | running | error | unavailable
     this.error = null;
@@ -103,7 +103,7 @@ class MediasoupRelay {
 
       for (let i = 0; i < workers; i++) {
         const worker = await loadMediasoup().createWorker({ logLevel: 'warn' });
-        const slot = { worker, webRtcServer: null, port: port + i, rooms: new Set() };
+        const slot = { worker, webRtcServer: null, port: port + i, rooms: new Set(), listenInfos: null, opening: null, joining: 0 };
         worker.on('died', (err) => this._workerDied(slot, err));
         const info = (protocol) => ({
           protocol, ip: listenIp, port: slot.port,
@@ -111,8 +111,12 @@ class MediasoupRelay {
           // People on the same network as the server reach it directly.
           exposeInternalIp: !!lan && lan !== announced,
         });
-        slot.webRtcServer = await worker.createWebRtcServer({ listenInfos: [info('udp'), info('tcp')] });
+        slot.listenInfos = [info('udp'), info('tcp')];
         this.workers.push(slot);
+        // Opened once now, so a port that is taken shows up in Large Server
+        // Setup right away and not at the first call.
+        await this._openPort(slot);
+        this._closeIdlePort(slot);
       }
       this.state = 'running';
       console.log(`🔊 Voice relay running on ${this.address}, port${workers > 1 ? `s ${port}-${port + workers - 1}` : ` ${port}`} (UDP and TCP)`);
@@ -154,6 +158,33 @@ class MediasoupRelay {
     }
   }
 
+  // ── The port (Bizarre Bazaar fork) ───────────────────
+  //
+  // A worker's port is only open while it carries a call. mediasoup before
+  // 3.40.0 never closes a TCP connection that goes quiet, and nothing tells it
+  // when the other end is gone, so a stray connection that sent one packet stayed
+  // open until Haven restarted. With the port shut there is nothing
+  // to connect to, and shutting it drops whatever a call left behind.
+
+  /** Opens the worker's port, or waits for it to open. Safe to call again. */
+  _openPort(slot) {
+    if (!slot.opening) {
+      slot.opening = slot.worker.createWebRtcServer({ listenInfos: slot.listenInfos })
+        .then((server) => { slot.webRtcServer = server; })
+        .catch((err) => { slot.opening = null; throw err; });
+    }
+    return slot.opening;
+  }
+
+  /** Shuts the worker's port unless a call uses it or is about to. */
+  _closeIdlePort(slot) {
+    if (slot.rooms.size || slot.joining || !slot.webRtcServer) return;
+    const server = slot.webRtcServer;
+    slot.webRtcServer = null;
+    slot.opening = null;
+    try { server.close(); } catch { /* closed with its worker */ }
+  }
+
   // ── Calls ────────────────────────────────────────────
 
   async _room(code) {
@@ -162,13 +193,20 @@ class MediasoupRelay {
     if (!(await this.start())) throw new Error(this.error || 'Voice relay is not running');
     // The worker carrying the fewest calls takes the new one.
     const slot = [...this.workers].sort((a, b) => a.rooms.size - b.rooms.size)[0];
-    const router = await slot.worker.createRouter({ mediaCodecs: MEDIA_CODECS });
-    room = this.rooms.get(code);   // another join may have won the race
-    if (room) { router.close(); return room; }
-    room = { router, slot, peers: new Map() };
-    slot.rooms.add(code);
-    this.rooms.set(code, room);
-    return room;
+    slot.joining++;   // keeps the port open while this call is being set up
+    try {
+      await this._openPort(slot);
+      const router = await slot.worker.createRouter({ mediaCodecs: MEDIA_CODECS });
+      room = this.rooms.get(code);   // another join may have won the race
+      if (room) { router.close(); return room; }
+      room = { router, slot, peers: new Map() };
+      slot.rooms.add(code);
+      this.rooms.set(code, room);
+      return room;
+    } finally {
+      slot.joining--;
+      this._closeIdlePort(slot);
+    }
   }
 
   _peer(code, peerId) {
@@ -409,6 +447,7 @@ class MediasoupRelay {
       try { room.router.close(); } catch { /* router already closed with its worker */ }
       room.slot.rooms.delete(code);
       this.rooms.delete(code);
+      this._closeIdlePort(room.slot);
     }
     return closed;
   }

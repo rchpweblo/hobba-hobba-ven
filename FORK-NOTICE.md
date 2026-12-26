@@ -816,3 +816,6 @@ rule, which the fork's quiet mode also sets.
   Test: `test/bazaarSelectBar.test.js`.
 - **The time beside a follow-up message keeps clear of the text (release 83).** On a 12-hour clock it ran into the message in the tighter layouts. It now ends just before the text.
   Files: `public/css/style-messages.css`.
+- **The voice relay's port is only open during calls (release 83).** mediasoup before 3.40.0 never closes a TCP connection that goes quiet, so a stray connection that sent one packet stayed open until Haven restarted, and looked like a call to the release script. A worker's port now opens with its first call and shuts with its last, which also drops anything a call left behind.
+  Files: `src/voiceRelay/mediasoup.js`.
+  Test: `test/bazaarRelayPort.test.js`.
