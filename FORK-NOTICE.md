@@ -828,3 +828,6 @@ rule, which the fork's quiet mode also sets.
 - **The whole server banner in the top bar, in DM windows too (release 85).** The picture is fitted to the right side of the top bar instead of cropped to a strip of it, so wide pictures work best. The pop-out DM window has it in its own top bar in the same way, and no longer behind its messages. The banner offset settings are hidden, as they no longer apply.
   Files: `public/js/modules/app-bazaar-top-bar.js`, `app-admin.js`, `public/css/style-admin-panels.css`, `style-sidebar.css`, `public/app.html`.
   Test: `test/bazaarTopBarAndVoiceButtons.test.js`.
+- **Replacing a profile picture no longer stops the server (release 86).** Before the old picture leaves uploads, Haven looks whether any message still shows it. That read every message, about three seconds on a million of them, with everyone waiting. Small indexes of only the messages that link an upload bring it to about a tenth of a second, and make deleting a message with a file faster too. The crash log now also times queries read row by row and slow file work, and the search for old Discord links runs in the read thread.
+  Files: `src/bazaarUploadRefs.js`, `src/database.js`, `src/socketHandlers/helpers.js`, `src/bazaarFreezeLog.js`, `src/ferry.js`, `server.js`.
+  Tests: `test/bazaarUploadRefs.test.js`, `test/bazaarReadThread.test.js`.

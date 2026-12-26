@@ -1,6 +1,7 @@
 // ── Pure utilities and constants (no io/db dependency) ──
 
 const { runSync, transactionSteps } = require('../db/transactionSteps');
+const { LINKS_UPLOAD } = require('../bazaarUploadRefs'); // Bizarre Bazaar fork
 
 // Normalize SQLite timestamps to UTC ISO 8601
 // SQLite CURRENT_TIMESTAMP produces UTC without 'Z' suffix;
@@ -367,7 +368,9 @@ function* findReleasableUploads(db, relPaths, ownerIds, { ignoreMessagesAfter = 
   const before = Number.isInteger(ignoreMessagesAfter) ? ignoreMessagesAfter : Number.MAX_SAFE_INTEGER;
   // A protected message keeps its files whenever it was posted.
   const position = db.kind === 'postgres' ? 'strpos' : 'instr';
-  const inMessages = db.prepare(`SELECT 1 FROM messages WHERE ${position}(content, ?) > 0 AND (id < ? OR is_archived = 1) LIMIT 1`);
+  // The LIKE lets SQLite read only messages that link an upload (Bizarre
+  // Bazaar fork, src/bazaarUploadRefs.js); every ref below starts that way.
+  const inMessages = db.prepare(`SELECT 1 FROM messages WHERE content ${LINKS_UPLOAD} AND ${position}(content, ?) > 0 AND (id < ? OR is_archived = 1) LIMIT 1`);
   // An encrypted message names its files beside its text (#5699).
   const inEncrypted = db.prepare(`SELECT 1 FROM messages WHERE e2e_files IS NOT NULL AND ${position}(e2e_files, ?) > 0 AND (id < ? OR is_archived = 1) LIMIT 1`);
   const inProfiles = db.prepare(`

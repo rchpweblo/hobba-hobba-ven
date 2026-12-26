@@ -121,3 +121,20 @@ test('a pause is reported with its length', async () => {
   });
   assert.ok(got.ms >= 300 && got.ms < 5000, `${got.ms} ms`);
 });
+
+test('the freeze log names slow file work and its folder, never the file', () => {
+  freeze.takeCause();
+  const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end) { /* a slow disk */ } };
+  const disk = { ...fs, renameSync(from, to) { busy(130); return [this === disk, from, to]; } };
+  freeze.watchFiles(disk);
+  const wrapped = disk.renameSync;
+  freeze.watchFiles(disk);
+  assert.equal(disk.renameSync, wrapped, 'once is enough');
+  const file = path.join(DIR, 'uploads', 'secret-name.png');
+  assert.deepEqual(disk.renameSync(file, 'b'), [true, file, 'b'], 'it works as before');
+  const cause = freeze.takeCause();
+  assert.match(cause, /^file work \(renameSync in uploads\) took \d+ms$/);
+  assert.doesNotMatch(cause, /secret/);
+  assert.throws(() => disk.readFileSync(path.join(DIR, 'not-there')), { code: 'ENOENT' }, 'errors come through');
+  assert.equal(freeze.takeCause(), '', 'quick work is not kept');
+});

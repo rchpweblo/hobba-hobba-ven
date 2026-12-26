@@ -254,21 +254,10 @@ async function relocateUnreferencedUploads(db, relPaths, { ownerId = null } = {}
   }
   if (candidates.size === 0) return;
 
-  const survivingMessages = db.prepare(`
-    SELECT content, persona_avatar, webhook_avatar
-    FROM messages
-    WHERE content LIKE '%/uploads/%'
-       OR persona_avatar IS NOT NULL
-       OR webhook_avatar IS NOT NULL
-  `).iterate();
-  for (const message of survivingMessages) {
-    for (const relPath of collectUploadRelPaths([
-      message.content,
-      message.persona_avatar,
-      message.webhook_avatar
-    ])) {
-      candidates.delete(relPath);
-    }
+  // Bizarre Bazaar fork: only the messages that may show one of these files,
+  // not all of them (src/bazaarUploadRefs.js).
+  for (const text of require('./src/bazaarUploadRefs').uploadTexts(db, candidates)) {
+    for (const relPath of collectUploadRelPaths([text])) candidates.delete(relPath);
     if (candidates.size === 0) return;
   }
 
@@ -3085,6 +3074,7 @@ const io = new Server(server, {
 // Initialize
 const db = await initDatabaseAsync();
 bazaarFreezeLog.watchDatabase(db); // Bizarre Bazaar fork
+bazaarFreezeLog.watchFiles();
 const postgresPreview = db.kind === 'postgres';
 
 // (#5335) Seed starter stickers now that the DB is ready.

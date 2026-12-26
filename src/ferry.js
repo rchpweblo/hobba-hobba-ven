@@ -2443,12 +2443,14 @@ async function bazaarBackfillDiscordFiles() {
   db.exec(`CREATE TABLE IF NOT EXISTS bazaar_discord_backfill (
     message_id INTEGER NOT NULL, kind TEXT NOT NULL, copied INTEGER NOT NULL DEFAULT 0,
     tried_at DATETIME DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (message_id, kind))`);
-  const rows = db.prepare(`SELECT m.id, m.content, m.discord_message_id, c.code FROM messages m
+  // Reads every message, half a second or more: in the read thread, so nobody
+  // waits for it (src/bazaarReadThread.js).
+  const [found] = await require('./bazaarReadThread').readThread(db).all([[`SELECT m.id, m.content, m.discord_message_id, c.code FROM messages m
     JOIN channels c ON c.id = m.channel_id
     WHERE (m.content LIKE '%cdn.discordapp.com/attachments/%' OR m.content LIKE '%media.discordapp.net/attachments/%')
       AND NOT EXISTS (SELECT 1 FROM bazaar_discord_backfill b WHERE b.message_id = m.id AND b.kind IN (?, 'all'))
-    ORDER BY m.id DESC`).all(kind)
-    .filter(r => (String(r.content).match(importFiles.DISCORD_FILE_LINK) || []).some(l => only.test(l)));
+    ORDER BY m.id DESC`, [kind]]]);
+  const rows = found.filter(r => (String(r.content).match(importFiles.DISCORD_FILE_LINK) || []).some(l => only.test(l)));
   if (!rows.length) return;
   console.log(`[ferry] Copying Discord files (${kind}) in ${rows.length} older message(s) into Haven`);
   const mark = db.prepare('INSERT OR REPLACE INTO bazaar_discord_backfill (message_id, kind, copied) VALUES (?, ?, ?)');
