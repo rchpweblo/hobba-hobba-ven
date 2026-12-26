@@ -31,6 +31,7 @@ function db(before = '') {
     ${before}
   `);
   news.migrateBazaarNewItems(d);
+  require('../src/bazaarTopicFollows').migrateBazaarTopicFollows(d);
   return d;
 }
 const add = (d, id, channel, user, thread = null) => d.prepare(

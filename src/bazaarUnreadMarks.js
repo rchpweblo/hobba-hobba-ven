@@ -9,9 +9,14 @@
 //   with a zero-width space (pingSafe in messages.js), so they never match.
 //   The same rule drives the @ mentions list (mentionsMeCondition, through
 //   extraMentionNames) and the client's live count.
-// - 🧵 / 💬: threads and forum posts you follow (started, replied in, or
-//   opened, Haven's rule in src/threadNotify.js) with replies from others you
-//   have not seen, sent per thread so reading one clears just that one.
+// - 🧵: threads you started, replied in or opened (Haven's rule in
+//   src/threadNotify.js); 💬: forum posts you follow, so started, replied in
+//   or chosen with Follow (src/bazaarTopicFollows.js). With replies from
+//   others you have not seen, sent per thread so reading one clears just
+//   that one. Opening a forum post is not enough: signing up and Mark all
+//   read leave a read position on every post there is.
+
+const { UNFOLLOWED } = require('./bazaarTopicFollows');
 
 const COUNT_CAP = 100;
 
@@ -98,19 +103,27 @@ function newsByChannel(db, userId) {
   let rows = [];
   try {
     rows = db.prepare(`
-      WITH mine AS (
+      WITH every AS (
         SELECT tr.thread_id AS id, tr.last_read_reply_id AS seen FROM thread_reads tr WHERE tr.user_id = @u
+        UNION ALL
+        SELECT f.topic_id, f.since_id FROM bazaar_topic_follows f WHERE f.user_id = @u AND f.following = 1
         UNION ALL
         SELECT p.id, 0 FROM messages p
         WHERE p.user_id = @u AND p.thread_id IS NULL
           AND EXISTS (SELECT 1 FROM messages r WHERE r.thread_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM thread_reads tr WHERE tr.user_id = @u AND tr.thread_id = p.id)
+      ), mine AS (
+        SELECT id, MAX(seen) AS seen FROM every GROUP BY id
       )
       SELECT mine.id AS parentId, p.channel_id AS channelId,
         (SELECT COUNT(*) FROM (SELECT 1 FROM messages r WHERE r.thread_id = mine.id AND r.id > mine.seen
            AND (r.user_id IS NULL OR r.user_id != @u) LIMIT ${COUNT_CAP})) AS count
-      FROM mine JOIN messages p ON p.id = mine.id
+      FROM mine JOIN messages p ON p.id = mine.id LEFT JOIN channels c ON c.id = p.channel_id
       WHERE NOT EXISTS (SELECT 1 FROM forum_topic_mutes f WHERE f.user_id = @u AND f.topic_id = mine.id)
+        AND NOT EXISTS (SELECT 1 FROM bazaar_topic_follows f WHERE f.user_id = @u AND f.topic_id = mine.id AND ${UNFOLLOWED})
+        AND (COALESCE(c.is_forum, 0) = 0 OR p.user_id = @u
+          OR EXISTS (SELECT 1 FROM bazaar_topic_follows f WHERE f.user_id = @u AND f.topic_id = mine.id AND f.following = 1)
+          OR EXISTS (SELECT 1 FROM messages r WHERE r.thread_id = mine.id AND r.user_id = @u))
     `).all({ u: userId });
   } catch (err) {
     console.warn('[unread-marks] thread news failed:', err.message);
@@ -165,6 +178,8 @@ function markThreadsRead(db, userId, { code = null, isAdmin = false } = {}) {
   db.prepare(`
     WITH mine AS (
       SELECT tr.thread_id AS id FROM thread_reads tr WHERE tr.user_id = @u
+      UNION
+      SELECT f.topic_id FROM bazaar_topic_follows f WHERE f.user_id = @u AND f.following = 1
       UNION
       SELECT p.id FROM messages p
       WHERE p.user_id = @u AND p.thread_id IS NULL

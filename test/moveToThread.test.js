@@ -122,6 +122,7 @@ test('moving messages into a thread', async (t) => {
     const threaded = h.next(B, 'messages-threaded', (d) => d && d.parentId === base);
     const chip = h.next(B, 'thread-updated', (d) => d && d.parentId === base);
     const quiet = h.next(B, 'new-thread-message', () => true, 800);
+    require('../src/bazaarTopicFollows').setFollow(db, mod.id, base, true); // Bizarre Bazaar fork
     const r = await move(M, talk.code, base, [after2, before1, after1, before2]);
     assert.deepStrictEqual(r, { success: true, moved: 4, brought: 0, toChannel: talk.code });
 
@@ -141,6 +142,7 @@ test('moving messages into a thread', async (t) => {
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reactions WHERE message_id = ?').get(before1).n, 1);
     assert.equal(db.prepare('SELECT channel_id FROM pinned_messages WHERE message_id = ?').get(after2).channel_id, talk.id, 'still pinned');
     assert.equal(threadNotify.newCounts(db, bob.id, [{ id: base, userId: admin.id }]).get(base), 0, 'bob stays caught up');
+    assert.equal(db.prepare('SELECT since_id AS n FROM bazaar_topic_follows WHERE user_id = ? AND topic_id = ?').get(mod.id, base).n, Math.max(...threadOf(base).map(m => m.id)), 'nor does a follower get old messages as news');
 
     const history = await new Promise((res) => {
       B.once('message-history', res);

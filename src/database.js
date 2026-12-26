@@ -28,6 +28,7 @@ const { migrateBazaarBanners } = require('./bazaarBanners');
 const { migrateBazaarOldKeys } = require('./bazaarOldKeys'); // Bizarre Bazaar fork
 const { migrateBazaarMentionIndexes, migrateBazaarThreadIndex } = require('./bazaarMentionIndexes'); // Bizarre Bazaar fork
 const { migrateBazaarNewItems } = require('./bazaarNewItems'); // Bizarre Bazaar fork
+const { migrateBazaarTopicFollows } = require('./bazaarTopicFollows'); // Bizarre Bazaar fork
 const { migrateBazaarUploadRefs } = require('./bazaarUploadRefs'); // Bizarre Bazaar fork
 const { migrateMessageNsfw } = require('./messageNsfw');
 const { convertPermissionThresholds } = require('./permissionThresholds');
@@ -1956,6 +1957,7 @@ function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_listening_tokens_token ON listening_tokens(token);
   `);
 
+  migrateBazaarTopicFollows(db); // Bizarre Bazaar fork: following and unfollowing forum posts
   migrateBazaarUploadRefs(db); // Bizarre Bazaar fork: is an uploaded file still shown?
 
   // Channel types (src/channelTypes.js): saved sets of Channel Functions.

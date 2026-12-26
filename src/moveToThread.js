@@ -50,6 +50,7 @@
 
 const forumBlog = require('./forumBlog');
 const mediaGroup = require('./mediaGroup');
+const topicFollows = require('./bazaarTopicFollows'); // Bizarre Bazaar fork
 
 const MAX_SELECTED = 200;
 
@@ -176,6 +177,7 @@ function moveIntoThread(db, { from, to, rootId, messageIds, isAdmin = false }) {
     const tops = p.tops;
     const tph = placeholders(tops.length);
     const caughtUp = caughtUpReaders(db, rootId, p.root.user_id);
+    const caughtUpFollowers = topicFollows.caughtUpFollowers(db, rootId); // Bizarre Bazaar fork
     const replies = db.prepare(`SELECT id, thread_id FROM messages WHERE thread_id IN (${tph})`).all(...tops);
     const absorbedRoots = [...new Set(replies.map(r => r.thread_id))].sort((a, b) => a - b);
 
@@ -190,7 +192,9 @@ function moveIntoThread(db, { from, to, rootId, messageIds, isAdmin = false }) {
     // They are no longer threads or topics: nothing left to have read or muted.
     db.prepare(`DELETE FROM thread_reads WHERE thread_id IN (${tph})`).run(...tops);
     db.prepare(`DELETE FROM forum_topic_mutes WHERE topic_id IN (${tph})`).run(...tops);
+    db.prepare(`DELETE FROM bazaar_topic_follows WHERE topic_id IN (SELECT value FROM json_each(?))`).run(JSON.stringify(tops)); // Bizarre Bazaar fork
     markCaughtUp(db, rootId, caughtUp);
+    topicFollows.keepCaughtUp(db, rootId, caughtUpFollowers); // Bizarre Bazaar fork
 
     const moved = [...tops, ...replies.map(r => r.id)].sort((a, b) => a - b);
     return { selected: [...tops].sort((a, b) => a - b), moved, absorbedRoots };

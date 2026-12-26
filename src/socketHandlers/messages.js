@@ -22,6 +22,7 @@ const highlights = require('../messageHighlights');
 const quotes = require('../messageQuotes');
 const ferryReactions = require('../ferryReactions');
 const forumUnread = require('../forumUnread');
+const topicFollows = require('../bazaarTopicFollows'); // Bizarre Bazaar fork
 const threadNotify = require('../threadNotify');
 const protectedMessages = require('../protectedMessages');
 const mediaGroup = require('../mediaGroup');
@@ -540,6 +541,7 @@ module.exports = function register(socket, ctx) {
     const topicVotes = channel.is_forum ? votesFor(db, socket.user.id, msgIds) : null;
     // Topics this reader muted: they never light up the forum in the sidebar.
     const mutedTopics = channel.is_forum ? forumUnread.mutedIn(db, socket.user.id, msgIds) : null;
+    const followedTopics = channel.is_forum ? topicFollows.followedIn(db, socket.user.id, msgIds) : null; // Bizarre Bazaar fork
     // Replies you have not seen in the chat threads you follow, for the
     // marker on each thread under its message (threadNotify.js).
     const threadNew = !channel.is_forum && threadMap.size > 0
@@ -590,6 +592,7 @@ module.exports = function register(socket, ctx) {
         tinfo.unread = seen !== undefined ? lastId > seen : (m.user_id !== socket.user.id || lastId > 0);
         if (blogComments) tinfo.comments = blogComments.get(m.id) || 0;
         if (mutedTopics.has(m.id)) tinfo.muted = true;
+        tinfo.followed = followedTopics.has(m.id); // Bizarre Bazaar fork
         obj.thread = tinfo;
         obj.votes = topicVotes.get(m.id) || { likes: 0, dislikes: 0, mine: 0 };
         delete obj.score;

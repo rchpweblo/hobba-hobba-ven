@@ -3,12 +3,16 @@
 //
 // Selecting topics used to be for staff only, because the bar for it only
 // moves and deletes. Now everyone can select topics, and what everyone may do
-// with them sits in a bar of its own: the count, Select all, Mute and Cancel.
+// with them sits in a bar of its own: the count, Select all, Mute, Follow and
+// Cancel.
 // Staff see their own bar (Move to..., Delete) right below it; without that
 // one, this bar takes its place.
 //
 // While any selected topic is not muted the button says Mute and mutes them
-// all; once every selected topic is muted it says Unmute.
+// all; once every selected topic is muted it says Unmute. Follow and
+// Unfollow work the same way: a followed topic tells you about its replies as
+// if you had written in it, an unfollowed one stops until you reply again
+// (src/bazaarTopicFollows.js).
 // ═══════════════════════════════════════════════════════════
 
 const STYLE = `
@@ -47,13 +51,15 @@ _bzSyncSelectBars() {
   const all = document.getElementById('move-msg-all-btn');
   const cancel = document.getElementById('move-msg-cancel-btn');
   const btn = document.getElementById('bz-select-mute-btn');
+  const follow = document.getElementById('bz-select-follow-btn');
   const bar = here ? everyone : staff;
   if (count.parentElement !== bar) {
     bar.prepend(count, all);
     bar.append(cancel);
   }
-  btn.disabled = this._moveSelectedIds.size === 0;
+  btn.disabled = follow.disabled = this._moveSelectedIds.size === 0;
   btn.textContent = t(this._bzSelectedTopicsMuted() ? 'bazaar_mute_topics.unmute' : 'bazaar_mute_topics.mute');
+  follow.textContent = t(this._bzSelectedTopicsFollowed() ? 'bazaar_follow_topics.unfollow' : 'bazaar_follow_topics.follow');
 },
 
 _bzSelectedTopicsMuted() {
@@ -65,17 +71,40 @@ _bzMuteSelectedTopics() {
   const ids = [...this._moveSelectedIds];
   if (!ids.length) return;
   const muted = !this._bzSelectedTopicsMuted();
-  // One request for the whole selection: one per topic would run into the
-  // server's limit of 60 requests in 10 seconds.
-  this.socket.emit('bz-mute-topics', { code: this._moveSourceChannel || this.currentChannel, topicIds: ids, muted }, (resp) => {
+  this._bzChangeTopics('bz-mute-topics', ids, { muted }, `bazaar_mute_topics.${muted ? 'muted' : 'unmuted'}`, () => this._exitMoveSelectionMode());
+},
+
+// Started, replied in or chosen with Follow, and not unfollowed. A topic that just came in has
+// no answer from the server yet: only its author follows it.
+_bzTopicFollowed(topic) {
+  return topic?.thread?.followed ?? (!!topic && topic.user_id === this.user?.id);
+},
+
+_bzSelectedTopicsFollowed() {
+  const ids = [...this._moveSelectedIds];
+  return ids.length > 0 && ids.every(id => this._bzTopicFollowed(this._forumTopics?.get(id)));
+},
+
+_bzFollowSelectedTopics() {
+  const ids = [...this._moveSelectedIds];
+  if (ids.length) this._bzFollowTopics(ids, !this._bzSelectedTopicsFollowed(), () => this._exitMoveSelectionMode());
+},
+
+_bzFollowTopics(ids, followed, done) {
+  this._bzChangeTopics('bz-follow-topics', ids, { followed }, `bazaar_follow_topics.${followed ? 'followed' : 'unfollowed'}`, done);
+},
+
+// One request for the whole selection: one per topic would run into the
+// server's limit of 60 requests in 10 seconds.
+_bzChangeTopics(event, ids, change, text, done) {
+  this.socket.emit(event, { code: this._moveSourceChannel || this.currentChannel, topicIds: ids, ...change }, (resp) => {
     if (!resp || resp.error) {
       // The server has already said "Slow down" by itself.
       if (resp?.error !== 'rate_limited') this._showToast(resp?.error || t('bazaar_mute_topics.failed'), 'error');
       return;
     }
-    const key = (muted ? 'muted_' : 'unmuted_') + (resp.count === 1 ? 'one' : 'many');
-    this._showToast(t(`bazaar_mute_topics.${key}`, { n: resp.count }), 'success');
-    this._exitMoveSelectionMode();
+    this._showToast(t(`${text}_${resp.count === 1 ? 'one' : 'many'}`, { n: resp.count }), 'success');
+    done?.();
   });
 },
 
@@ -95,13 +124,24 @@ _bazaarSetupSelectBars() {
   everyone.id = 'bz-select-everyone';
   everyone.className = 'move-msg-toolbar';
   everyone.style.display = 'none';
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.id = 'bz-select-mute-btn';
-  btn.className = 'btn-sm btn-accent';
-  btn.addEventListener('click', () => this._bzMuteSelectedTopics());
-  everyone.append(btn);
+  const button = (id, run) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = id;
+    btn.className = 'btn-sm btn-accent';
+    btn.addEventListener('click', run);
+    everyone.append(btn);
+  };
+  button('bz-select-mute-btn', () => this._bzMuteSelectedTopics());
+  button('bz-select-follow-btn', () => this._bzFollowSelectedTopics());
   holder.append(everyone, staff);
+
+  this.socket?.on('bz-topic-followed', (data) => {
+    const topic = this._forumTopics?.get(Number(data?.topicId));
+    if (!topic) return;
+    topic.thread = { ...(topic.thread || {}), followed: !!data.followed };
+    this._bzSyncSelectBars();
+  });
 },
 
 };

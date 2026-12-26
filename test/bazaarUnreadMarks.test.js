@@ -19,6 +19,7 @@ function db() {
   d.exec(`
     CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT);
     CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT, mentionable INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE channels (id INTEGER PRIMARY KEY, is_forum INTEGER);
     CREATE TABLE user_roles (id INTEGER PRIMARY KEY, user_id INTEGER, role_id INTEGER, channel_id INTEGER);
     CREATE TABLE messages (id INTEGER PRIMARY KEY, channel_id INTEGER, user_id INTEGER, content TEXT,
       reply_to INTEGER, thread_id INTEGER, type TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
@@ -28,6 +29,7 @@ function db() {
     INSERT INTO roles VALUES (1, 'Night Crew', 1), (2, 'Quiet', 0), (3, 'Other', 1), (4, 'a*b', 1);
     INSERT INTO user_roles (user_id, role_id) VALUES (1, 1), (1, 2), (1, 4);
   `);
+  require('../src/bazaarTopicFollows').migrateBazaarTopicFollows(d);
   return d;
 }
 const add = (d, id, user, content, extra = {}) => d.prepare(
@@ -141,10 +143,11 @@ function readDb() {
       (20, 1, 1, NULL), (21, 1, 2, 20),
       (30, 1, 2, NULL), (31, 1, 2, 30), (32, 1, 2, 30),
       (40, 1, 2, NULL), (41, 1, 2, 40),
-      (50, 2, 2, NULL), (51, 2, 2, 50),
+      (50, 2, 2, NULL), (49, 2, 1, 50), (51, 2, 2, 50),
       (60, 3, 2, NULL), (61, 3, 2, 60);
     INSERT INTO thread_reads VALUES (1, 30, 0), (1, 50, 0), (1, 60, 0);
   `);
+  require('../src/bazaarTopicFollows').migrateBazaarTopicFollows(d);
   return d;
 }
 const rowFor = (d, id) => d.prepare('SELECT last_read_reply_id AS n FROM thread_reads WHERE user_id = 1 AND thread_id = ?').get(id);

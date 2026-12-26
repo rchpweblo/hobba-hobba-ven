@@ -110,6 +110,10 @@ _bazaarSetupUnreadMarks() {
   s.on('thread-read', (data) => data && this._bzThreadRead(data.parentId));
   // Opened here.
   s.on('thread-messages', (data) => data && this._bzThreadRead(data.parentId));
+  // Muted or unfollowed, here or on another device: no 💬 for it any more.
+  const drop = (id) => { if (this._bzForumNews.delete(Number(id))) this._bzQueuePaint(); };
+  s.on('topic-muted', (data) => { if (data && data.muted) drop(data.topicId); });
+  s.on('bz-topic-followed', (data) => { if (data && !data.followed) drop(data.topicId); });
   // Marked read here or on another device (see _bzMarkThreadsRead).
   s.on('bazaar-threads-read', (data) => data && this._bzThreadsReadHere(Array.isArray(data.codes) ? data.codes : null));
   // "Mark read" on one row of the Threads list cleared upstream's chip but

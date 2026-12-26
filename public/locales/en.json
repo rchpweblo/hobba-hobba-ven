@@ -5717,6 +5717,16 @@
     "hide": "Minimize the member list",
     "show": "Show the member list"
   },
+  "bazaar_follow_topics": {
+    "follow": "Follow",
+    "unfollow": "Unfollow",
+    "follow_post": "Follow topic",
+    "unfollow_post": "Unfollow topic",
+    "followed_one": "Following 1 topic",
+    "followed_many": "Following {{n}} topics",
+    "unfollowed_one": "Unfollowed 1 topic",
+    "unfollowed_many": "Unfollowed {{n}} topics"
+  },
   "bazaar_mute_topics": {
     "mute": "Mute",
     "unmute": "Unmute",

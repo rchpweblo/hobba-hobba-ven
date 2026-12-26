@@ -459,6 +459,7 @@ _showForumTopicContextMenu(e, msg) {
   const item = (action, icon, label, cls = '') => `<button class="channel-ctx-item${cls}" data-action="${action}">${icon} <span>${label}</span></button>`;
   const items = [item('open', '🗂️', t('forum.open_topic'))];
   items.push(msg.thread && msg.thread.muted ? item('unmute-topic', '🔔', t('forum.unmute_topic')) : item('mute-topic', '🔕', t('forum.mute_topic')));
+  items.push(this._bzTopicFollowed?.(msg) ? item('bz-unfollow', '💬', t('bazaar_follow_topics.unfollow_post')) : item('bz-follow', '💬', t('bazaar_follow_topics.follow_post'))); // Bizarre Bazaar fork
   if (canEdit) items.push(item('edit', '✏️', t('forum.edit_post')));
   if (canPin) items.push(msg.pinned ? item('unpin', '📌', t('msg_toolbar.unpin')) : item('pin', '📌', t('msg_toolbar.pin')));
   if (this._bazaarCanSetTopicBanner?.(msg)) items.push(item('bz-banner', '📜', t('bazaar_banner.set'))); // Bizarre Bazaar fork
@@ -492,6 +493,8 @@ _showForumTopicContextMenu(e, msg) {
       this._openThread(msgId);
     } else if (action === 'mute-topic' || action === 'unmute-topic') {
       this.socket.emit('set-topic-mute', { topicId: msgId, muted: action === 'mute-topic' });
+    } else if (action === 'bz-follow' || action === 'bz-unfollow') {
+      this._bzFollowTopics([msgId], action === 'bz-follow'); // Bizarre Bazaar fork
     } else if (action === 'edit') {
       this._forumEditTopicMeta(msgId);
     } else if (action === 'pin') {
@@ -653,7 +656,8 @@ _forumBump(parentId, thread) {
   // Seen live in the open panel: tell the server so it stays read after a reload.
   if (thread && watching && !mine) this.socket.emit('mark-thread-read', { parentId });
   const muted = !!(topic.thread && topic.thread.muted);
-  if (thread) topic.thread = { ...thread, unread, ...(muted ? { muted } : {}) };
+  const followed = !!mine || !!this._bzTopicFollowed?.(topic); // Bizarre Bazaar fork: replying follows it
+  if (thread) topic.thread = { ...thread, unread, followed, ...(muted ? { muted } : {}) };
   else topic.thread = { ...(topic.thread || {}), count: ((topic.thread && topic.thread.count) || 0) + 1, lastReplyAt: new Date().toISOString(), unread };
   const fresh = this._createForumTopicEl(topic);
   el.replaceWith(fresh);

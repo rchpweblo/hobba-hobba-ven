@@ -14,6 +14,7 @@
 // replied in; a thread you never looked at has no position to count from.
 
 const { threadHistoryVisible } = require('./db/messageThreads');
+const { adjustFollowers } = require('./bazaarTopicFollows'); // Bizarre Bazaar fork
 
 function followerIds(db, parentId, channelId) {
   const scope = channelId === undefined ? '' : `AND m.channel_id = ? AND ${threadHistoryVisible('m')}`;
@@ -30,7 +31,7 @@ function followerIds(db, parentId, channelId) {
     ORDER BY user_id
   `).all(parentId, parentId, ...(channelId === undefined ? [] : [channelId]), parentId);
   const ids = people => people.map(row => row.user_id);
-  return db.kind === 'postgres' ? rows.then(ids) : ids(rows);
+  return db.kind === 'postgres' ? rows.then(ids) : adjustFollowers(db, parentId, ids(rows)); // Bizarre Bazaar fork: followed and unfollowed posts
 }
 
 // For each of the given threads you follow, how many replies you have not

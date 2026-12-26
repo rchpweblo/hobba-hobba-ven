@@ -27,13 +27,13 @@ function client(muted, { selected = Object.keys(muted).map(Number), ...over } = 
   const source = fs.readFileSync(path.join(__dirname, '..', 'public/js/modules/app-bazaar-select-bar.js'), 'utf8');
   const els = {};
   const make = (id) => (els[id] = el(id));
-  make('bz-select-everyone').append(make('bz-select-mute-btn'));
+  make('bz-select-everyone').append(make('bz-select-mute-btn'), make('bz-select-follow-btn'));
   make('move-msg-toolbar').append(...['count', 'all-btn', 'move-btn', 'delete-btn', 'cancel-btn'].map(x => make(`move-msg-${x}`)));
   const context = vm.createContext({ module: { exports: {} }, t: (k, v) => k + (v ? ` ${v.n}` : ''), document: { getElementById: (id) => els[id] } });
   vm.runInContext(source.replace(/^export default/m, 'module.exports ='), context);
   const app = {
-    ...context.module.exports, btn: els['bz-select-mute-btn'], sent: [], toasts: [], exits: 0,
-    user: { isAdmin: true },
+    ...context.module.exports, btn: els['bz-select-mute-btn'], follow: els['bz-select-follow-btn'], sent: [], toasts: [], exits: 0,
+    user: { id: 1, isAdmin: true },
     currentChannel: 'f1', _moveSourceChannel: 'f1', _forumActive: true, _moveSelectionActive: true,
     _isForumChannel: (code) => code.startsWith('f'),
     _moveSelectedIds: new Set(selected),
@@ -65,12 +65,12 @@ test('Mute while any selected topic is not muted, Unmute once all are', () => {
 });
 
 test('everyone gets the bar for everyone, staff their own below it', () => {
-  const both = 'count all mute cancel / move delete';
+  const both = 'count all mute follow cancel / move delete';
   const staffOnly = 'count all move delete cancel';
   assert.equal(client({ 1: false }).bars(), both);
   assert.equal(client({ 1: false }, { user: {}, _hasPerm: (p) => p === 'move_messages' }).bars(), both);
   assert.equal(client({ 1: false }, { user: {}, _canModerate: () => true }).bars(), both);
-  assert.equal(client({ 1: false }, { user: {}, _hasPerm: () => false, _canModerate: () => false }).bars(), 'count all mute cancel');
+  assert.equal(client({ 1: false }, { user: {}, _hasPerm: () => false, _canModerate: () => false }).bars(), 'count all mute follow cancel');
   // Chat messages, replies in a topic, or picking a place elsewhere: the staff bar as Haven has it.
   const app = client({ 1: false });
   assert.equal(Object.assign(app, { _forumActive: false }).bars(), staffOnly);
@@ -107,6 +107,27 @@ test('one request for the whole selection, and the selection ends when it worked
   const back = client({ 1: true });
   back._bzMuteSelectedTopics();
   assert.match(back.sent[0][1], /"muted":false/);
+});
+
+test('Follow while any selected topic is not followed, Unfollow once all are', () => {
+  const topics = (o) => ({ _forumTopics: new Map(Object.entries(o).map(([id, v]) => [Number(id), v])) });
+  const label = (o, selected) => { const app = client({}, { selected, ...topics(o) }); return app.follow.textContent.split('.')[1]; };
+  const all = { 1: { thread: { followed: true } }, 2: { thread: { followed: false } }, 3: { user_id: 1 }, 4: { user_id: 2 } };
+  assert.equal(label(all, [1, 2]), 'follow');
+  assert.equal(label(all, [1]), 'unfollow');
+  assert.equal(label(all, [1, 3]), 'unfollow', 'your own new post, before the server says so');
+  assert.equal(label(all, [4]), 'follow');
+  assert.equal(client({}, { selected: [] }).follow.disabled, true);
+  const app = client({}, { selected: [1, 2], ...topics(all) });
+  app._bzFollowSelectedTopics();
+  assert.deepEqual(app.sent, [['bz-follow-topics', '{"code":"f1","topicIds":[1,2],"followed":true}']]);
+  app.ack({ success: true, count: 2 });
+  assert.deepEqual([app.toasts[0], app.exits], ['success: bazaar_follow_topics.followed_many 2', 1]);
+  // From the right-click menu: one post, and the selection is left alone.
+  app._bzFollowTopics([1], false);
+  assert.match(app.sent[1][1], /"topicIds":\[1\],"followed":false/);
+  app.ack({ success: true, count: 1 });
+  assert.deepEqual([app.toasts[1], app.exits], ['success: bazaar_follow_topics.unfollowed_one 1', 1]);
 });
 
 test('the server mutes only topics of that forum, for that person', () => {
