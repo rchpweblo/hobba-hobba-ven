@@ -171,8 +171,8 @@ test('the list: post links, who sees what, and telling clients only when somethi
   assert.equal(gs.resolvePost(db, link('srvcode1', elsewhere)).error, 'post_not_found', 'the message must be in that channel');
   assert.equal(gs.resolvePost(db, 'not a link').error, 'post_link_bad');
 
-  let players = 1;
-  const fake = await fakeServer({ reply: () => ({ ...GFC, players: { ...GFC.players, online: players }, proxyBackend: { server: 'gfc', online: true, version: '1.18.2' } }) });
+  let players = 1, sample;
+  const fake = await fakeServer({ reply: () => ({ ...GFC, players: { ...GFC.players, online: players, ...(sample ? { sample } : {}) }, proxyBackend: { server: 'gfc', online: true, version: '1.18.2' } }) });
   const emitted = [];
   gs.attach({ io: { emit: (ev) => emitted.push(ev) }, db }, { deps: deps(), pollMs: 3600000, firstMs: 3600000 });
   try {
@@ -199,6 +199,17 @@ test('the list: post links, who sees what, and telling clients only when somethi
     await gs.poll();
     assert.deepEqual(emitted, ['bazaar-game-servers-changed']);
     assert.equal(gs.listFor(db, member)[0].players.online, 3);
+
+    // The game gives the names in another order each time.
+    sample = [{ name: 'Ann' }, { name: 'Bo' }];
+    await gs.poll();
+    emitted.length = 0;
+    sample = [{ name: 'Bo' }, { name: 'Ann' }];
+    await gs.poll();
+    assert.deepEqual(emitted, [], 'the same people in another order is no change');
+    sample = [{ name: 'Bo' }, { name: 'Cy' }];
+    await gs.poll();
+    assert.deepEqual(emitted, ['bazaar-game-servers-changed'], 'someone else is');
 
     // Down: the last name it had stays.
     fake.server.close();

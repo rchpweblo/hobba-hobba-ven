@@ -27,7 +27,7 @@ const dgram = require('dgram');
 const dns = require('dns');
 const os = require('os');
 
-const POLL_MS = 45000;
+const POLL_MS = 10000;   // Minecraft renews its own answer every 5 s
 const TIMEOUT_MS = 5000;
 const MAX_REPLY_BYTES = 2 * 1024 * 1024;   // a server icon can be tens of KB
 const MAX_FAVICON = 64 * 1024;
@@ -439,7 +439,8 @@ let busy = false;
 const statuses = new Map(); // server id -> status (+ checkedAt)
 let deps = realDeps;
 
-const fingerprint = (s) => (s ? JSON.stringify([s.online, s.name, s.players && s.players.online, s.players && s.players.max, s.version, s.sample, s.map, s.gameName]) : '');
+// Minecraft gives the names in another order each time; that is no change.
+const fingerprint = (s) => (s ? JSON.stringify([s.online, s.name, s.players && s.players.online, s.players && s.players.max, s.version, [...(s.sample || [])].sort(), s.map, s.gameName]) : '');
 
 async function checkOne(db, row) {
   const game = games[row.game];

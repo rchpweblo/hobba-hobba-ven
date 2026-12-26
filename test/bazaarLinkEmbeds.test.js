@@ -440,3 +440,28 @@ test('a Lottie sticker relays as its drawing once there is one', () => {
 test('Haven draws a .webp sticker line as a sticker', () => {
   assert.match(read('public/js/modules/app-message-content.js'), /\^\\\/uploads\\\/stickers\\\/\[\\w\\-\.\]\+\\\.\(jpg\|jpeg\|png\|gif\|webp\|svg\)\$/);
 });
+
+test('the KLIPY key box saves the KLIPY key, not GIPHY\'s, and says whether one is set', () => {
+  const html = read('public/app.html');
+  for (const id of ['bz-klipy-status', 'bz-klipy-key-input', 'bz-klipy-key-save', 'bz-klipy-key-remove']) assert.ok(html.includes(`id="${id}"`), id);
+  const els = {}, heard = {}, sent = [], toasts = [];
+  const el = (id) => (els[id] ||= { value: '', textContent: '', on: {}, addEventListener(ev, fn) { this.on[ev] = fn; } });
+  const ctx = vm.createContext({ module: { exports: {} }, document: { getElementById: el }, t: (k) => k, setTimeout: (fn) => fn(), URL });
+  vm.runInContext(read('public/js/modules/app-bazaar-link-embeds.js').replace(/^export default/m, 'module.exports ='), ctx);
+  const app = { ...ctx.module.exports, serverSettings: {}, _showToast: (m) => toasts.push(m),
+    socket: { on: (ev, fn) => { heard[ev] = fn; }, emit: (ev, d) => sent.push([ev, d.key, d.value]) } };
+  app._bzSetupKlipyKey();
+  assert.equal(els['bz-klipy-status'].textContent, 'settings.admin.klipy_status_off');
+  els['bz-klipy-key-input'].value = 'short';
+  els['bz-klipy-key-save'].on.click();
+  assert.deepEqual([sent.length, toasts], [0, ['settings.admin.klipy_key_invalid']]);
+  els['bz-klipy-key-input'].value = '  a-long-enough-key ';
+  els['bz-klipy-key-save'].on.click();
+  assert.deepEqual(sent, [['update-server-setting', 'klipy_api_key', 'a-long-enough-key']]);
+  assert.equal(els['bz-klipy-key-input'].value, '');
+  app.serverSettings.klipy_api_key = 'a-long-enough-key';
+  heard['server-setting-changed']({ key: 'klipy_api_key' });
+  assert.equal(els['bz-klipy-status'].textContent, 'settings.admin.klipy_status_on');
+  els['bz-klipy-key-remove'].on.click();
+  assert.deepEqual(sent[1], ['update-server-setting', 'klipy_api_key', '']);
+});

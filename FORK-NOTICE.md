@@ -547,7 +547,7 @@ pin sync next to upstream's new reaction sync.)
   green or red dot, and players online out of the most allowed (hover for who is playing). Clicking
   one opens its forum post. The admin adds a server with only its address (as players type it) and
   the post's link (right-click the post, Copy Link); a Test button shows what the server answers
-  before saving. Everything else is asked of the server every 45 seconds, and clients are told to
+  before saving. Everything else is asked of the server every 10 seconds (45 before release 89), and clients are told to
   look again only when something shown changes. Each game has its own harness; Minecraft is the
   first: the Server List Ping (SRV record looked up when no port is given; an address that is this
   machine's own, public or local, is reached over loopback, with the typed name kept in the
@@ -846,3 +846,5 @@ rule, which the fork's quiet mode also sets.
   File: `public/js/modules/app-bazaar-unread-marks.js`. Test: `test/bazaarUnreadMarksClient.test.js`.
 - **Streams, cameras and music stay in view while a forum post is open (release 89).** They sit at the top of the chat area, and an open post covered them, so opening a stream seemed to do nothing. The post now starts below them, or below the channel's header while they are minimised, because the buttons that bring them back are there. Popped-out players float over the post. The LIVE badge and Watch Stream also bring back a minimised stream window.
   Files: `public/js/modules/app-bazaar-topic-media.js`, `app-forum.js`, `app-users.js`, `public/css/style-emoji-reactions-threads.css`. Test: `test/bazaarTopicMedia.test.js`.
+- **A place to enter the KLIPY key (release 89).** Links to klipy.com GIFs need the server's KLIPY key, but the settings page only had a box for GIPHY's. Settings, GIF Search now has one for KLIPY too, and says whether a key is saved.
+  Files: `public/app.html`, `public/js/modules/app-bazaar-link-embeds.js`, `public/locales/en.json`. Test: `test/bazaarLinkEmbeds.test.js`.

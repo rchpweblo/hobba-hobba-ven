@@ -49,7 +49,35 @@ const GIF_PAGE = /^https?:\/\/(?:www\.)?(?:tenor\.com\/(?:[a-z]{2}(?:-[A-Z]{2})?
 
 export default {
 
+// Settings > GIF Search: the KLIPY key that klipy.com links need. The key box
+// above it is GIPHY's, and there was nowhere to enter this one.
+_bzSetupKlipyKey() {
+  const input = document.getElementById('bz-klipy-key-input');
+  const status = document.getElementById('bz-klipy-status');
+  if (!input || !status || !this.socket) return;
+  const show = () => { status.textContent = t(this.serverSettings?.klipy_api_key ? 'settings.admin.klipy_status_on' : 'settings.admin.klipy_status_off'); };
+  // After Haven's own listener has stored the value.
+  const later = () => setTimeout(show, 0);
+  this.socket.on('server-settings', later);
+  this.socket.on('server-setting-changed', (d) => { if (d?.key === 'klipy_api_key') later(); });
+  show();
+  const save = () => {
+    const key = input.value.trim();
+    if (!key) return;
+    if (key.length < 10 || key.length > 100) { this._showToast(t('settings.admin.klipy_key_invalid'), 'error'); return; }
+    this.socket.emit('update-server-setting', { key: 'klipy_api_key', value: key });
+    input.value = '';
+  };
+  document.getElementById('bz-klipy-key-save')?.addEventListener('click', save);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  document.getElementById('bz-klipy-key-remove')?.addEventListener('click', () => {
+    this.socket.emit('update-server-setting', { key: 'klipy_api_key', value: '' });
+    this._showToast(t('settings.admin.klipy_key_removed'), 'success');
+  });
+},
+
 _bazaarSetupLinkEmbeds() {
+  this._bzSetupKlipyKey();
   if (!this._bzImageMenuWrapped && typeof this._showImageContextMenu === 'function') {
     this._bzImageMenuWrapped = true;
     const show = this._showImageContextMenu;

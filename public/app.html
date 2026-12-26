@@ -3860,6 +3860,14 @@
             <button class="btn-sm btn-accent" id="admin-giphy-key-save" data-i18n="gifs.setup.save_btn">Save</button>
             <button class="btn-sm" id="admin-giphy-key-remove" data-i18n="settings.admin.remove_btn">Remove</button>
           </div>
+          <!-- Bizarre Bazaar fork: KLIPY links preview through KLIPY's API (src/bazaarKlipy.js) -->
+          <small class="muted-text" style="display:block;margin-top:12px;font-size:0.75rem;line-height:1.5" data-i18n-html="settings.admin.klipy_hint">Links to klipy.com GIFs (Discord's GIF picker posts these) show as the GIF once Haven has a KLIPY key: sign up at <a href="https://partner.klipy.com/" target="_blank" rel="noopener">partner.klipy.com</a>, create an API key, and copy it here. GIF search keeps using GIPHY while it has a key.</small>
+          <small class="muted-text" id="bz-klipy-status" style="display:block;margin-top:6px;font-size:0.75rem;font-weight:600"></small>
+          <div style="display:flex;gap:6px;margin-top:8px">
+            <input type="password" id="bz-klipy-key-input" class="settings-text-input" style="flex:1;min-width:0" autocomplete="off" spellcheck="false" data-i18n-placeholder="settings.admin.klipy_placeholder" placeholder="Paste your KLIPY key…">
+            <button class="btn-sm btn-accent" id="bz-klipy-key-save" data-i18n="gifs.setup.save_btn">Save</button>
+            <button class="btn-sm" id="bz-klipy-key-remove" data-i18n="settings.admin.remove_btn">Remove</button>
+          </div>
         </div>
 
         <!-- sounds -->
