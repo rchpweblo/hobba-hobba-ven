@@ -2,39 +2,53 @@
 // Bizarre Bazaar fork: the server banner in the top bar, and the open
 // sub-channel staying in sight.
 //
-// The banner used to lie behind the top of the messages. It now fills the
-// right side of the top bar and fades out on the way left, gone by the last
-// thing there: the update notice when it shows, otherwise the header buttons.
-// Those come and go, so where they end is measured (--bz-banner-left).
+// The banner used to lie behind the top of the messages. The whole picture is
+// now fitted into the right side of the top bar and fades out at its left end,
+// gone by the last thing there: the update notice when it shows, otherwise the
+// header buttons. Those come and go, so where they end is measured
+// (--bz-banner-left). The pop-out DM window has it in its own top bar the same
+// way, after the name, instead of behind its messages.
 //
 // Sub-channels start folded under their channel. The one you are in still
 // shows, or the list would have nothing marked as open.
 // ═══════════════════════════════════════════════════════════
 
 const GAP = 8;
+const MIN_WIDTH = 96; // less room than this and the picture would be a smudge
 
 export default {
 
 _bazaarSetupTopBar() {
-  const header = document.querySelector('.channel-header');
-  if (!header || typeof ResizeObserver !== 'function') return;
+  if (typeof ResizeObserver !== 'function') return;
   // An element that appears, disappears or grows reports a resize.
-  const sizes = new ResizeObserver(() => this._bazaarFitTopBanner());
-  sizes.observe(header);
-  for (const el of this._bazaarTopBarLeft(header)) sizes.observe(el);
-  this._bazaarFitTopBanner();
+  const watch = (header, fit) => {
+    if (!header) return;
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(header);
+    for (const el of this._bazaarTopBarLeft(header)) sizes.observe(el);
+    fit();
+  };
+  watch(document.querySelector('.channel-header'), () => this._bazaarFitTopBanner());
+  watch(document.querySelector('.dm-pip-header'), () => this._bazaarFitDmBanner());
 },
 
-// Everything in the bar before the spacer that pushes the voice buttons right.
+// Everything in the bar before the spacer that pushes the buttons right.
 _bazaarTopBarLeft(header) {
+  if (header.classList?.contains('dm-pip-header')) return [...header.querySelectorAll('.dm-pip-avatar-wrap, .dm-pip-title')];
   return [...header.children].filter(el =>
     el.id !== 'server-banner-display' && !el.classList.contains('voice-controls')
     && !(el.style.flex && !el.id && !el.className));
 },
 
 _bazaarFitTopBanner() {
-  const header = document.querySelector('.channel-header');
-  const banner = document.getElementById('server-banner-display');
+  this._bazaarFitBanner(document.querySelector('.channel-header'), document.getElementById('server-banner-display'));
+},
+
+_bazaarFitDmBanner() {
+  this._bazaarFitBanner(document.querySelector('.dm-pip-header'), document.getElementById('dm-pip-banner'));
+},
+
+_bazaarFitBanner(header, banner) {
   if (!header || !banner || banner.style.display === 'none') return;
   const box = header.getBoundingClientRect();
   if (!box.width) return;
@@ -43,7 +57,9 @@ _bazaarFitTopBanner() {
     const r = el.getBoundingClientRect();
     if (r.width) end = Math.max(end, r.right - box.left);
   }
-  banner.style.setProperty('--bz-banner-left', `${Math.round(Math.min(end + GAP, box.width))}px`);
+  const left = Math.round(Math.min(end + GAP, box.width));
+  banner.style.setProperty('--bz-banner-left', `${left}px`);
+  banner.style.visibility = box.width - left < MIN_WIDTH ? 'hidden' : '';
 },
 
 _bazaarShowActiveSub() {

@@ -440,8 +440,7 @@
    without leaving the user's current channel. Reuses the same
    message DOM (.message / .message-compact) as the main pane,
    with avatars hidden and spacing tightened for the smaller
-   footprint. A subtle banner image (server banner) bleeds
-   through behind the messages.                        */
+   footprint. The server banner sits in its top bar.   */
 .dm-pip-panel {
   position: fixed;
   z-index: 99999;
@@ -456,28 +455,12 @@
   min-width: 20rem;
   min-height: 17.5rem;
 }
-/* Banner background: rendered behind everything else */
-.dm-pip-banner {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center;
-  opacity: 0.18;
-  filter: saturate(1.1);
-  pointer-events: none;
-  z-index: 0;
-}
-.dm-pip-panel::after {
-  /* Soft dark gradient overlay so message text remains readable
-     when a banner image is set. */
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.55) 100%);
-  pointer-events: none;
-  z-index: 0;
-}
-.dm-pip-panel.no-banner::after { background: transparent; }
+/* Bizarre Bazaar fork: the banner is part of the top bar, placed together with
+   the main one (.server-banner-display in style-admin-panels.css). */
+.dm-pip-banner { background-size: 100% 100%; opacity: 0.8; }
+.dm-pip-panel.no-banner .dm-pip-banner { display: none; }
+/* The buttons keep a backing, so they stand out on the picture. */
+.dm-pip-panel:not(.no-banner) .dm-pip-header .icon-btn { background: var(--bg-secondary); }
 .dm-pip-header,
 .dm-pip-messages,
 .dm-pip-reply-bar,

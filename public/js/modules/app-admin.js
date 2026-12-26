@@ -656,9 +656,11 @@ _applyServerSettings() {
   const hasBanner = !!this.serverSettings.server_banner;
   // Show/hide the banner display section in user settings
   const bannerSection = document.getElementById('section-banner-display');
-  if (bannerSection) bannerSection.style.display = hasBanner ? '' : 'none';
+  // Bizarre Bazaar fork: the whole picture is fitted to the top bar, which
+  // leaves nothing to set.
+  if (bannerSection) bannerSection.style.display = 'none';
   const bannerNavItem = document.querySelector('.settings-nav-item[data-target="section-banner-display"]');
-  if (bannerNavItem) bannerNavItem.style.display = hasBanner ? '' : 'none';
+  if (bannerNavItem) bannerNavItem.style.display = 'none';
   if (bannerDisplay && bannerImg) {
     if (hasBanner) {
       bannerImg.src = this.serverSettings.server_banner;

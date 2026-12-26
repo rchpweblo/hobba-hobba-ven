@@ -825,3 +825,6 @@ rule, which the fork's quiet mode also sets.
 - **Profile pictures over the size limit are made smaller (release 84).** A still picture is scaled down smoothly until it fits, instead of being refused. An animated one is still refused, with a message that stays next to the Save button. Cropping also scales down more smoothly.
   Files: `public/js/modules/app-bazaar-fit-picture.js`, `app-avatar-editor.js`, `app-people.js`.
   Test: `test/bazaarFitPicture.test.js`.
+- **The whole server banner in the top bar, in DM windows too (release 85).** The picture is fitted to the right side of the top bar instead of cropped to a strip of it, so wide pictures work best. The pop-out DM window has it in its own top bar in the same way, and no longer behind its messages. The banner offset settings are hidden, as they no longer apply.
+  Files: `public/js/modules/app-bazaar-top-bar.js`, `app-admin.js`, `public/css/style-admin-panels.css`, `style-sidebar.css`, `public/app.html`.
+  Test: `test/bazaarTopBarAndVoiceButtons.test.js`.

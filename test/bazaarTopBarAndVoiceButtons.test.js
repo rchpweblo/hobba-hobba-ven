@@ -90,6 +90,25 @@ test('the banner starts where the last visible thing on the left ends', () => {
   assert.equal(left, '468px', 'the update notice');
 });
 
+test('the pop-out DM window has the banner in its top bar, after the name', () => {
+  const props = {};
+  const banner = { style: { display: '', setProperty: (k, v) => { props[k] = v; } } };
+  let width = 700;
+  const box = (left, w) => ({ getBoundingClientRect: () => ({ left, right: left + w, width: w }) });
+  const header = { classList: { contains: (c) => c === 'dm-pip-header' }, getBoundingClientRect: () => ({ left: 50, right: 50 + width, width }),
+    querySelectorAll: () => [box(60, 28), box(96, 74)] };
+  const asked = [];
+  const a = load('public/js/modules/app-bazaar-top-bar.js', { document: { querySelector: (q) => { asked.push(q); return header; }, getElementById: (id) => { asked.push(id); return banner; } } });
+  a._bazaarFitDmBanner();
+  assert.deepEqual(asked, ['.dm-pip-header', 'dm-pip-banner']);
+  assert.equal(props['--bz-banner-left'], '128px');
+  assert.equal(banner.style.visibility, '');
+  width = 200;
+  a._bazaarFitDmBanner();
+  assert.equal(banner.style.visibility, 'hidden', 'no room for it');
+  assert.match(app, /<div class="dm-pip-header">\s*(<!--.*?-->\s*)?<div id="dm-pip-banner"/);
+});
+
 test('any fullscreen embedded player gets an exit button, other things do not', () => {
   const on = {};
   let open = false; let left = 0;

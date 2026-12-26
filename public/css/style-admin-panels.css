@@ -721,9 +721,11 @@
 }
 
 /* ── Server Banner Display ───
-   Bizarre Bazaar fork: the right side of the top bar, behind its buttons. It
+   Bizarre Bazaar fork: the right side of the top bar, behind its buttons, also
+   in the pop-out DM window. The whole picture is fitted to it. Its left end
    fades out towards the last thing on the left (the update notice, when there
    is one): app-bazaar-top-bar.js sets --bz-banner-left to where that ends. */
+.dm-pip-banner,
 .server-banner-display {
   position: absolute;
   top: 0;
@@ -732,16 +734,15 @@
   right: 0;
   height: auto !important;
   z-index: -1;
-  -webkit-mask-image: linear-gradient(to left, #000 45%, transparent);
-  mask-image: linear-gradient(to left, #000 45%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 min(20%, 8rem));
+  mask-image: linear-gradient(to right, transparent, #000 min(20%, 8rem));
   overflow: hidden;
   pointer-events: none;
 }
 .server-banner-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 0%;
+  object-fit: fill !important;
   display: block;
   opacity: 0.8;
 }
