@@ -75,12 +75,16 @@ function start({ db, io, UPLOAD_PATH_RE, moveUploadToDeleted, removeUpload, mess
     db.prepare('DELETE FROM messages WHERE id = ?').run(id);
   });
 
+  // Bizarre Bazaar fork: when the last sweep looked for due messages.
+  let looked = 0;
   const sweep = async () => {
     let rows;
-    try { spare.run(new Date().toISOString()); } catch (err) {
+    looked = Date.now();
+    const now = new Date(looked).toISOString();
+    try { spare.run(now); } catch (err) {
       console.error('[self-destruct] could not stop a protected message timer:', err.message);
     }
-    try { rows = due.all(new Date().toISOString()); } catch (err) {
+    try { rows = due.all(now); } catch (err) {
       console.error('[self-destruct] query error:', err.message);
       return 0;
     }
@@ -127,7 +131,10 @@ function start({ db, io, UPLOAD_PATH_RE, moveUploadToDeleted, removeUpload, mess
       console.error('[self-destruct] query error:', err.message);
       failed = true;
     }
-    if (failed || (at <= Date.now() && !removed)) at = Date.now() + RETRY_MS;
+    // Bizarre Bazaar fork: only one that was due when the sweep looked. Node
+    // can fire a timer a millisecond early, and a message that came due just
+    // after the look then waited here for nothing.
+    if (failed || (at <= looked && !removed)) at = Date.now() + RETRY_MS;
     arm(at);
   };
 

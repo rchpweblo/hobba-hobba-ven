@@ -197,3 +197,24 @@ test('an unreadable keep setting holds the files', async () => {
   assert.equal(held('sd-busy.png'), true, 'but its file is held, not removed for good');
   setKeep('true');
 });
+
+// Bizarre Bazaar fork: Node can fire a timer a millisecond before its time.
+test('a timer that fires a moment early does not leave the message for 30 seconds', async () => {
+  selfDestruct.stop();
+  const id = add('early', at(1000));
+  test.mock.timers.tick(999);
+  // The deadline passes between looking for due messages and arming again.
+  let passed = false;
+  const clocked = new Proxy(db, { get(target, key) {
+    if (key !== 'prepare') return typeof target[key] === 'function' ? target[key].bind(target) : target[key];
+    return (sql) => {
+      const statement = target.prepare(sql);
+      if (!/MIN\(destruct_at\)/.test(sql)) return statement;
+      return { get: () => { if (!passed) { passed = true; test.mock.timers.tick(1); } return statement.get(); } };
+    };
+  } });
+  await selfDestruct.start({ db: clocked, io, UPLOAD_PATH_RE, moveUploadToDeleted, removeUpload });
+  assert.ok(passed && exists(id), 'not due yet when it looked');
+  await tick(1);
+  assert.equal(exists(id), false);
+});
