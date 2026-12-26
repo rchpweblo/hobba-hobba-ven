@@ -1319,6 +1319,7 @@ _renderVoiceUsers(users, channelCode) {
 // Open someone's live stream from the voice list: the red badge and the
 // Watch Stream menu entry both land here.
 _watchStream(userId) {
+  this._bzUnminimizeStreams?.(); // Bizarre Bazaar fork
   const hiddenTile = document.querySelector(`#screen-tile-${userId}[data-hidden="true"]`);
   if (hiddenTile) { this._showStreamTile(`screen-tile-${userId}`, userId); return; }
   if (document.getElementById(`screen-tile-${userId}`)) return;

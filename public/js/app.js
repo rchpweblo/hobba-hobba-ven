@@ -56,7 +56,7 @@ import MoveToThreadMethods from './modules/app-move-to-thread.js?v=4.32.7702-baz
 import MovePickerMethods from './modules/app-move-picker.js?v=4.33.7914';
 import WindowFillMethods from './modules/app-window-fill.js?v=4.33.7915';
 import UnthreadMethods from './modules/app-unthread.js?v=4.33.7914-bazaar-83';
-import UserMethods     from './modules/app-users.js?v=4.33.7951-bazaar-84';
+import UserMethods     from './modules/app-users.js?v=4.33.7951-bazaar-89';
 import BirthdayMethods from './modules/app-birthdays.js?v=4.23.11';
 import VoiceMethods    from './modules/app-voice.js?v=4.29.83-bazaar-70';
 import ThemePickerMethods from './modules/app-theme-picker.js?v=4.25.30';
@@ -84,7 +84,7 @@ import MessageLogMethods from './modules/app-message-logs.js?v=4.32.7601';
 import PlatformMethods from './modules/app-platform.js?v=4.32.7802-bazaar-82';
 import SearchMethods   from './modules/app-search.js?v=4.32.7600-bazaar-71';
 import FerryMethods    from './modules/app-ferry.js?v=4.29.82';
-import ForumMethods    from './modules/app-forum.js?v=4.33.7917-bazaar-87';
+import ForumMethods    from './modules/app-forum.js?v=4.33.7917-bazaar-89';
 import BazaarRoleBotMethods from './modules/app-bazaar-role-bot.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarEventMethods from './modules/app-bazaar-events.js?v=bazaar-3'; // Bizarre Bazaar fork
 import BazaarGameServerMethods from './modules/app-bazaar-game-servers.js?v=bazaar-3'; // Bizarre Bazaar fork
@@ -117,6 +117,7 @@ import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar
 import BazaarKeyHelpMethods from './modules/app-bazaar-key-help.js?v=bazaar-80'; // Bizarre Bazaar fork
 import BazaarYouTubeMethods from './modules/app-bazaar-youtube.js?v=bazaar-82'; // Bizarre Bazaar fork
 import BazaarSelectBarMethods from './modules/app-bazaar-select-bar.js?v=bazaar-88'; // Bizarre Bazaar fork
+import BazaarTopicMediaMethods from './modules/app-bazaar-topic-media.js?v=bazaar-89'; // Bizarre Bazaar fork
 import BazaarFitPictureMethods from './modules/app-bazaar-fit-picture.js?v=bazaar-84'; // Bizarre Bazaar fork
 import BazaarCategoryDragMethods from './modules/app-bazaar-category-drag.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
@@ -792,6 +793,7 @@ Object.assign(HavenApp.prototype,
   BazaarKeyHelpMethods,
   BazaarYouTubeMethods,
   BazaarSelectBarMethods,
+  BazaarTopicMediaMethods,
   BazaarFitPictureMethods,
   BazaarCategoryDragMethods,
   SearchMethods,

@@ -1221,6 +1221,7 @@ html:not([data-toolbaricons="emoji"]):not([data-toolbaricons="color"]) .tb-icon-
    edges by the app. The side panel's dragged width is an inline style, so it
    is overruled here; it stays saved for when the side panel comes back. */
 .thread-panel.thread-panel-forum:not(.pip) {
+  top: var(--thread-forum-top, 0px);
   left: var(--thread-forum-left, 0px);
   right: var(--thread-forum-right, 0px);
   width: auto !important;
@@ -1233,6 +1234,11 @@ html:not([data-toolbaricons="emoji"]):not([data-toolbaricons="color"]) .tb-icon-
    edge. They stay above the open topic so the lists can still be opened and
    closed, and the topic's header keeps clear of them. */
 body.bz-forum-topic-full :is(#sidebar-toggle-btn, #sb-sidebar-toggle-btn) { z-index: 99997; }
+/* Bizarre Bazaar fork: streams, cameras and music stay in view above an open
+   topic (app-bazaar-topic-media.js). A large or focused stream leaves the
+   topic some room, and popped-out players float over it. */
+body.bz-forum-topic-full.bz-topic-media .message-area { padding-bottom: min(14rem, 30vh); }
+body.bz-forum-topic-full :is(.music-pip-overlay, .sb-pip-overlay) { z-index: 99998 !important; }
 .thread-panel.thread-panel-forum:not(.pip) .thread-panel-header { padding-right: 2.25rem; }
 .thread-panel-forum .thread-parent-meta,
 .thread-panel-forum .thread-parent-preview { display: none; }

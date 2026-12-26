@@ -1041,6 +1041,7 @@ _forumApplyThreadChrome(parentId) {
     panel.classList.remove('thread-panel-forum');
     panel.style.removeProperty('--thread-forum-left');
     panel.style.removeProperty('--thread-forum-right');
+    panel.style.removeProperty('--thread-forum-top');
     bar.style.display = 'none';
     bar.innerHTML = '';
     if (icon) icon.textContent = '🧵';
@@ -1101,6 +1102,9 @@ _forumSyncThreadEdges() {
   // Written only when they change: this runs on every transition end.
   if (panel.style.getPropertyValue('--thread-forum-left') !== left + 'px') panel.style.setProperty('--thread-forum-left', left + 'px');
   if (panel.style.getPropertyValue('--thread-forum-right') !== right + 'px') panel.style.setProperty('--thread-forum-right', right + 'px');
+  // Bizarre Bazaar fork: below the streams, cameras and music (app-bazaar-topic-media.js).
+  const top = this._bzTopicTop?.() || 0;
+  if (panel.style.getPropertyValue('--thread-forum-top') !== top + 'px') panel.style.setProperty('--thread-forum-top', top + 'px');
 },
 
 // What moves the chat column: the window, dragging the sidebar or the member
@@ -1111,6 +1115,7 @@ _forumWatchChatColumn() {
   if (this._forumThreadResizeBound) return;
   this._forumThreadResizeBound = true;
   const sync = () => this._forumSyncThreadEdges();
+  this._bzWatchTopicMedia?.(sync); // Bizarre Bazaar fork
   window.addEventListener('resize', sync);
   // Collapsing the member list can animate; measure again once it settles.
   document.addEventListener('transitionend', sync, true);
