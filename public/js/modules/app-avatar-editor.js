@@ -129,6 +129,7 @@ _discardPendingAvatar() {
   this._pendingAvatarFile = null;
   this._pendingAvatarPreviewUrl = null;
   this._pendingAvatarRemoved = false;
+  this._bazaarAvatarPick = (this._bazaarAvatarPick || 0) + 1; // Bizarre Bazaar fork
   this._updateAvatarPreview();
   this._resetAvatarEditState();
   const status = document.getElementById('avatar-save-status');
@@ -249,7 +250,9 @@ _applyAvatarEdits() {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(sw * k));
   canvas.height = Math.max(1, Math.round(sh * k));
-  canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high'; // Bizarre Bazaar fork
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   // Keep JPEG and WebP as they came; everything else, and any crop that reaches
   // past the image into transparent space, becomes PNG.
   const srcType = this._avatarEditFile ? this._avatarEditFile.type
@@ -258,10 +261,9 @@ _applyAvatarEdits() {
   const type = (srcType === 'image/jpeg' && !outside) ? 'image/jpeg' : srcType === 'image/webp' ? 'image/webp' : 'image/png';
   const fail = () => this._showToast(t('media_runtime.avatar.edit_failed'), 'error');
   try {
-    canvas.toBlob((blob) => {
-      if (!blob) return fail();
-      const maxMb = this._avatarMaxMb();
-      if (blob.size > maxMb * 1024 * 1024) return this._showToast(t('toasts.image_too_large', { max: maxMb }), 'error');
+    canvas.toBlob((made) => {
+      if (!made) return fail();
+      this._bazaarFitAvatarPick(made, (blob) => { // Bizarre Bazaar fork
       const ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type] || 'png';
       this._pendingAvatarFile = new File([blob], `avatar.${ext}`, { type: blob.type });
       this._pendingAvatarRemoved = false;
@@ -274,6 +276,7 @@ _applyAvatarEdits() {
         this._markAvatarUnsaved();
       };
       reader.readAsDataURL(blob);
+      });
     }, type, 0.92);
   } catch {
     fail(); // cross-origin image: the canvas is tainted
@@ -1115,6 +1118,7 @@ _setupAvatarUpload() {
       this._pendingAvatarFile = null;
       this._pendingAvatarPreviewUrl = null;
       this._pendingAvatarRemoved = true;
+      this._bazaarAvatarPick = (this._bazaarAvatarPick || 0) + 1; // Bizarre Bazaar fork
       this._refreshBannerColorPreview();
       const preview = document.getElementById('avatar-upload-preview');
       if (preview) {
@@ -1198,11 +1202,10 @@ _setupAvatarUpload() {
     }
 
     if (e.target && e.target.id === 'avatar-file-input') {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (file.size > 5 * 1024 * 1024) return this._showToast(t('toasts.image_too_large', { max: 5 }), 'error');
-      if (!file.type.startsWith('image/')) return this._showToast(t('toasts.not_an_image'), 'error');
-
+      const picked = e.target.files[0];
+      if (!picked) return;
+      if (!picked.type.startsWith('image/')) return this._showToast(t('toasts.not_an_image'), 'error');
+      this._bazaarFitAvatarPick(picked, (file) => { // Bizarre Bazaar fork
       this._pendingAvatarFile = file;
       this._pendingAvatarRemoved = false;
       this._refreshBannerColorPreview();
@@ -1223,6 +1226,7 @@ _setupAvatarUpload() {
         this._markAvatarUnsaved();
       };
       reader.readAsDataURL(file);
+      });
     }
 
     if (e.target && e.target.id === 'border-file-input') {
@@ -1283,6 +1287,7 @@ async _commitAvatarSettings() {
   if (status) { status.textContent = t('media_runtime.avatar.saving'); status.style.color = 'var(--text-secondary)'; }
 
   try {
+    await this._bazaarFitting; // Bizarre Bazaar fork: a big picture still being made smaller
     // 1. Upload avatar image via HTTP if a new file was chosen
     if (this._pendingAvatarFile) {
       // The color the default banner takes from this picture goes up with it.

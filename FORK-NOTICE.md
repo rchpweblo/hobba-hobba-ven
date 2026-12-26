@@ -819,3 +819,9 @@ rule, which the fork's quiet mode also sets.
 - **The voice relay's port is only open during calls (release 83).** mediasoup before 3.40.0 never closes a TCP connection that goes quiet, so a stray connection that sent one packet stayed open until Haven restarted, and looked like a call to the release script. A worker's port now opens with its first call and shuts with its last, which also drops anything a call left behind.
   Files: `src/voiceRelay/mediasoup.js`.
   Test: `test/bazaarRelayPort.test.js`.
+- **Voice Kick works from outside the call (release 84).** The button did nothing unless the moderator had joined the same call. Anyone who may kick can now do it from the channel list too, if they are a member of the channel; a DM call is still only for the people in it. The kicked person is told who did it, instead of that they joined from another device.
+  Files: `src/socketHandlers/voice.js`, `public/js/voice.js`, `public/js/modules/app-users.js`, `app-channel-unread.js`, `app-voice-controls.js`.
+  Test: `test/bazaarVoiceKick.integration.test.js`.
+- **Profile pictures over the size limit are made smaller (release 84).** A still picture is scaled down smoothly until it fits, instead of being refused. An animated one is still refused, with a message that stays next to the Save button. Cropping also scales down more smoothly.
+  Files: `public/js/modules/app-bazaar-fit-picture.js`, `app-avatar-editor.js`, `app-people.js`.
+  Test: `test/bazaarFitPicture.test.js`.

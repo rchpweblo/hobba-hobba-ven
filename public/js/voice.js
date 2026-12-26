@@ -1094,7 +1094,7 @@ class VoiceManager {
       // Only act if we're currently in the channel we got kicked from
       if (this.currentChannel !== data.channelCode) return;
       this.leave();
-      if (this.onVoiceKicked) this.onVoiceKicked(data.channelCode, data.reason);
+      if (this.onVoiceKicked) this.onVoiceKicked(data.channelCode, data.reason, data.kickedBy);
     });
 
     // Someone started screen sharing

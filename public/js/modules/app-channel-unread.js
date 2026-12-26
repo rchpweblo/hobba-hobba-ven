@@ -839,7 +839,7 @@ _updateChannelVoiceIndicators() {
           if (isNaN(userId) || userId === this.user.id || item.dataset.isBot === 'true') return;
           e.preventDefault();
           e.stopPropagation();
-          this._showVoiceUserMenu(item, userId, item.dataset.username || '');
+          this._showVoiceUserMenu(item, userId, item.dataset.username || '', code);
         });
       });
     } else {

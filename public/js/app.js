@@ -14,11 +14,11 @@ import DraftMethods from './modules/app-drafts.js?v=4.29.94';
 import WhatsNewMethods from './modules/app-whats-new.js?v=4.27.25';
 import ComposerListMethods from './modules/app-composer-lists.js?v=4.33.7900';
 import ChannelMenuMethods from './modules/app-channel-menu.js?v=4.33.7901-bazaar-82';
-import VoiceControlMethods from './modules/app-voice-controls.js?v=4.32.12';
+import VoiceControlMethods from './modules/app-voice-controls.js?v=4.32.12-bazaar-84';
 import MediaGalleryMethods from './modules/app-media-gallery.js?v=4.31.59';
 import MessageActionMethods from './modules/app-message-actions.js?v=4.32.7600-bazaar-70';
 import PipPanelMethods from './modules/app-pip-panels.js?v=4.32.3';
-import PeopleMethods from './modules/app-people.js?v=4.31.717';
+import PeopleMethods from './modules/app-people.js?v=4.31.717-bazaar-84';
 import SettingsMethods from './modules/app-settings.js?v=4.32.7802-bazaar-82';
 import AdminControlMethods from './modules/app-admin-controls.js?v=4.27.52';
 import AdminReauthMethods from './modules/app-admin-reauth.js?v=4.23.8';
@@ -30,7 +30,7 @@ import ImageZoomMethods from './modules/app-image-zoom.js?v=4.25.20';
 import MediaGridMethods from './modules/app-media-grid.js?v=4.32.7003';
 import FeedAnchorMethods from './modules/app-feed-anchor.js?v=4.33.7951';
 import AttachmentMethods from './modules/app-attachments.js?v=4.32.7004';
-import AvatarEditorMethods from './modules/app-avatar-editor.js?v=4.33.7910-bazaar-82';
+import AvatarEditorMethods from './modules/app-avatar-editor.js?v=4.33.7910-bazaar-84';
 import BannerEditorMethods from './modules/app-banner-editor.js?v=4.33.7910';
 import ProfileThemeMethods from './modules/app-profile-theme.js?v=4.29.71';
 import AppearanceMethods from './modules/app-appearance.js?v=4.33.7910-bazaar-82';
@@ -46,7 +46,7 @@ import ChannelTypeMethods from './modules/app-channel-types.js?v=4.27.42';
 import ChannelOrganizeMethods from './modules/app-channel-organize.js?v=4.33.7901';
 import ChannelMergeMethods from './modules/app-channel-merge.js?v=4.29.60';
 import ChannelManagerMethods from './modules/app-channel-manager.js?v=4.33.7951';
-import ChannelUnreadMethods from './modules/app-channel-unread.js?v=4.33.7951-bazaar-82';
+import ChannelUnreadMethods from './modules/app-channel-unread.js?v=4.33.7951-bazaar-84';
 import DmPinMethods from './modules/app-dm-pins.js?v=4.29.30';
 import DmSortMethods from './modules/app-dm-sort.js?v=4.29.65';
 import MessageMethods  from './modules/app-messages.js?v=4.33.7923-bazaar-82';
@@ -56,7 +56,7 @@ import MoveToThreadMethods from './modules/app-move-to-thread.js?v=4.32.7702-baz
 import MovePickerMethods from './modules/app-move-picker.js?v=4.33.7914';
 import WindowFillMethods from './modules/app-window-fill.js?v=4.33.7915';
 import UnthreadMethods from './modules/app-unthread.js?v=4.33.7914-bazaar-83';
-import UserMethods     from './modules/app-users.js?v=4.33.7951-bazaar-82';
+import UserMethods     from './modules/app-users.js?v=4.33.7951-bazaar-84';
 import BirthdayMethods from './modules/app-birthdays.js?v=4.23.11';
 import VoiceMethods    from './modules/app-voice.js?v=4.29.83-bazaar-70';
 import ThemePickerMethods from './modules/app-theme-picker.js?v=4.25.30';
@@ -117,6 +117,7 @@ import BazaarBackgroundMethods from './modules/app-bazaar-background.js?v=bazaar
 import BazaarKeyHelpMethods from './modules/app-bazaar-key-help.js?v=bazaar-80'; // Bizarre Bazaar fork
 import BazaarYouTubeMethods from './modules/app-bazaar-youtube.js?v=bazaar-82'; // Bizarre Bazaar fork
 import BazaarSelectBarMethods from './modules/app-bazaar-select-bar.js?v=bazaar-83'; // Bizarre Bazaar fork
+import BazaarFitPictureMethods from './modules/app-bazaar-fit-picture.js?v=bazaar-84'; // Bizarre Bazaar fork
 import BazaarCategoryDragMethods from './modules/app-bazaar-category-drag.js?v=bazaar-1'; // Bizarre Bazaar fork
 import ForumBlogMethods from './modules/app-forum-blog.js?v=4.26.4';
 import ForumVoteMethods from './modules/app-forum-votes.js?v=4.24.3';
@@ -791,6 +792,7 @@ Object.assign(HavenApp.prototype,
   BazaarKeyHelpMethods,
   BazaarYouTubeMethods,
   BazaarSelectBarMethods,
+  BazaarFitPictureMethods,
   BazaarCategoryDragMethods,
   SearchMethods,
   FerryMethods,

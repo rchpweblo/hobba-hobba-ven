@@ -1023,10 +1023,11 @@ _showPersonaEditor(id) {
   const fileInput = editor.querySelector('#persona-edit-file');
   editor.querySelector('#persona-edit-upload').addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const picked = e.target.files?.[0];
+    if (!picked) return;
     const maxMb = this._avatarMaxMb();
-    if (file.size > maxMb * 1024 * 1024) {
+    const file = await this._bazaarFitPicture(picked, maxMb); // Bizarre Bazaar fork
+    if (!file) {
       this._showToast?.(t('toasts.image_too_large', { max: maxMb }), 'error');
       return;
     }

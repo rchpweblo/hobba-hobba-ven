@@ -458,13 +458,19 @@ module.exports = function register(socket, ctx) {
     if (data.userId === socket.user.id) return;
 
     const voiceRoom = voiceUsers.get(data.code);
-    if (!voiceRoom || !voiceRoom.has(socket.user.id)) return;
+    const kickCh = db.prepare('SELECT id, is_dm FROM channels WHERE code = ?').get(data.code);
+    const channelId = kickCh ? kickCh.id : null;
+    // Bizarre Bazaar fork: the kicker need not be in the call, as long as they
+    // are a member of its channel. A DM call is only for the people in it.
+    if (!voiceRoom?.has(socket.user.id)) {
+      const member = kickCh && !kickCh.is_dm
+        && db.prepare('SELECT 1 FROM channel_members WHERE channel_id = ? AND user_id = ?').get(channelId, socket.user.id);
+      if (!member) return socket.emit('error-msg', 'You can only kick from a call in one of your channels');
+    }
 
-    const target = voiceRoom.get(data.userId);
+    const target = voiceRoom?.get(data.userId);
     if (!target) return socket.emit('error-msg', 'User is not in voice');
 
-    const kickCh = db.prepare('SELECT id FROM channels WHERE code = ?').get(data.code);
-    const channelId = kickCh ? kickCh.id : null;
     if (!socket.user.isAdmin && !userHasPermission(socket.user.id, 'kick_user', channelId)) {
       return socket.emit('error-msg', 'You don\'t have permission to kick users from voice');
     }
@@ -473,6 +479,18 @@ module.exports = function register(socket, ctx) {
     const targetLevel = getUserEffectiveLevel(data.userId, channelId);
     if (targetLevel >= myLevel) {
       return socket.emit('error-msg', 'You can\'t kick a user with equal or higher rank');
+    }
+
+    // Bizarre Bazaar fork: the last one in the call. The normal way out also
+    // clears the call's music and a temporary channel.
+    if (voiceRoom.size === 1) {
+      io.to(target.socketId).emit('voice-kicked', { channelCode: data.code, kickedBy: socket.user.displayName });
+      handleVoiceLeave(io.sockets.sockets.get(target.socketId) || {
+        id: target.socketId,
+        user: { id: data.userId, displayName: target.username, isBot: !!target.isBot, webhookId: target.webhookId },
+        leave() {},
+      }, data.code);
+      return kicked();
     }
 
     if (target.isBot) botAudioManager?.stopWebhook(-Number(data.userId));
@@ -512,13 +530,17 @@ module.exports = function register(socket, ctx) {
 
     broadcastVoiceUsers(data.code);
     broadcastStreamInfo(data.code);
-    if (typeof ctx.logAudit === 'function') {
-      const vch = channelId ? db.prepare('SELECT name FROM channels WHERE id = ?').get(channelId) : null;
-      ctx.logAudit({ actor: socket.user, action: 'voice_kick',
-        target_type: 'user', target_id: data.userId, target_name: target.username,
-        details: { channel: vch ? vch.name : null } });
+    kicked();
+
+    function kicked() {
+      if (typeof ctx.logAudit === 'function') {
+        const vch = channelId ? db.prepare('SELECT name FROM channels WHERE id = ?').get(channelId) : null;
+        ctx.logAudit({ actor: socket.user, action: 'voice_kick',
+          target_type: 'user', target_id: data.userId, target_name: target.username,
+          details: { channel: vch ? vch.name : null } });
+      }
+      socket.emit('error-msg', `Kicked ${target.username} from voice`);
     }
-    socket.emit('error-msg', `Kicked ${target.username} from voice`);
   });
 
   // ── Screen sharing ──────────────────────────────────────

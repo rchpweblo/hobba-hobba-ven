@@ -283,8 +283,8 @@ _bindVoiceControls() {
   };
 
   // Wire up voice-kicked (joined from another client/tab)
-  this.voice.onVoiceKicked = (channelCode, reason) => {
-    this._showToast(reason || t('voice.disconnected_other_client'), 'info');
+  this.voice.onVoiceKicked = (channelCode, reason, kickedBy) => {
+    this._showToast(reason || (kickedBy ? t('toasts.kicked_from_voice', { by: kickedBy }) : t('voice.disconnected_other_client')), 'info');
     this._updateVoiceButtons(false);
     this._updateVoiceStatus(false);
     this._updateVoiceBar();

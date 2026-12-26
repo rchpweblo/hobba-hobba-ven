@@ -1268,7 +1268,7 @@ _renderVoiceUsers(users, channelCode) {
       e.stopPropagation();
       const userId = parseInt(btn.dataset.userId);
       const username = btn.dataset.username;
-      this._showVoiceUserMenu(btn, userId, username);
+      this._showVoiceUserMenu(btn, userId, username, this._lastVoiceUsersChannel);
     });
   });
 
@@ -1295,7 +1295,7 @@ _renderVoiceUsers(users, channelCode) {
       e.stopPropagation();
       const btn = item.querySelector('.voice-user-menu-btn');
       const username = btn ? btn.dataset.username : '';
-      this._showVoiceUserMenu(btn || item, userId, username);
+      this._showVoiceUserMenu(btn || item, userId, username, this._lastVoiceUsersChannel);
     });
   });
 
@@ -1351,7 +1351,8 @@ _watchStream(userId) {
   this._showToast?.(t('voice.requesting_stream'), 'info');
 },
 
-_showVoiceUserMenu(anchorEl, userId, username) {
+// callCode: the channel whose call the person is listed in, for Voice Kick.
+_showVoiceUserMenu(anchorEl, userId, username, callCode) {
   this._closeVoiceUserMenu();
 
   const savedVol = this._getVoiceVolume(userId);
@@ -1455,10 +1456,10 @@ _showVoiceUserMenu(anchorEl, userId, username) {
         this._showToast(t(muted ? 'bazaar_sound_levels.sounds_muted' : 'bazaar_sound_levels.sounds_unmuted', { name: this._escapeHtml(this._getNickname(userId, username)) }), 'info');
       } else if (btn.dataset.action === 'voice-kick') {
         // Voice Kick: remove this user from voice (server enforces level check)
-        if (this.voice && this.voice.inVoice) {
-          this.socket.emit('voice-kick', { code: this.voice.currentChannel, userId });
-          this._closeVoiceUserMenu();
-        }
+        // Bizarre Bazaar fork: from the call they are in, joined or not.
+        const code = callCode || this.voice?.currentChannel;
+        if (code) this.socket.emit('voice-kick', { code, userId });
+        this._closeVoiceUserMenu();
       }
     });
   });
