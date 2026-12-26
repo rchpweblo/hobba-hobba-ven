@@ -5,9 +5,10 @@
 // their counts):
 // - a red number first, only for what mentions you (see below);
 // - an accent-coloured dot when anything is unread: the channel itself, a
-//   thread you follow, or a forum post you are in;
+//   thread you follow, or a forum post you follow (replies in other posts
+//   show only in the forum's own list);
 // - then 🧵 if a thread you follow has replies you have not seen,
-// - then 💬 if a forum post you are in has replies you have not seen.
+// - then 💬 if a forum post you follow has replies you have not seen.
 // The red number counts @you, a reply to you, @everyone / @here, and a role
 // you hold, in the channel or its threads.
 // A muted channel shows no dot or marks, but still the red number.
@@ -359,7 +360,9 @@ _bzState(code, muted) {
   for (const e of (this._threadUnread || new Map()).values()) if (e.code === code && e.followed && e.count > 0) { thread = true; break; }
   let forum = false;
   for (const e of this._bzForumNews.values()) if (e.code === code && e.count > 0) { forum = true; break; }
-  const main = (this.unreadCounts?.[code] || 0) > 0 || (this.forumUnread?.[code] || 0) > 0;
+  // Not Haven's own forum count (forumUnread): that is every post you have not
+  // caught up on, so a reply in one you do not follow lit the dot too.
+  const main = (this.unreadCounts?.[code] || 0) > 0;
   return { mentions, unread: main || thread || forum, thread, forum, newThreads: fresh.threads, newPosts: fresh.posts };
 },
 

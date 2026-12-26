@@ -182,6 +182,23 @@ const MARKS = { channels: {
   forum: { mentions: [], news: [{ parentId: 60, count: 1 }], forum: true },
 } };
 
+test('a reply in a forum post you do not follow lights nothing; a new post and a followed one do', () => {
+  const { app, rows, handlers } = setup({ channels: CHANNELS });
+  const reply = (parentId, followerIds) => {
+    handlers['new-thread-message']({ channelCode: 'forum', parentId, followerIds, message: { id: parentId + 1, user_id: 2, content: 'hi' } });
+    app.forumUnread.forum = 1; // Haven's own count of posts not caught up on
+    app._bzPaintAll();
+    return rows.get('forum').marks();
+  };
+  assert.equal(reply(60, [2]), '');
+  assert.equal(app._bzState('forum', new Set()).unread, false, 'nor the tab title');
+  assert.match(reply(70, [1, 2]), /bz-mark-dot.*💬/);
+  const other = setup({ channels: CHANNELS });
+  other.app.unreadCounts.forum = 1; // a new post is a message in the forum itself
+  other.app._bzPaintAll();
+  assert.match(other.rows.get('forum').marks(), /bz-mark-dot/);
+});
+
 test('Mark as Read clears the red number, 🧵 and 💬 at once, and Mark everything clears them all', () => {
   const { app, rows, handlers, emitted } = setup({ channels: CHANNELS, extra: clearers });
   handlers['bazaar-unread-marks'](MARKS);

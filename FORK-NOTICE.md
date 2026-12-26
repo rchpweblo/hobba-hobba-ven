@@ -838,3 +838,9 @@ rule, which the fork's quiet mode also sets.
   Tests: `test/bazaarTopicFollows.test.js`, `test/bazaarSelectBar.test.js`.
 - **Self-destructing messages no longer stay 30 seconds too long now and then (release 87).** Node can fire a timer a millisecond early. The sweep then found nothing due, and took the message that came due right after for one that could not be deleted, which is tried again only after 30 seconds.
   File: `src/selfDestruct.js`. Test: `test/selfDestruct.test.js`.
+- **A numbered list can start at 0 (release 88).** A list typed as `0.`, `1.`, `2.` was shown as 1, 2, 3, because 0 was read as "no number".
+  File: `public/js/modules/app-message-content.js`. Test: `test/bazaarListStart.test.js`.
+- **Shift+click on a forum post starts selecting (release 88).** It opens the selection bar with that post picked; another Shift+click picks everything in between.
+  File: `public/js/modules/app-bazaar-select-bar.js`. Test: `test/bazaarSelectBar.test.js`.
+- **Replies in forum posts you do not follow no longer light the forum's dot (release 88).** The dot in the sidebar also used Haven's count of every post you have not caught up on. It now stands for new posts and for replies in posts you follow. The forum's own list still marks every post with something you have not read.
+  File: `public/js/modules/app-bazaar-unread-marks.js`. Test: `test/bazaarUnreadMarksClient.test.js`.

@@ -80,6 +80,28 @@ test('everyone gets the bar for everyone, staff their own below it', () => {
   assert.equal(Object.assign(app, { _moveSelectionActive: false }).bars(), '');
 });
 
+test('Shift+click on a post in the list starts selecting with that post', () => {
+  const run = ({ shiftKey = true, on = 'card', active = false, button = 0 } = {}) => {
+    const on_ = {}; const log = [];
+    const card = { id: 'card' };
+    const target = { closest: (sel) => (sel === 'a, button' ? (on === 'link' ? {} : null) : (on === 'elsewhere' ? null : card)) };
+    const app = client({}, {
+      _moveSelectionActive: active, _forumCanSelect: () => true,
+      _enterMoveSelectionMode() { log.push('enter'); this._moveSelectionActive = true; },
+      _toggleMoveSelect: (c) => log.push(`pick ${c.id}`),
+    });
+    app._bzSetupShiftPick({ addEventListener: (name, fn) => { on_[name] = fn; } });
+    const event = { shiftKey, button, target, preventDefault: () => log.push('prevent'), stopImmediatePropagation: () => log.push('stop') };
+    on_.mousedown(event);
+    on_.click(event);
+    return [log.join(', '), app._lastMoveSelectedEl === card];
+  };
+  assert.deepEqual(run(), ['prevent, prevent, stop, enter, pick card', true]);
+  for (const other of [{ shiftKey: false }, { on: 'link' }, { on: 'elsewhere' }, { active: true }, { button: 1 }]) {
+    assert.deepEqual(run(other), ['', false], JSON.stringify(other));
+  }
+});
+
 test('replies inside a topic are picked by staff only', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public/js/modules/app-unthread.js'), 'utf8');
   assert.match(source, /if \(!this\._moveSelectionActive \|\| !this\._bzSelectStaff\(\)\) return;/);

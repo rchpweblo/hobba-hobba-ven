@@ -108,6 +108,30 @@ _bzChangeTopics(event, ids, change, text, done) {
   });
 },
 
+// Shift+click on a post in a forum's list starts selecting, with that post
+// picked. From there Haven's own Shift+click picks everything in between.
+// Links and buttons on the card keep their own Shift+click.
+_bzShiftPickCard(e) {
+  if (!e.shiftKey || e.button !== 0 || this._moveSelectionActive || !this._forumCanSelect?.()) return null;
+  if (e.target.closest('a, button')) return null;
+  return e.target.closest('#forum-topics .forum-topic');
+},
+
+_bzSetupShiftPick(list) {
+  // Without this the browser marks the text up to the click.
+  list.addEventListener('mousedown', (e) => { if (this._bzShiftPickCard(e)) e.preventDefault(); });
+  list.addEventListener('click', (e) => {
+    const card = this._bzShiftPickCard(e);
+    if (!card) return;
+    // Haven's own listener on this list would pick it a second time.
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this._enterMoveSelectionMode();
+    this._toggleMoveSelect(card);
+    this._lastMoveSelectedEl = card;
+  }, true);
+},
+
 _bazaarSetupSelectBars() {
   const staff = document.getElementById('move-msg-toolbar');
   if (!staff) return;
@@ -135,6 +159,8 @@ _bazaarSetupSelectBars() {
   button('bz-select-mute-btn', () => this._bzMuteSelectedTopics());
   button('bz-select-follow-btn', () => this._bzFollowSelectedTopics());
   holder.append(everyone, staff);
+  const list = document.getElementById('messages');
+  if (list) this._bzSetupShiftPick(list);
 
   this.socket?.on('bz-topic-followed', (data) => {
     const topic = this._forumTopics?.get(Number(data?.topicId));

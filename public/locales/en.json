@@ -5704,7 +5704,7 @@
   "bazaar_unread": {
     "unread": "Unread messages",
     "thread": "New replies in a thread you follow",
-    "forum": "New replies in a forum post you're in",
+    "forum": "New replies in a forum post you follow",
     "mentions_one": "{{count}} mention of you",
     "mentions_other": "{{count}} mentions of you",
     "new_threads_one": "{{count}} new thread since you last opened the Threads list",

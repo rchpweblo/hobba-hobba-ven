@@ -724,7 +724,7 @@ _formatContent(str, opts) {
         if (top && top.depth < item.depth) {
           // already inside an open <li> from previous sibling
         }
-        const startAttr = item.ordered ? ` start="${item.num || 1}"` : '';
+        const startAttr = item.ordered ? ` start="${item.num}"` : '';
         out += item.ordered ? `<ol class="chat-list"${startAttr}>` : '<ul class="chat-list">';
         stack.push({ ordered: item.ordered, depth: item.depth });
       } else if (top.depth === item.depth && top.ordered !== item.ordered) {
@@ -732,7 +732,7 @@ _formatContent(str, opts) {
         out += '</li>';
         const popped = stack.pop();
         out += popped.ordered ? '</ol>' : '</ul>';
-        const startAttr = item.ordered ? ` start="${item.num || 1}"` : '';
+        const startAttr = item.ordered ? ` start="${item.num}"` : '';
         out += item.ordered ? `<ol class="chat-list"${startAttr}>` : '<ul class="chat-list">';
         stack.push({ ordered: item.ordered, depth: item.depth });
       } else {
