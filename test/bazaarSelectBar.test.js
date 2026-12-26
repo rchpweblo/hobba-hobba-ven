@@ -149,3 +149,10 @@ test('the server mutes only topics of that forum, for that person', () => {
   on['bz-mute-topics']({ code: 'f1', topicIds: [10], muted: true }); // no callback
   assert.equal(mutes(), '1:10 1:11');
 });
+
+test('the accent button in the bars has the text size of the other small buttons', () => {
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  const size = read('public/css/style-sidebar.css').match(/^\.btn-sm \{[^}]*?font-size: ([^;]+);/m)[1];
+  const bar = read('public/js/modules/app-bazaar-select-bar.js').match(/#bz-select-bars \.btn-sm\.btn-accent \{[^}]*?font-size: ([^;]+);/)[1];
+  assert.equal(bar, size);
+});

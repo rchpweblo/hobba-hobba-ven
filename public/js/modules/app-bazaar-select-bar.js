@@ -15,6 +15,12 @@ const STYLE = `
 #bz-select-bars { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); z-index: 100000; display: flex; flex-direction: column; align-items: center; gap: 0.375rem; width: max-content; max-width: calc(100vw - 1rem); pointer-events: none; }
 #bz-select-bars .move-msg-toolbar { position: static; transform: none; max-width: 100%; pointer-events: auto; }
 body:not(.move-selection-mode) #bz-select-bars { display: none; }
+/* Haven's gold small button is made for icons (1rem); here it holds a word like the others. */
+#bz-select-bars .btn-sm { align-self: stretch; }
+#bz-select-bars .btn-sm.btn-accent { font-size: 0.75rem; line-height: normal; padding-left: 0.75rem; padding-right: 0.75rem; }
+/* Select all and Cancel are nearly the colour of the bar in dark themes, so they get an edge. :where() lets a theme's own border win. */
+:where(#bz-select-bars) .btn-sm { border: 1px solid transparent; }
+:where(#bz-select-bars) .btn-sm:where(:not(.btn-accent, .btn-danger-fill)) { border-color: color-mix(in srgb, currentColor 30%, transparent); }
 `;
 
 export default {
