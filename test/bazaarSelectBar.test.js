@@ -1,9 +1,11 @@
 'use strict';
 
-// Bizarre Bazaar fork: Mute and Unmute for several selected forum topics
-// (public/js/modules/app-bazaar-mute-topics.js, src/socketHandlers/forumUnread.js).
+// Bizarre Bazaar fork: the selection bar for everyone in forums, with Mute
+// and Unmute (public/js/modules/app-bazaar-select-bar.js,
+// src/socketHandlers/forumUnread.js), and Mark everything as read on the
+// server's icon.
 //
-//   node --test test/bazaarMuteTopics.test.js
+//   node --test test/bazaarSelectBar.test.js
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,22 +13,43 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function client(muted, { selected = Object.keys(muted).map(Number) } = {}) {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'public/js/modules/app-bazaar-mute-topics.js'), 'utf8');
-  const btn = { style: {} };
-  const context = vm.createContext({ module: { exports: {} }, t: (k, v) => k + (v ? ` ${v.n}` : ''), document: { getElementById: () => btn } });
+function el(id, parent = null) {
+  const node = {
+    id, style: {}, children: [], parentElement: parent,
+    take(n) { if (n.parentElement) n.parentElement.children = n.parentElement.children.filter(x => x !== n); n.parentElement = node; return n; },
+    append(...ns) { ns.forEach(n => node.children.push(node.take(n))); },
+    prepend(...ns) { ns.forEach(node.take); node.children.unshift(...ns); },
+  };
+  return node;
+}
+
+function client(muted, { selected = Object.keys(muted).map(Number), ...over } = {}) {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public/js/modules/app-bazaar-select-bar.js'), 'utf8');
+  const els = {};
+  const make = (id) => (els[id] = el(id));
+  make('bz-select-everyone').append(make('bz-select-mute-btn'));
+  make('move-msg-toolbar').append(...['count', 'all-btn', 'move-btn', 'delete-btn', 'cancel-btn'].map(x => make(`move-msg-${x}`)));
+  const context = vm.createContext({ module: { exports: {} }, t: (k, v) => k + (v ? ` ${v.n}` : ''), document: { getElementById: (id) => els[id] } });
   vm.runInContext(source.replace(/^export default/m, 'module.exports ='), context);
   const app = {
-    ...context.module.exports, btn, sent: [], toasts: [], exits: 0,
+    ...context.module.exports, btn: els['bz-select-mute-btn'], sent: [], toasts: [], exits: 0,
+    user: { isAdmin: true },
     currentChannel: 'f1', _moveSourceChannel: 'f1', _forumActive: true, _moveSelectionActive: true,
     _isForumChannel: (code) => code.startsWith('f'),
     _moveSelectedIds: new Set(selected),
     _forumTopics: new Map(Object.entries(muted).map(([id, m]) => [Number(id), m === null ? {} : { thread: { muted: m } }])),
     _showToast(text, kind) { this.toasts.push(`${kind}: ${text}`); },
     _exitMoveSelectionMode() { this.exits++; },
+    // Both bars as they look: the shown ones from top to bottom.
+    bars() {
+      this._bzSyncSelectBars();
+      return ['bz-select-everyone', 'move-msg-toolbar'].filter(id => els[id].style.display === 'flex')
+        .map(id => els[id].children.map(c => c.id.replace(/^(move-msg|bz-select)-|-btn$/g, '')).join(' ')).join(' / ');
+    },
+    ...over,
   };
   app.socket = { emit: (name, data, ack) => { app.sent.push([name, JSON.stringify(data)]); app.ack = ack; } };
-  app._bzSyncMuteTopicsBtn();
+  app._bzSyncSelectBars();
   return app;
 }
 
@@ -41,14 +64,33 @@ test('Mute while any selected topic is not muted, Unmute once all are', () => {
   assert.equal(none.btn.disabled, true);
 });
 
-test('the button is only there for topics of the forum on screen', () => {
+test('everyone gets the bar for everyone, staff their own below it', () => {
+  const both = 'count all mute cancel / move delete';
+  const staffOnly = 'count all move delete cancel';
+  assert.equal(client({ 1: false }).bars(), both);
+  assert.equal(client({ 1: false }, { user: {}, _hasPerm: (p) => p === 'move_messages' }).bars(), both);
+  assert.equal(client({ 1: false }, { user: {}, _canModerate: () => true }).bars(), both);
+  assert.equal(client({ 1: false }, { user: {}, _hasPerm: () => false, _canModerate: () => false }).bars(), 'count all mute cancel');
+  // Chat messages, replies in a topic, or picking a place elsewhere: the staff bar as Haven has it.
   const app = client({ 1: false });
-  const shown = (over) => { const a = { ...app, ...over }; a._bzSyncMuteTopicsBtn(); return a.btn.style.display === ''; };
-  assert.equal(shown({}), true);
-  assert.equal(shown({ _forumActive: false }), false);
-  assert.equal(shown({ _moveSourceThread: 5 }), false, 'replies picked inside a topic');
-  assert.equal(shown({ currentChannel: 'f2' }), false, 'picking a place in another channel');
-  assert.equal(shown({ currentChannel: 'c1', _moveSourceChannel: 'c1' }), false, 'an ordinary channel');
+  assert.equal(Object.assign(app, { _forumActive: false }).bars(), staffOnly);
+  assert.equal(Object.assign(app, { _forumActive: true }).bars(), both);
+  assert.equal(Object.assign(app, { _moveSourceThread: 5 }).bars(), staffOnly);
+  assert.equal(Object.assign(app, { _moveSourceThread: null, currentChannel: 'f2' }).bars(), staffOnly);
+  assert.equal(Object.assign(app, { _moveSelectionActive: false }).bars(), '');
+});
+
+test('replies inside a topic are picked by staff only', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public/js/modules/app-unthread.js'), 'utf8');
+  assert.match(source, /if \(!this\._moveSelectionActive \|\| !this\._bzSelectStaff\(\)\) return;/);
+});
+
+test('the server icon\'s menu marks everything as read, on this server only', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public/js/modules/app-server-mute.js'), 'utf8');
+  assert.match(source, /if \(own\) items\.push\(item\('read', `☑️ \$\{t\('context_menu\.channel\.mark_all_read'\)\}`/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public/app.html'), 'utf8');
+  const menu = html.slice(html.indexOf('id="channel-ctx-menu"'));
+  assert.ok(menu.indexOf('data-action="mark-all-read"') > 0 && menu.indexOf('data-action="mark-all-read"') < menu.indexOf('id="dm-ctx-menu"'), 'the entry it presses is still there');
 });
 
 test('one request for the whole selection, and the selection ends when it worked', () => {

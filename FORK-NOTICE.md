@@ -808,6 +808,11 @@ rule, which the fork's quiet mode also sets.
   Files: as merged; new `src/bazaarPreviewKeep.js`; by hand `src/routes/link-preview.js`, `public/js/modules/app-bazaar-voice-channels.js`, `public/js/modules/app-bazaar-youtube.js`, `public/js/modules/app-channel-context.js`, `public/js/modules/app-channel-unread.js`, `public/js/modules/app-link-previews.js`, `public/js/modules/app-message-content.js`, `public/js/modules/app-perm-matrix.js`, `public/js/modules/app-platform.js`, `src/socketHandlers/channelStructure.js`, `src/socketHandlers/index.js`.
   Test: `test/bazaarPreviewKeep.test.js`, and the fork's tests, brought up to date where upstream moved code.
 
-- **Mute several forum topics at once (release 83).** The bar for selected topics (Select, then click or Shift+click) has a Mute button beside Move to and Delete. While any selected topic is not muted it mutes them all; once every selected topic is muted it says Unmute. The selection goes to the server as one request (up to 200 topics), because one per topic would run into the limit of 60 requests in 10 seconds. The PostgreSQL preview has no handler for it.
-  Files: `public/js/modules/app-bazaar-mute-topics.js` (new), `src/socketHandlers/forumUnread.js`, `public/js/modules/app-move-to-thread.js`, `public/js/modules/app-forum-unread.js`, `public/js/app.js`, `public/app.html`, `public/locales/en.json`.
-  Test: `test/bazaarMuteTopics.test.js`.
+- **A selection bar for everyone in forums (release 83).** Selecting topics (Select, then click or Shift+click) was for staff, whose bar moves and deletes. Everyone can select now, and what everyone may do sits in a bar of its own: the count, Select all, Mute and Cancel. Staff see their bar right below it; for others it takes that bar's place. While any selected topic is not muted the button mutes them all; once every selected topic is muted it says Unmute. The selection goes to the server as one request (up to 200 topics), because one per topic would run into the limit of 60 requests in 10 seconds. The PostgreSQL preview has no handler for it.
+  Files: `public/js/modules/app-bazaar-select-bar.js` (new), `src/socketHandlers/forumUnread.js`, `public/js/modules/app-forum.js`, `public/js/modules/app-unthread.js`, `public/js/modules/app-move-to-thread.js`, `public/js/modules/app-forum-unread.js`, `public/js/app.js`, `public/app.html`, `public/locales/en.json`.
+  Test: `test/bazaarSelectBar.test.js`, `test/forumMassSelect.test.js`.
+- **Mark everything as read on the server's icon (release 83).** The entry the channel and DM menus have is in the menu of the server you are on too.
+  Files: `public/js/modules/app-server-mute.js`.
+  Test: `test/bazaarSelectBar.test.js`.
+- **The time beside a follow-up message keeps clear of the text (release 83).** On a 12-hour clock it ran into the message in the tighter layouts. It now ends just before the text.
+  Files: `public/css/style-messages.css`.

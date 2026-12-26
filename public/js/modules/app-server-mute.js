@@ -212,6 +212,7 @@ _showServerMuteMenu(e, { own = false, url = null } = {}) {
   const esc = (s) => this._escapeHtml(String(s));
   const item = (act, label, on) => `<button class="channel-ctx-item" data-act="${act}">${on ? '✓ ' : ''}${esc(label)}</button>`;
   const items = [];
+  if (own) items.push(item('read', `☑️ ${t('context_menu.channel.mark_all_read')}`, false), '<hr class="channel-ctx-sep">'); // Bizarre Bazaar fork
   if (!own) items.push(item('edit', `✏️ ${t('mute.edit_server')}`, false), '<hr class="channel-ctx-sep">');
   if (canMute) {
     items.push(item('all', `🔕 ${t('mute.mute_server')}`, current === 'all'));
@@ -235,6 +236,8 @@ _showServerMuteMenu(e, { own = false, url = null } = {}) {
     const act = ev.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     close();
+    // Bizarre Bazaar fork: the channel menu's own entry does the work.
+    if (act === 'read') { document.querySelector('#channel-ctx-menu [data-action="mark-all-read"]')?.click(); return; }
     if (act === 'edit') { this._editServer(url); return; }
     if (own) { this._setServerMute(act); return; }
     desktop.set(origin, act === 'off' ? null : act)

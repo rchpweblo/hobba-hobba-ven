@@ -13,7 +13,7 @@ _initUnthread() {
   if (box) {
     // Capture, so a reply's own buttons and links stay out of it.
     box.addEventListener('click', (e) => {
-      if (!this._moveSelectionActive) return;
+      if (!this._moveSelectionActive || !this._bzSelectStaff()) return; // Bizarre Bazaar fork: members only select topics
       const row = e.target.closest('.thread-message');
       if (!row || !row.dataset.msgId) return;
       e.preventDefault();

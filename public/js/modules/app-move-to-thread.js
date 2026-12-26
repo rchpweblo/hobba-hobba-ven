@@ -137,7 +137,7 @@ _syncMoveThreadUi() {
   const n = this._moveSelectedIds.size;
   const ch = this.channels?.find(c => c.code === this.currentChannel);
   if (countEl) countEl.textContent = picking ? t('modals.move_messages.pick_base', { n, name: ch ? ch.name : '' }) : t('modals.move_messages.selected', { n });
-  this._bzSyncMuteTopicsBtn?.(); // Bizarre Bazaar fork
+  this._bzSyncSelectBars?.(); // Bizarre Bazaar fork
 },
 
 // The Move dialog's "Into a thread..." on another channel: go there and keep

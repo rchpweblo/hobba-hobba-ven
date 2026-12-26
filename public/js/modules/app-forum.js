@@ -56,7 +56,7 @@ _forumPrefs(code) {
 },
 
 _forumParseView(v) { return v === 'gallery' || v === 'feed' ? v : 'list'; },
-_forumCanSelect() { return !!(this.user?.isAdmin || this._canModerate?.() || this._hasPerm?.('move_messages')); },
+_forumCanSelect() { return !!this.user; }, // Bizarre Bazaar fork: everyone; the staff bar has its own check (_bzSelectStaff)
 // Whoever can change the channel's settings can set and lock its layout.
 _forumCanManage() {
   return !!(this.user?.isAdmin || (this._hasPerm && this._hasPerm('manage_channel_settings')));
